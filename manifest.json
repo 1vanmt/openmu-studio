@@ -1,0 +1,919 @@
+{
+  "format": 2,
+  "studioCommit": "23ceb7897d8ba7d5f2b541e5ca2c485c667b2b70",
+  "openMuBase": "83a0d956f19e1d87a384312e5bf92279c0daada1",
+  "openMuCommit": "37187f97e3b20410218a0b4e26ca495a54c32509",
+  "openMuTree": "7c667e2af92f410b8f840536c8f0029700f8c73f",
+  "files": [
+    {
+      "path": "OpenMU/LICENSE",
+      "bytes": 1052,
+      "sha256": "a1424c32193020f8f954511504e51eeeb3de6c91a7bad18893d56666e7295754"
+    },
+    {
+      "path": "OpenMU/studio-openmu.patch",
+      "bytes": 2446312,
+      "sha256": "98b73d446f5cec55686397027b55d186901add932903170f357a72b2bfd90e92"
+    },
+    {
+      "path": "Studio/console/ancient-set-overview.test.ts",
+      "bytes": 4863,
+      "sha256": "7b434eed4b497bc4a1c8e050581d70d76accd3fe7a2666f911b3e63a055c2805"
+    },
+    {
+      "path": "Studio/console/atlas-acquisition.ts",
+      "bytes": 4847,
+      "sha256": "c6cef8e7b81f6169e021385c9aa07f432dea639363e88b664763ad0a5e8ac67c"
+    },
+    {
+      "path": "Studio/console/atlas.ts",
+      "bytes": 10144,
+      "sha256": "0f530a103155d78486fe7724083b0cd3cadd57e54e85c7c3473d564df58c086b"
+    },
+    {
+      "path": "Studio/console/balance-overview.test.ts",
+      "bytes": 8666,
+      "sha256": "78a44c80b7b02a477142a1c0e965861b26bf54d143865df5b906ea3a4647dd67"
+    },
+    {
+      "path": "Studio/console/balance-overview.ts",
+      "bytes": 6696,
+      "sha256": "4914e9d99e48b59de9c70dda6627c8ce95f1f13f9c2f22bb832f99f6dec2cd81"
+    },
+    {
+      "path": "Studio/console/catalog.ts",
+      "bytes": 1464,
+      "sha256": "e931ee476d33b845086ccfe986ebbaf2bd81796f66c54b903c092d573c1aa43b"
+    },
+    {
+      "path": "Studio/console/character-management.ts",
+      "bytes": 8737,
+      "sha256": "d826c00ee409797f8abe6ae5089f2b1c1b9cfaa041c77bab35d87f3e112fd454"
+    },
+    {
+      "path": "Studio/console/character-reset.ts",
+      "bytes": 658,
+      "sha256": "ef6a60a98b489fd88579ded15403c475607ff31fad476f3ab12a80fadfd256c8"
+    },
+    {
+      "path": "Studio/console/contemporary.test.ts",
+      "bytes": 2074,
+      "sha256": "e13fad6ca7b394c116b44baa315a5b8cb03dd2bb4191209c479f78635ed95d4c"
+    },
+    {
+      "path": "Studio/console/equipment-harmony.ts",
+      "bytes": 2023,
+      "sha256": "b9a3007daaea8ed68301a8991ea5e6f4ba77a8f71da3ddd32a06554bed99f465"
+    },
+    {
+      "path": "Studio/console/equipment-sockets.ts",
+      "bytes": 1945,
+      "sha256": "1a0d087b1f2f0c2db896648dedbf04b1282f8b470f2f4e00829ca36a59de9273"
+    },
+    {
+      "path": "Studio/console/equipment.ts",
+      "bytes": 9535,
+      "sha256": "8109877042e7b9ddb33a0cb1fb0d8711e223e002eee8de37360f9270a35800df"
+    },
+    {
+      "path": "Studio/console/guild-leadership.test.ts",
+      "bytes": 5742,
+      "sha256": "61636b3804af14a636de27fe4a9899a8e7b525c8e0162402d342ff9f609521f8"
+    },
+    {
+      "path": "Studio/console/harmony-reconciliation.ts",
+      "bytes": 8561,
+      "sha256": "b50bf7a6c9040f5bb6b3dbf752b14fa91cb40d945b011995de73fb344a67556c"
+    },
+    {
+      "path": "Studio/console/item-creation.ts",
+      "bytes": 7171,
+      "sha256": "389019f21c3f3e4db1f2e19acf49ca91faa22fa4bdc2e6700198d8b24188cdae"
+    },
+    {
+      "path": "Studio/console/item-icons.test.ts",
+      "bytes": 2051,
+      "sha256": "5141a309062366e5caf63aa2406847de28add38847698ad2244df52894d4a3d3"
+    },
+    {
+      "path": "Studio/console/item-icons.ts",
+      "bytes": 1079,
+      "sha256": "3a2f8039f713ab3869c0b2e4d23cdb7a9b9a8989e5daeed80e606f865c7ef6ee"
+    },
+    {
+      "path": "Studio/console/kundun-batch.ts",
+      "bytes": 6163,
+      "sha256": "6194a843e09ece103e617aca58fe5a16251e39bd12fb5dcbb9496cf1500fd4b4"
+    },
+    {
+      "path": "Studio/console/maintenance.ts",
+      "bytes": 5268,
+      "sha256": "fdabb34ec9d2044b75c1bfc4778b5b833a9446d8c98bf987aadb1d1389a4d80e"
+    },
+    {
+      "path": "Studio/console/mcp.ts",
+      "bytes": 1676,
+      "sha256": "7950c1e1fb3a8f3a2371303a48f88116e5ff5ee13b822dc67849f53df6ca6c95"
+    },
+    {
+      "path": "Studio/console/operation-journal.ts",
+      "bytes": 33301,
+      "sha256": "77e1177f832811014d8595c292d4425680faf2b2889f8e7634a2a43cc5e9f568"
+    },
+    {
+      "path": "Studio/console/operation-maintenance.ts",
+      "bytes": 5598,
+      "sha256": "c759dc9c402a69b8212e2fa90d8ab5311dce483b6fe9ef741e9e4a19e7f999bc"
+    },
+    {
+      "path": "Studio/console/operation-reconciliation.ts",
+      "bytes": 38676,
+      "sha256": "df73225a865217c8e48a3e655d5492716cf87084545d3167114668241c51a698"
+    },
+    {
+      "path": "Studio/console/package-guide.ts",
+      "bytes": 8159,
+      "sha256": "6cfb0aef6acac9a3164a671eab982604a8794dd2be7613ca2ffc3341a1d040e7"
+    },
+    {
+      "path": "Studio/console/player-guide.ts",
+      "bytes": 16673,
+      "sha256": "412bb2254f8b502cd2b28b08f64cf9d07c940167a9c61cf80c16490f4898be64"
+    },
+    {
+      "path": "Studio/console/progression.ts",
+      "bytes": 2322,
+      "sha256": "a0d2f14043255004689c2c3f8deb1347aa6c3fcd712b6c03417ebea35bad2857"
+    },
+    {
+      "path": "Studio/console/public/app.js",
+      "bytes": 48356,
+      "sha256": "958cbf019ef906b7d1063d17523e270c3983222accd517f4e7396bd8224fda7e"
+    },
+    {
+      "path": "Studio/console/public/atlas-acquisition.css",
+      "bytes": 2307,
+      "sha256": "cf0763a5c31f680304536cce724f8bc72feada6324673ac234c4f7df38d9aafe"
+    },
+    {
+      "path": "Studio/console/public/atlas-acquisition.js",
+      "bytes": 12294,
+      "sha256": "c1cc198b7660e0e1a3bfb03521dc6c791753e22928358bd9c2192edd52a322a3"
+    },
+    {
+      "path": "Studio/console/public/atlas.css",
+      "bytes": 10280,
+      "sha256": "4d33b85557517c794bf1b0af634246bfab5bd5fa73fd8890e9579fc7bbc43740"
+    },
+    {
+      "path": "Studio/console/public/atlas.html",
+      "bytes": 5619,
+      "sha256": "0502453dd8ef541c1756355f764f957c7b2446cf25b1a62b7c62eb051fd731e6"
+    },
+    {
+      "path": "Studio/console/public/atlas.js",
+      "bytes": 9877,
+      "sha256": "ad7c9d8a6575d147f7dd62d0d5f808205b985f5de6d004de20043a6bf1ce462b"
+    },
+    {
+      "path": "Studio/console/public/dashboard.js",
+      "bytes": 7328,
+      "sha256": "229772c66fc8cbd653e5143b00e5ec116365d4e0a4e9ac558305278c4e623d39"
+    },
+    {
+      "path": "Studio/console/public/equipment-editor.css",
+      "bytes": 4893,
+      "sha256": "f567507a0c677e9db983452f1b1dd669ee3e7e187d5f4445cc4b263a3368b910"
+    },
+    {
+      "path": "Studio/console/public/equipment-editor.js",
+      "bytes": 29568,
+      "sha256": "98f99fb2073dcd973cd8989281e765945af5534c5b1a7663eec2402ac1d1ce65"
+    },
+    {
+      "path": "Studio/console/public/guide/guide.css",
+      "bytes": 29793,
+      "sha256": "d63992df9df2a71e4e438d4fb2b492e7ab452316ffa6974700e6f225cbcf9705"
+    },
+    {
+      "path": "Studio/console/public/guide/guide.js",
+      "bytes": 72386,
+      "sha256": "a1d6519bbc27d9c1f0da950dc1bdbdc35ccfc684addbfd88e790cd057f4d40c1"
+    },
+    {
+      "path": "Studio/console/public/guide/index.html",
+      "bytes": 5278,
+      "sha256": "c236065eef5f21aa410e32d4ec693d362460f6a73d7630ea3115bce7fdcefa4b"
+    },
+    {
+      "path": "Studio/console/public/guide/tokens.css",
+      "bytes": 1011,
+      "sha256": "4ee3a9c774e16965f31c9efe2b5629e62892b7cff946fd47a516b75986505669"
+    },
+    {
+      "path": "Studio/console/public/help.css",
+      "bytes": 4286,
+      "sha256": "ce6f62aaa3a0de7c2aafc2ddf54eea42d9e3f63c973049ea34b4465a9045385b"
+    },
+    {
+      "path": "Studio/console/public/help.html",
+      "bytes": 8243,
+      "sha256": "05fc9371d63ea886d7faf7379f99a9cbef2b9d0505926a37e839c576087408f8"
+    },
+    {
+      "path": "Studio/console/public/index.html",
+      "bytes": 21469,
+      "sha256": "dbff9e1fae4a6da8c4491e64009fa55c58324301a998683a699f9866002e5ce6"
+    },
+    {
+      "path": "Studio/console/public/item-icons.js",
+      "bytes": 1675,
+      "sha256": "f3c872f93af0b25d51fb45c5d535ea33831645ff4ff69650cd2c80fe203791d0"
+    },
+    {
+      "path": "Studio/console/public/item-variants.js",
+      "bytes": 2164,
+      "sha256": "b8cad71466b915d7fb1fc77aca4cfee0d3aa91f4809b14095e80195cc7a2da82"
+    },
+    {
+      "path": "Studio/console/public/map-math.js",
+      "bytes": 373,
+      "sha256": "1bc5ce06a7f39b50c4f879363ef8a9a6bcb8e98b90008d4a1b5d26c50b0103ab"
+    },
+    {
+      "path": "Studio/console/public/navigation.js",
+      "bytes": 2039,
+      "sha256": "9fbf50b6aa4772b61ddd3432c305251cc93e64455c927869fba1654f3a7598aa"
+    },
+    {
+      "path": "Studio/console/public/studio/account-actions.js",
+      "bytes": 7753,
+      "sha256": "5740329ed0d2c24a06be649fce1cfb96f0e7ecb2bfcba97e7771f634bed3ce97"
+    },
+    {
+      "path": "Studio/console/public/studio/ancient-set-overview.js",
+      "bytes": 8921,
+      "sha256": "d2ebd6824bd48465429e21dfcec135c4adbea655048d80acdfe0f61dbde1d6a2"
+    },
+    {
+      "path": "Studio/console/public/studio/app.js",
+      "bytes": 141106,
+      "sha256": "1995a3476f5c87da99ca03386c6d4f8eb78a549584f824bce96ddd727623def5"
+    },
+    {
+      "path": "Studio/console/public/studio/audit-app.js",
+      "bytes": 28974,
+      "sha256": "ec3f22b747d72040cb5829adce886f51168eb63d78a100aa83788b79821505a7"
+    },
+    {
+      "path": "Studio/console/public/studio/audit.html",
+      "bytes": 522,
+      "sha256": "8e2fb00a006485d6e5220e6280f5f65970db7603581cf4895eadd4a6eea09234"
+    },
+    {
+      "path": "Studio/console/public/studio/cash-shop-app.js",
+      "bytes": 16445,
+      "sha256": "192052d92ed95369435948ae994f723310e71264de89ac37cd02bed8e7da7352"
+    },
+    {
+      "path": "Studio/console/public/studio/cash-shop-editor.js",
+      "bytes": 7650,
+      "sha256": "5b97f334b2e77a00c5ee353112d9a7c8a1fa9bcfc988f47c3b848921d2791c89"
+    },
+    {
+      "path": "Studio/console/public/studio/cash-shop.css",
+      "bytes": 4131,
+      "sha256": "ff04fa4deed67d087b2c325657d1ed924ac9516fc3b677a5684641334830bc43"
+    },
+    {
+      "path": "Studio/console/public/studio/cash-shop.html",
+      "bytes": 573,
+      "sha256": "2a0a778e96c56c8ee043e73cc9e46ed66289d8c9f016e6b12fe5f56a8798a386"
+    },
+    {
+      "path": "Studio/console/public/studio/channel-operations.js",
+      "bytes": 17747,
+      "sha256": "7aa31f4cf71d9412a31cf28f10ba0ce6c95b80f3617d64d333f9c8eccc8d6f1d"
+    },
+    {
+      "path": "Studio/console/public/studio/character-model.js",
+      "bytes": 22371,
+      "sha256": "1a457594ab9dd58abcf21414d00ba35481577db9e97d63d689f950b784226b9c"
+    },
+    {
+      "path": "Studio/console/public/studio/character-panel.css",
+      "bytes": 5114,
+      "sha256": "e0f2ffdde4d33da8c48b054e5a630f75298f59ee3bc127d9820e82842ed5a59b"
+    },
+    {
+      "path": "Studio/console/public/studio/character-panel.js",
+      "bytes": 17230,
+      "sha256": "bbb4d2f9b0d8525fb691b2af05405fea967ed3dcdabdf7d1a2e8760e5dfd60ae"
+    },
+    {
+      "path": "Studio/console/public/studio/character-quests.js",
+      "bytes": 9094,
+      "sha256": "19ecf5a787fc8988e22ada8ea4cb631036da21728a39f73f931bf559fb21ea8e"
+    },
+    {
+      "path": "Studio/console/public/studio/character-reset-panel.js",
+      "bytes": 8292,
+      "sha256": "76cb225003a9d0616a47d8e333ec203cbd2740129dc8b00a1f3d22287f272d6b"
+    },
+    {
+      "path": "Studio/console/public/studio/community-app.js",
+      "bytes": 26727,
+      "sha256": "73e4a0436057ffe6ed6f5a619b5ee84203688e31208dd77ee778bc6e115a0b52"
+    },
+    {
+      "path": "Studio/console/public/studio/community-model.js",
+      "bytes": 4334,
+      "sha256": "00f42ef9c9f9fb6bde2cfdd3d89283c657adb54d9f75687a0ca8aaf35b841ce2"
+    },
+    {
+      "path": "Studio/console/public/studio/community.css",
+      "bytes": 5875,
+      "sha256": "7cbfb90937272598fd8c6b6c413686fdf5edb422b0dfacaf1e69322099f94680"
+    },
+    {
+      "path": "Studio/console/public/studio/community.html",
+      "bytes": 586,
+      "sha256": "00cdfa9c84c3066ff07430bc5b7accbaefb815f55ef89b0fcc11519d7551d526"
+    },
+    {
+      "path": "Studio/console/public/studio/contemporary.css",
+      "bytes": 8427,
+      "sha256": "447f202850378fb8f9a85f7e2da8e0a0380bb974f878b5499651c12cc607c114"
+    },
+    {
+      "path": "Studio/console/public/studio/contemporary.js",
+      "bytes": 1533,
+      "sha256": "431c540a03d0b75b09f976125ca9009123223fe9eaf983e16a4807407b5a15c4"
+    },
+    {
+      "path": "Studio/console/public/studio/definitions-app.js",
+      "bytes": 54103,
+      "sha256": "09cc1757c41187e7d76dc44d3bfa9e7c3586a45e30c2aa7b1b5695196a99539d"
+    },
+    {
+      "path": "Studio/console/public/studio/definitions-model.js",
+      "bytes": 16433,
+      "sha256": "f6fd1f528cef632bf6a45e27aade5ccf66bb2e7b0ae10cfc57a6ebfba5e4e1a5"
+    },
+    {
+      "path": "Studio/console/public/studio/definitions.css",
+      "bytes": 15364,
+      "sha256": "edb7d2672b9cdc05d0e5eab691c233c3418db20aa5b063bc5cfa9b8ae9f6e952"
+    },
+    {
+      "path": "Studio/console/public/studio/definitions.html",
+      "bytes": 605,
+      "sha256": "36112ad29499ca53a0d6fd0cb05e96232e47e18cdf67057151fb6319e6103971"
+    },
+    {
+      "path": "Studio/console/public/studio/equipment-lab.html",
+      "bytes": 570,
+      "sha256": "70fd5dbffcecfe02f4474794b7ab766f64140507fe9c4631a0dc433bd3ec5f4d"
+    },
+    {
+      "path": "Studio/console/public/studio/equipment-lab.js",
+      "bytes": 6871,
+      "sha256": "b135f9c5ad60fe7717d0af8e94d90655b0ffd56cb77ea1319c4cd81588e105aa"
+    },
+    {
+      "path": "Studio/console/public/studio/guild-leadership-editor.js",
+      "bytes": 8149,
+      "sha256": "b663001c4729853afb665f14aeaafe143f130a2a333b64b2466a4926c8d3ebe0"
+    },
+    {
+      "path": "Studio/console/public/studio/guild-leadership-model.js",
+      "bytes": 4296,
+      "sha256": "8d353746be797112bf5919dad325163d672e55eb3e7777a3130c6b43c327d780"
+    },
+    {
+      "path": "Studio/console/public/studio/guild-notice-editor.js",
+      "bytes": 5939,
+      "sha256": "1550d5184e943c460e49962b1376bb3e471d2bb52a8eaf88ebf56741e4c1e380"
+    },
+    {
+      "path": "Studio/console/public/studio/guild-notice-model.js",
+      "bytes": 2823,
+      "sha256": "ec30765baaf9947a37c09cc464fc2a77fa42d1ae948564221fe08c31d996672d"
+    },
+    {
+      "path": "Studio/console/public/studio/guild-rank-editor.js",
+      "bytes": 7881,
+      "sha256": "7c970aaab94c5dbfa506a83614333ba3fda758f0f1d7b8b2cc88c0e518f2f05d"
+    },
+    {
+      "path": "Studio/console/public/studio/guild-rank-model.js",
+      "bytes": 3667,
+      "sha256": "694f1d226837a74a14df0249ecd7748623df7779374b7aee25fa58b3f5434f04"
+    },
+    {
+      "path": "Studio/console/public/studio/harmony-lab-fixture.js",
+      "bytes": 12685,
+      "sha256": "42bea39c05ca2e773ad4b319947b386c6fd084fa97ba69cc4519deff22c03d2a"
+    },
+    {
+      "path": "Studio/console/public/studio/harmony-model.js",
+      "bytes": 7897,
+      "sha256": "1baccab11e8368cc17818f2295f601602c2a9571230a0b65de8bb437f4521cce"
+    },
+    {
+      "path": "Studio/console/public/studio/harmony-panel.css",
+      "bytes": 7703,
+      "sha256": "a0221320b3f6398d3b05d05e386b13f95db825b7c04fd1d30fa7fccda5951351"
+    },
+    {
+      "path": "Studio/console/public/studio/harmony-panel.js",
+      "bytes": 6818,
+      "sha256": "0cde8f2a9496f71d3d73c62ebfd3541a45db8335493b6bb833d2b9e634bbad45"
+    },
+    {
+      "path": "Studio/console/public/studio/harmony-preview.js",
+      "bytes": 3425,
+      "sha256": "f14c9b5e3cd5d7381111d68ae9fa54292be15640c33df7d840da996b18c17e7f"
+    },
+    {
+      "path": "Studio/console/public/studio/history-app.js",
+      "bytes": 4834,
+      "sha256": "aad589eb2302dceeeef2706c2b3f4a17abdb607324babbd76181d5918292cb26"
+    },
+    {
+      "path": "Studio/console/public/studio/history-model.js",
+      "bytes": 31221,
+      "sha256": "21c9cf12e55957e4a01f1b5e8ad7d3918c66caa07f87de5c878874747a2978e1"
+    },
+    {
+      "path": "Studio/console/public/studio/history.css",
+      "bytes": 10693,
+      "sha256": "80f0b8060f2185da8f300a0d085a1520efd0ffbf448db97b2d9ffba48c36fc68"
+    },
+    {
+      "path": "Studio/console/public/studio/history.html",
+      "bytes": 567,
+      "sha256": "c779eefaf189ee7d61abd305622aa0be91b173c592350035e0147320db42c0da"
+    },
+    {
+      "path": "Studio/console/public/studio/index.html",
+      "bytes": 651,
+      "sha256": "4d792014735e246cf91fb3f73298579fdce4924774f960f83dccc3264e4fdb4f"
+    },
+    {
+      "path": "Studio/console/public/studio/item-categories.js",
+      "bytes": 4079,
+      "sha256": "705e38c2bf93e83b70fc7bfcf33e5a7a7d565af161f46aa8d611d1c0ca021023"
+    },
+    {
+      "path": "Studio/console/public/studio/items-navigation.js",
+      "bytes": 9814,
+      "sha256": "d3e93bace578b1209f9f297a1561e84d76029f32a35e9d591d144b2fa7b3e68a"
+    },
+    {
+      "path": "Studio/console/public/studio/maintenance-details.js",
+      "bytes": 5596,
+      "sha256": "0d7874c3df94ae882972ee7d9e58f7ecc2ff0a66acb8d22126b1c85fe09e75af"
+    },
+    {
+      "path": "Studio/console/public/studio/management-app.js",
+      "bytes": 30227,
+      "sha256": "fa0b12aa3b071da03906f38e54efeb9c1af05c3dd03854c93e1c1b259f4aa2c2"
+    },
+    {
+      "path": "Studio/console/public/studio/management-model.js",
+      "bytes": 18524,
+      "sha256": "ba96d0ad8ec4574e50f4ea843b2a1abd4f317de056af433d0d6068efd052b8f9"
+    },
+    {
+      "path": "Studio/console/public/studio/management.css",
+      "bytes": 3320,
+      "sha256": "2de66d6345c27a718f7414023c46c54971f3e8336b64740a3be4186954bc465a"
+    },
+    {
+      "path": "Studio/console/public/studio/management.html",
+      "bytes": 695,
+      "sha256": "68adda85a1ecaf509ccce872b3dbbb4ae82be20a1c5fcdb69df6b0d2363a08fa"
+    },
+    {
+      "path": "Studio/console/public/studio/map-identity-model.js",
+      "bytes": 6981,
+      "sha256": "d131ad2c680efa4bdcec7e66ff79e6c7478d5278cfc5c68968e791603d09d0dc"
+    },
+    {
+      "path": "Studio/console/public/studio/model.js",
+      "bytes": 34914,
+      "sha256": "c49c2a7aaa6d9fff0aa8bbf6794eefb6e0fa0b4fbc50054299e04ada8e32869d"
+    },
+    {
+      "path": "Studio/console/public/studio/navigation-state.js",
+      "bytes": 14004,
+      "sha256": "efe42e975c37f329d866f511728c95c1106ea833b93339efbbc500fc5c24595e"
+    },
+    {
+      "path": "Studio/console/public/studio/operation-recovery.js",
+      "bytes": 11962,
+      "sha256": "6bbe934bfae00b2f62b423a9c3bcb07ac739b77ba41f9ad157bafe1363cd5852"
+    },
+    {
+      "path": "Studio/console/public/studio/recipe-attempt-planner.js",
+      "bytes": 4038,
+      "sha256": "80f44f50e2d92b50cb245f5a746134a510dcc0fcb0ddfb7b0092b5657933b6ce"
+    },
+    {
+      "path": "Studio/console/public/studio/recipe-settings-editor.js",
+      "bytes": 6333,
+      "sha256": "92416294048f46086cd7be65a71a8cd1505eec3cd4b3e7328d2829751a2edea3"
+    },
+    {
+      "path": "Studio/console/public/studio/recipe-settings-model.js",
+      "bytes": 2829,
+      "sha256": "a50086026b2d7a91b930111715cc152bb0dcca23bb6edb1fc6e9345d73a408c3"
+    },
+    {
+      "path": "Studio/console/public/studio/recovery-app.js",
+      "bytes": 10377,
+      "sha256": "5e609d9f153525073411a7178dfd626fb103280aba4e8798ef83700b305e5941"
+    },
+    {
+      "path": "Studio/console/public/studio/recovery.css",
+      "bytes": 1198,
+      "sha256": "b90ab3bde96ce187ee26fbfb6d9dd12946bf6e485c7b329c9efa20b4b29207a0"
+    },
+    {
+      "path": "Studio/console/public/studio/recovery.html",
+      "bytes": 577,
+      "sha256": "90195c85805033f588e95f5da7562a8dd1b90adb049134748af1989483e926bd"
+    },
+    {
+      "path": "Studio/console/public/studio/shop-app.js",
+      "bytes": 23568,
+      "sha256": "8fa5af10fb38706a1b626c19130c8bd4360fd0616a38a8198be842e46a4e5af9"
+    },
+    {
+      "path": "Studio/console/public/studio/shop-controller.js",
+      "bytes": 38112,
+      "sha256": "7c6ce6af512839434e566381ef8bea8e64b63b286826295124a2dcc4cd26fd51"
+    },
+    {
+      "path": "Studio/console/public/studio/shop-geometry.js",
+      "bytes": 2987,
+      "sha256": "45b1d34df8fa7b192e4c4e87c51408a201ccaba0d52a10cef52be9f2ebd4f0c4"
+    },
+    {
+      "path": "Studio/console/public/studio/shop-model.js",
+      "bytes": 20174,
+      "sha256": "f102dfc5b93db43775a62e251d8ff33072944caeca94a4054e3b9a977f303751"
+    },
+    {
+      "path": "Studio/console/public/studio/shop-navigation.js",
+      "bytes": 14301,
+      "sha256": "543b44a42ab5a23c292d8df19a654844ff94e334083d49d7af4a875d0a494c52"
+    },
+    {
+      "path": "Studio/console/public/studio/shop-panel.js",
+      "bytes": 33176,
+      "sha256": "a903b8ced96b97279782345acb75fa299207b6f1df6af58d55a13b7f74fee0d0"
+    },
+    {
+      "path": "Studio/console/public/studio/shop-review.js",
+      "bytes": 14272,
+      "sha256": "32d736d7ac786976315b10908400cc3ac49e11c531cdc1794b86377a79cf430f"
+    },
+    {
+      "path": "Studio/console/public/studio/shop.css",
+      "bytes": 23121,
+      "sha256": "74819ab8ba3306b09b3cb43528ebdb2e8feb9af3105ce9b3dc82f6b91f893fbf"
+    },
+    {
+      "path": "Studio/console/public/studio/shops.html",
+      "bytes": 532,
+      "sha256": "ec413370a48824b30bce930a72267d227551d1f109a83a101e4d332791a5e44c"
+    },
+    {
+      "path": "Studio/console/public/studio/socket-model.js",
+      "bytes": 13821,
+      "sha256": "1116757e9505fbadf79ed2e77563835ac475312122cc0278309cc16d5c3f3701"
+    },
+    {
+      "path": "Studio/console/public/studio/socket-panel.css",
+      "bytes": 4424,
+      "sha256": "bf80c914a31417e1400dd968d4102cfb625ed4e47bb9abb70f9a2735b9d91ecf"
+    },
+    {
+      "path": "Studio/console/public/studio/socket-panel.js",
+      "bytes": 11081,
+      "sha256": "a764cdf6a2d3ba8a2879f0b0f7f570dd062bd34cedaed257baedad88097b8866"
+    },
+    {
+      "path": "Studio/console/public/studio/socket-preview.js",
+      "bytes": 4737,
+      "sha256": "628f87bc0d8cd56ab64d4044adb5400b3b2a7532d16445838fcf7aa259e9a50e"
+    },
+    {
+      "path": "Studio/console/public/studio/sockets-lab-fixture.js",
+      "bytes": 75193,
+      "sha256": "f17c4f5b7a9b8f4f23d54fd60a9f3ab230b720e341f457ab902c168cf4d390f9"
+    },
+    {
+      "path": "Studio/console/public/studio/sockets-lab.css",
+      "bytes": 2439,
+      "sha256": "54b300edc7fbfcc652a53b6f40de38198f49963e8506965e7fe419e6e09cd014"
+    },
+    {
+      "path": "Studio/console/public/studio/sockets-lab.html",
+      "bytes": 542,
+      "sha256": "44913ee15b38bc5e463b681139ef56d6b2a1283834db42b7acf1a3ca63b7e1df"
+    },
+    {
+      "path": "Studio/console/public/studio/sockets-lab.js",
+      "bytes": 6157,
+      "sha256": "7eb7ba2036719e5d8a407f93b38dd5a5628b3687f98e445f9651e672e0ddca17"
+    },
+    {
+      "path": "Studio/console/public/studio/studio-jump.js",
+      "bytes": 6034,
+      "sha256": "c29443f255918e14c1c8e58dda1e421f4968a2e51802d4fc3fa075199797d1f9"
+    },
+    {
+      "path": "Studio/console/public/studio/studio-sidebar.js",
+      "bytes": 3525,
+      "sha256": "c094f696924409acdc1f9c859f0b822c8cc9e55652ac3ce55cd6d59b00410df4"
+    },
+    {
+      "path": "Studio/console/public/studio/studio-sign-in-notice.js",
+      "bytes": 1808,
+      "sha256": "306df45f319b345e7962e7708be98e931f3a1d84562fe631332956fe116201be"
+    },
+    {
+      "path": "Studio/console/public/studio/style.css",
+      "bytes": 46583,
+      "sha256": "1808c9434b3685cbda3c4cfaca93adbccbc1482a118d3efc5a70c9c070aa6c0d"
+    },
+    {
+      "path": "Studio/console/public/studio/world-box-panel.js",
+      "bytes": 7972,
+      "sha256": "4d53803afe4e95d2150fe73e6e4acc4c24f141c1f7defb1afc06d0473a58e93d"
+    },
+    {
+      "path": "Studio/console/public/studio/world-boxes.js",
+      "bytes": 6981,
+      "sha256": "bd459151b6f2872904947e9682cea4913b20ea173df94180d8f56423a5bdca39"
+    },
+    {
+      "path": "Studio/console/public/studio/world-consumer-drop-chance.js",
+      "bytes": 11276,
+      "sha256": "d1e1d5fbb50ea12da1dc9c070ad3cf0ec7de5e9e401a03eae4560a971a2556af"
+    },
+    {
+      "path": "Studio/console/public/studio/world-drop-conditions.js",
+      "bytes": 6343,
+      "sha256": "744ce1d353c424da9662d3b8d99b1d0a0b84b6e078e9b4829c7e36f7a5d008cd"
+    },
+    {
+      "path": "Studio/console/public/studio/world-drop-impact.js",
+      "bytes": 5830,
+      "sha256": "11c6159c41953beae2a6815911cb66607ec580a6dd597020c157d0dcef894d97"
+    },
+    {
+      "path": "Studio/console/public/studio/world-event-schedule.js",
+      "bytes": 11077,
+      "sha256": "a888d6fdcc2c742e7abca923edc6e90bc822553af3cdc3639ab04cfd59e1998a"
+    },
+    {
+      "path": "Studio/console/public/studio/world-events.js",
+      "bytes": 17449,
+      "sha256": "14bfdf064897d28b3aaaafeab50020ee911f9dd3705b409f689f510f40a75789"
+    },
+    {
+      "path": "Studio/console/public/studio/world-lab-app.js",
+      "bytes": 7953,
+      "sha256": "928b665814231d7fe0079b1aea5c20560e008e3094fbd6be8bb6df7391660bb9"
+    },
+    {
+      "path": "Studio/console/public/studio/world-lab-model.js",
+      "bytes": 21414,
+      "sha256": "c815eeace43e9b7ec9bc3358edca2c51ea0a0780aa23a14543b7db34cabc0e05"
+    },
+    {
+      "path": "Studio/console/public/studio/world-lab-panel.js",
+      "bytes": 25624,
+      "sha256": "25508c3e1aa8ebbd0e00d67016ee768ece59ccee08e03b24da006a206585a8b8"
+    },
+    {
+      "path": "Studio/console/public/studio/world-lab.css",
+      "bytes": 19347,
+      "sha256": "ff0adde548cff125d8a5ba737ca327a560265ddcc518ecc601ad6344945ab0f2"
+    },
+    {
+      "path": "Studio/console/public/studio/world-lab.html",
+      "bytes": 521,
+      "sha256": "bb9baced5d6a91644819157f0ce64772c4d8da8a5a5884f4c1cd6307ed6e6231"
+    },
+    {
+      "path": "Studio/console/public/studio/world-model.js",
+      "bytes": 28032,
+      "sha256": "07b7e8312e0f2fab676849b10af90332d5733b24d0208a1c7286da7b1b567d51"
+    },
+    {
+      "path": "Studio/console/public/studio/world-monster-drop-level.js",
+      "bytes": 7339,
+      "sha256": "9ce252270751fc3a5e02012988e8de487ab68690f99bb5eb76cc2864e564cee2"
+    },
+    {
+      "path": "Studio/console/public/studio/world-monsters.js",
+      "bytes": 5974,
+      "sha256": "d9512fabd2ee824df9221c0901aa41995aab1bce113cd394edf75713d61838f3"
+    },
+    {
+      "path": "Studio/console/public/studio/world-navigation.js",
+      "bytes": 8828,
+      "sha256": "60edbb18abfa6ba81e66df396c30da7ed8223886ecd022384b5ed2d012876b18"
+    },
+    {
+      "path": "Studio/console/public/studio/world-panel.css",
+      "bytes": 20962,
+      "sha256": "b455783316e878b9d4e178ab64c85bafe43e40243ee9601a3f89ccd8c0628a58"
+    },
+    {
+      "path": "Studio/console/public/studio/world-panel.js",
+      "bytes": 92135,
+      "sha256": "4d5c08b4c84184d7dacbbde89f3a5dd116555208275238a7bedf3d74ebb2f613"
+    },
+    {
+      "path": "Studio/console/public/studio/world-shared-drop-conditions.js",
+      "bytes": 10870,
+      "sha256": "878b7243ad2994f88651d2f2de4fd4fbb1c15e30f904175f0fba55e0e870345e"
+    },
+    {
+      "path": "Studio/console/public/studio/world-spawn-terrain.js",
+      "bytes": 11452,
+      "sha256": "d6ad576bb123fb457ba92ba5177c746c018df51776977a1668b56d89d075de66"
+    },
+    {
+      "path": "Studio/console/public/studio/world-warps.js",
+      "bytes": 6881,
+      "sha256": "be3437be3ac32b57d486c4e2752ab8c609afbf301a7da1c081ca85bde2d9ef58"
+    },
+    {
+      "path": "Studio/console/public/style.css",
+      "bytes": 45239,
+      "sha256": "06e720430b7c535302bd663de8fd6ea43ae2979f924bc3615f974330d4d061d0"
+    },
+    {
+      "path": "Studio/console/recipe-attempt-planner.test.ts",
+      "bytes": 2635,
+      "sha256": "331ffa3c00d88ef4ae59ff74fd12f36fd53d72cc4b7c719500b6d277b456d320"
+    },
+    {
+      "path": "Studio/console/recipe-settings.test.ts",
+      "bytes": 4137,
+      "sha256": "82822c5e73cd375e8b34b9f51a5f0f01f6ae3eddecca3bbacc8e1d4a338e7cc8"
+    },
+    {
+      "path": "Studio/console/request-policy.ts",
+      "bytes": 982,
+      "sha256": "262105a631b2f2e97a2a0a262cb7ddb45c15c1c2a0d7a1b275047760ae2adb8d"
+    },
+    {
+      "path": "Studio/console/server.ts",
+      "bytes": 52048,
+      "sha256": "713f799c2cf60ed781e4291f533a7e9da0c800aee0e2e6e3eb210f67e6481e04"
+    },
+    {
+      "path": "Studio/console/shop-management.ts",
+      "bytes": 11731,
+      "sha256": "ab2f7282a9a72d145e24da6cbd1087633cd9371c8f14b71b1e0b9783a9781fab"
+    },
+    {
+      "path": "Studio/console/shop-test-fixtures.ts",
+      "bytes": 6390,
+      "sha256": "ae7e7329ffc36ae71104471584421755361772ea1501a8e87e2319cf01a80684"
+    },
+    {
+      "path": "Studio/console/socket-reconciliation.ts",
+      "bytes": 8016,
+      "sha256": "dd0bb03e447684438efb04f66d80313ec0f5ebe34902caefde2e95ab8258d981"
+    },
+    {
+      "path": "Studio/console/studio-accounts.ts",
+      "bytes": 25452,
+      "sha256": "ca58afc7aafa15878d2758ed5a59b7112b6cd64fff41ad9118f951c43ab4a451"
+    },
+    {
+      "path": "Studio/console/studio-cash-shop-edit.ts",
+      "bytes": 5824,
+      "sha256": "77eb872270fce46f302f9d7b3b12c7106fdb167112af2788a5abb82184e10d5c"
+    },
+    {
+      "path": "Studio/console/studio-cash-shop.ts",
+      "bytes": 3114,
+      "sha256": "03cc587ab12cdd26d17630a08b66911ddd4b319be4afe87b086a7719c5f538f2"
+    },
+    {
+      "path": "Studio/console/studio-community.test.ts",
+      "bytes": 6272,
+      "sha256": "0b7246bd5673f7ac17c1f29f81ec457d8db090dc913bb810b8cb614219ddf9ce"
+    },
+    {
+      "path": "Studio/console/studio-community.ts",
+      "bytes": 5875,
+      "sha256": "e1f1b464f8f1785aba376da0814b628d0b689f2f37d6eecf358a827e5a19384c"
+    },
+    {
+      "path": "Studio/console/studio-definitions.ts",
+      "bytes": 1340,
+      "sha256": "87abf1cd85515f3e96ebfcee2c55f68b33b0fd640d10df87b3d63f4f46fd693d"
+    },
+    {
+      "path": "Studio/console/studio-item-diagnostic.test.ts",
+      "bytes": 8606,
+      "sha256": "fede74fe0104a38a89bebcad5b477397eef840e61e8c947e96a9476ea3d1ddc4"
+    },
+    {
+      "path": "Studio/console/studio-maintenance.ts",
+      "bytes": 3243,
+      "sha256": "5d1d0f4792ab59f3be6e7f980dc7318c1b93adf82b8b115c0ff8350c39fc3582"
+    },
+    {
+      "path": "Studio/console/studio-recipes-by-item.test.ts",
+      "bytes": 4279,
+      "sha256": "4c8d1b17f6c262afbbe4919021ade829d548ce202607484cba66ca4d45ed98b6"
+    },
+    {
+      "path": "Studio/console/studio-recovery-drill.ps1",
+      "bytes": 11946,
+      "sha256": "9fdce3bf70e36281bbba65022ff7395251fcdb411d48bac8b3b8eb48e7db3a96"
+    },
+    {
+      "path": "Studio/console/studio-recovery.ts",
+      "bytes": 9614,
+      "sha256": "994f04f88edd24043233aa84f0b3ac7e4b89bb77e364defb3f13aba654f48a87"
+    },
+    {
+      "path": "Studio/console/world-bridge.ts",
+      "bytes": 8654,
+      "sha256": "6eba5dd9afb1ad4bb52187220a34a2334add2e8b0ea496d25c5291fe3635dbbf"
+    },
+    {
+      "path": "Studio/console/world-events.test.ts",
+      "bytes": 11155,
+      "sha256": "09ad5e6bf7d64a9d7e3c765ace54c599750f2f30fc3e8eed5fccf66b7995ca93"
+    },
+    {
+      "path": "Studio/console/world-management.ts",
+      "bytes": 29815,
+      "sha256": "7841d8440202a6d47ae982d7ef52318a768de76957f870bcd9a34eef9c2ebd4e"
+    },
+    {
+      "path": "Studio/console/world-profile.ts",
+      "bytes": 4553,
+      "sha256": "e2b2943640a701053bb31bc121441cac5efdae1f754aa3c5fa4fa9883f911936"
+    },
+    {
+      "path": "Studio/console/world-spawn-terrain.test.ts",
+      "bytes": 4366,
+      "sha256": "67239762e8e20f9152e973ea812534865c29669a0f00e07f0e1d8600c173359a"
+    },
+    {
+      "path": "Studio/docs/local-setup.md",
+      "bytes": 4780,
+      "sha256": "05996944b0a8a1d0b631d59d4d6d3d2dc8a7c51683db059832692eea8d697041"
+    },
+    {
+      "path": "Studio/docs/privacy.md",
+      "bytes": 1312,
+      "sha256": "b9c2d94f3e56023fc6e6c11aefb28e98f7abf4ee25de99c1f745cf56a34482e4"
+    },
+    {
+      "path": "Studio/docs/resources.md",
+      "bytes": 1634,
+      "sha256": "7e250c1ad52cf1b678a2ce4b0d37cf6a574c00f41524bfc67b266307c8d94846"
+    },
+    {
+      "path": "Studio/examples/local.example.json",
+      "bytes": 212,
+      "sha256": "aa7d8ca7f61a73821df7480b6b6f897db0ae97bdee2cc5eaf1cb60866468466e"
+    },
+    {
+      "path": "Studio/inspect-services.ps1",
+      "bytes": 1339,
+      "sha256": "24edf94e6bc499f43dc100925254fd74bc2e58e6d5e30b4f459fe386509219bb"
+    },
+    {
+      "path": "Studio/licenses/OpenMU-MIT.txt",
+      "bytes": 1052,
+      "sha256": "a1424c32193020f8f954511504e51eeeb3de6c91a7bad18893d56666e7295754"
+    },
+    {
+      "path": "Studio/README.md",
+      "bytes": 2710,
+      "sha256": "4b5aee555dad7abe6ea14c6e6a75c702d14025651ec1763e4936817d065365b5"
+    },
+    {
+      "path": "Studio/tools/package-local.ps1",
+      "bytes": 9700,
+      "sha256": "0060a63d305de5880cb802d12dfb0cc910557a66cdeeba35cbeb12b9b5e8b63e"
+    }
+  ]
+}

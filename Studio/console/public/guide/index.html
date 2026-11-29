@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0c211d">
+  <meta name="description" content="Una guía local de MU: clases, Items, Skills, NPC, Recipes y eventos, con fuentes y fechas visibles.">
+  <title>Mi MU · Guía del jugador</title>
+  <link rel="stylesheet" href="/guide/tokens.css">
+  <link rel="stylesheet" href="/guide/guide.css">
+  <script defer src="/guide/guide.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Saltar al contenido</a>
+  <header class="masthead">
+    <a class="brand" href="#/start" aria-label="Mi MU, inicio de la guía">
+      <svg class="brand-mark" width="38" height="44" viewBox="0 0 38 44" fill="none" aria-hidden="true"><path d="M19 2 36 12v20L19 42 2 32V12L19 2Z" stroke="currentColor"/><path d="m8 30 1-16 10 11 10-11 1 16M19 25v10M7 10l12 7 12-7" stroke="currentColor" stroke-width="1.5"/></svg>
+      <span><strong id="brand-name">Mi MU</strong><span class="brand-caption">GUÍA DEL JUGADOR</span></span>
+    </a>
+    <div class="masthead-actions">
+      <span class="preview-label" id="preview-label"><span aria-hidden="true"></span> Vista previa local</span>
+      <a class="quiet-link sources-header" href="#/sources">Fuentes y fechas <span aria-hidden="true">↗</span></a>
+      <button class="menu-toggle" id="menu-toggle" type="button" aria-expanded="false" aria-controls="guide-navigation">Menú <span aria-hidden="true">☰</span></button>
+    </div>
+  </header>
+
+  <div class="guide-layout">
+    <aside class="sidebar" id="guide-navigation">
+      <div class="sidebar-inner">
+        <p class="eyebrow nav-eyebrow">Elige tu ruta</p>
+        <nav aria-label="Categorías de la guía" id="category-nav">
+          <a href="#/start" data-section="start"><span class="nav-number">01</span> Comenzar <span class="nav-arrow" aria-hidden="true">↗</span></a>
+          <a href="#/classes" data-section="classes"><span class="nav-number">02</span> Clases <span class="nav-count" data-count="classes"></span></a>
+          <a href="#/items" data-section="items"><span class="nav-number">03</span> Items y Skills <span class="nav-count" data-count="items"></span></a>
+          <a href="#/npcs" data-section="npcs"><span class="nav-number">04</span> NPC y mapas <span class="nav-count" data-count="npcs"></span></a>
+          <a href="#/recipes" data-section="recipes"><span class="nav-number">05</span> Recipes <span class="nav-count" data-count="recipes"></span></a>
+          <a href="#/events" data-section="events"><span class="nav-number">06</span> Eventos <span class="nav-count" data-count="events"></span></a>
+          <a href="#/quests" data-section="quests"><span class="nav-number">07</span> Evoluciones</a>
+          <a href="#/faq" data-section="faq"><span class="nav-number">08</span> Preguntas frecuentes</a>
+        </nav>
+        <div class="sidebar-note">
+          <span class="small-star" aria-hidden="true">✧</span>
+          <p>Antes de dar el siguiente paso, conoce sus requisitos.</p>
+          <a href="#/status">Estado del proyecto <span aria-hidden="true">→</span></a>
+        </div>
+        <div class="edition"><span id="edition-season">Season 6</span><span>Archivo de referencia</span></div>
+      </div>
+    </aside>
+
+    <main id="main" tabindex="-1">
+      <div class="search-area">
+        <form role="search" id="search-form" autocomplete="off">
+          <label class="sr-only" for="guide-search">Buscar en toda la guía</label>
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" stroke="currentColor" stroke-width="1.5"/><path d="m16 16 5 5" stroke="currentColor" stroke-width="1.5"/></svg>
+          <input id="guide-search" name="q" type="search" maxlength="120" placeholder="Busca un Item, Skill, NPC o una pregunta…" aria-describedby="search-help">
+          <kbd class="search-shortcut" aria-hidden="true">/</kbd>
+          <button class="search-submit" type="submit">Buscar <span aria-hidden="true">↗</span></button>
+        </form>
+        <p id="search-help" class="search-help">Búsqueda en todo el archivo. Prueba <a href="#/search?q=Jewel%20of%20Chaos">Jewel of Chaos</a> o <a href="#/search?q=Lorencia">Lorencia</a>.</p>
+      </div>
+      <div id="view" aria-busy="true"><section class="loading-state"><span class="eyebrow">ABRIENDO EL ARCHIVO</span><h1>Preparando tu guía…</h1><p>Reuniendo el catálogo y las referencias guardadas.</p></section></div>
+      <p class="sr-only" id="route-announcement" role="status" aria-live="polite"></p>
+      <noscript><p class="notice">Esta guía necesita JavaScript para buscar y mostrar las fichas. Actívalo y vuelve a abrir la página.</p></noscript>
+      <footer class="site-footer"><span>Mi MU <span aria-hidden="true">·</span> Un mundo por conocer.</span><a href="#/sources">Procedencia y límites del archivo <span aria-hidden="true">↗</span></a><span class="footer-note">Guía local en revisión. Cada referencia conserva su fecha y alcance.</span></footer>
+    </main>
+  </div>
+</body>
+</html>

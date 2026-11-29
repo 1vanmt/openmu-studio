@@ -1,0 +1,13 @@
+/OpenMU-fuente/
+/Studio/state/
+/Studio/logs/
+/Studio/runtime/
+/Studio/console/public/maps/
+node_modules/
+.env
+.env.*
+!.env.example
+*.private.*
+*.log
+*.dump
+*.pfx

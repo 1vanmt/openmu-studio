@@ -1,0 +1,18 @@
+.recovery-content{display:grid;gap:16px;max-width:1120px}
+.recovery-content>.history-heading,.recovery-content>.history-notice{margin:0}
+.recovery-content .history-card{min-width:0}
+.recovery-content .history-card>h2{margin:0 0 10px}
+.recovery-backup>.button{margin-top:14px}
+.recovery-progress{border-inline-start:3px solid var(--accent)}
+.recovery-facts{margin:12px 0}
+.recovery-facts>div{display:grid;grid-template-columns:minmax(125px,1fr) 3fr;gap:8px 12px;padding:10px 0;border-top:1px solid var(--line)}
+.recovery-facts dt,.recovery-runs time,.recovery-runs p{color:var(--muted);font-size:12px}
+.recovery-facts dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.recovery-facts code,.recovery-runs code{overflow-wrap:anywhere}
+.recovery-runs{list-style:none;margin:0;padding:0}
+.recovery-runs li{padding:12px 0;border-top:1px solid var(--line)}
+.recovery-runs li>div:first-child{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px}
+.recovery-runs summary{cursor:pointer;margin-top:5px}
+#recovery-review{width:min(640px,calc(100% - 28px))}
+#recovery-review h2{margin:0 0 12px}
+@media(max-width:560px){.recovery-facts>div{grid-template-columns:minmax(0,1fr)}}

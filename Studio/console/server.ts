@@ -1,0 +1,536 @@
+import {studioCashShopRead} from './studio-cash-shop';
+import {studioCommunityLeadership,studioCommunityNotice,studioCommunityRank,studioCommunityRead} from './studio-community';
+import {guildNoticeCommand} from './public/studio/guild-notice-model.js';
+import {guildRankCommand} from './public/studio/guild-rank-model.js';
+import {guildLeadershipCommand} from './public/studio/guild-leadership-model.js';
+import {readDefinitions,editRecipeSettings} from './studio-definitions';
+import {recipeSettingsCommand} from './public/studio/recipe-settings-model.js';
+import {cashShopEditCommand,studioCashShopEdit} from './studio-cash-shop-edit';
+import {accountChange,accountDispatch,studioAccountChange,studioAccountRead,studioAuditDetail,channelAnnouncement,studioChannelAnnouncement,channelRestart,studioChannelRestart,studioChannelReload,studioChannelReloadConfiguration,studioChannelStart,studioChannelStop} from './studio-accounts';
+import {handleJournalMaintenance,type MaintenanceReviews} from './operation-maintenance';
+import {createRecoveryService} from './studio-recovery';
+import {createOperationJournal,operationId,type JournalTransaction} from './operation-journal';
+import {captureCharacterOperation,captureItemFactoryProof,prepareItemRemoval,makeOperationReceipt,publicOperation,verifyOperationSaved,verifyPreparedOperationSource,verifySuccessfulCharacterReceipt} from './operation-reconciliation';
+import {readCharacterManagement,prepareCharacterManagement,prepareAdvancedCharacter,advancedCharacterAction} from './character-management';
+import {verifyCharacterPreview} from './public/studio/character-model.js';
+import {readWorld,prepareWorld,worldPreview as validateWorldPreview,verifyWorldApplied,worldActions,worldMapActions,worldMapPreview} from './world-management';
+import {createWorldBridge,WorldAccessError} from './world-bridge';
+import {eventScheduleRequest,readEventScheduleRequest,verifyEventSchedule,verifyEventScheduleChange} from './public/studio/world-event-schedule.js';
+import {prepareShop,readShop,shopHistoryBinding,verifyShopApplied,shopPreviewCapabilities} from './shop-management';
+import {verifyShopChange} from './public/studio/shop-review.js';
+import {layoutStatus as shopLayoutStatus} from './public/studio/shop-model.js';
+import {mutationPolicy} from './request-policy';
+import {readFile,appendFile,mkdir} from 'node:fs/promises';
+import {randomBytes,timingSafeEqual,createHash} from 'node:crypto';
+import {call} from './mcp';
+import {catalog,text} from './catalog';
+import {creationOptions,itemCapabilityRequest,prepareItemCreation} from './item-creation';
+import {prepareKundunBatch,validateKundunBatchRequest,verifyKundunBatchPreview} from './kundun-batch';
+import {worldProfile} from './world-profile';
+import {maintenance} from './maintenance';
+import {studioMaintenance} from './studio-maintenance';
+import {readCharacterReset} from './character-reset';
+import {packageGuide} from './package-guide';
+import {prepareProgression} from './progression';
+import {balanceOverview} from './balance-overview';
+import {atlas} from './atlas';
+import {acquisitionAtlas} from './atlas-acquisition';
+import {prepareEquipment,prepareInventoryMove,prepareAncient} from './equipment';
+import {prepareHarmony} from './equipment-harmony';
+import {prepareSockets} from './equipment-sockets';
+import {socketPreviewFields} from './public/studio/socket-preview.js';
+import {readPlayerGuide} from './player-guide';
+import {itemIconResponse} from './item-icons';
+const channelActions = ['announce','restart','reload','reload-configuration','start','stop'];
+
+const config=JSON.parse(await readFile(new URL('../state/local.json',import.meta.url),'utf8'));
+const previewMode=process.env.MU_CONSOLE_PREVIEW==='1';
+const port=previewMode?8093:8091;
+const origin=`http://127.0.0.1:${port}`;
+const alternateOrigin=`http://localhost:${port}`;
+const allowedHosts=[`127.0.0.1:${port}`,`localhost:${port}`];
+const cookieName=previewMode?'mu_console_preview':'mu_console';
+const cookiePattern=new RegExp('(?:^|;\\s*)'+cookieName+'=([a-f0-9]{64})');
+const ownerId=createHash('sha256').update('openmu-studio-owner-v1\0'+config.AdminUser).digest('hex');
+const operationJournal=createOperationJournal(new URL(previewMode?'../state/console-operations-preview/':'../state/console-operations/',import.meta.url));
+const accountDispatches=accountDispatch(new URL('../state/studio-account-dispatch.id',import.meta.url));
+const sessions=new Map<string,{expires:number}>();
+const pending=new Map<string,any>();
+const previewLifetimeMs=240_000;
+const maintenanceReviews:MaintenanceReviews=new Map();
+const handleRecovery=createRecoveryService({powerShell:config.PowerShell});
+const failures=new Map<string,{count:number,until:number}>();
+let busy=false;
+const equal=(a:string,b:string)=>timingSafeEqual(createHash('sha256').update(a).digest(),createHash('sha256').update(b).digest());
+const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'"};
+const json=(value:any,status=200,extra={})=>Response.json(value,{status,headers:{...headers,...extra}});
+const safeName=(value:any)=>{if(typeof value!=='string'|| !/^[a-zA-Z0-9]{3,10}$/.test(value))throw new Error('Elige un personaje valido.');return value;};
+const integer=(v:any,min:number,max:number)=>{if(!Number.isInteger(v)||v<min||v>max)throw new Error(`Introduce un numero entre ${min} y ${max}.`);return v;};
+const logFile=new URL('../logs/console-actions.jsonl',import.meta.url);
+const cleanError=(error:any)=>{
+ const message=String(error?.message??error);
+ const dictionary:[RegExp,string][]=[[/online, reserved|Disconnect it first|account is online/i,'El personaje tiene una sesión activa o usa Offline Helper. Detén el Helper o sal de la cuenta, actualiza y vuelve a intentarlo.'],[/confirmation.*invalid|state changed|expired/i,'La vista previa vencio o el personaje cambio. Revisa de nuevo antes de aplicar.'],[/space|fit|full/i,'No hay espacio suficiente en el Inventory o Vault.'],[/unknown or blocked/i,'Ese destino esta bloqueado. Elige otro punto en el mapa.'],[/privileged|Administrator|Forbidden|403/i,'Esta cuenta tiene privilegios. Usa el panel avanzado para administrarla.'],[/outcome is unknown|uncertain/i,'El resultado no se pudo confirmar. Revisa el Inventory antes de repetir para evitar duplicados.'],[/ECONNREFUSED|fetch failed/i,'OpenMU esta apagado. Abre Iniciar MU y actualiza esta pagina.']];
+ return dictionary.find(([r])=>r.test(message))?.[1]??message.slice(0,700);
+};
+async function character(name:string){
+ const saved=await call('characters_get',{characterName:name});
+ let live=null;
+ if(saved.online){try{live=(await call('players_get',{characterName:name})).player;}catch{}}
+ return {...saved,live,canUseLive:!!live};
+}
+async function closeExpiredPreviews(tx:JournalTransaction,now=Date.now()){
+ // A dispatch is journaled before the game request. Only prepared intents can expire here.
+ const candidates=new Set(tx.preparedBefore(ownerId,now-previewLifetimeMs));
+ for(const [id,preview] of pending)if(preview.expires<=now)candidates.add(id);
+ for(const id of candidates){
+  const preview=pending.get(id);if(preview&&preview.expires>now)continue;
+  const receipt=tx.get(id,ownerId);
+  if(receipt?.status==='prepared'&&!receipt.resolution)await tx.transition(id,'prepared','not_submitted');
+  pending.delete(id);
+ }
+}
+async function rememberPreview(prepared:any,result:any,session:string,details:any={}){
+ if(!result?.confirmationToken)throw new Error('OpenMU no devolvió una vista previa válida.');
+ const id=randomBytes(24).toString('hex');
+ const localExpiry=Date.now()+previewLifetimeMs;
+ const expires=details.requestBody?.action==='itemBatch'?Math.min(localExpiry,Date.parse(result.expiresAt)):localExpiry;
+ const expiresAt=details.shopBinding||details.requestBody?.action==='itemBatch'?new Date(Math.min(expires,Date.parse(result.expiresAt))).toISOString():result.expiresAt;
+ const publicReview={id,title:prepared.title,before:result.change?.before,after:result.change?.after,expiresAt,scope:details.scope??'items',...(details.scope==='world'?{configurationId:result.configurationId,action:result.action,targetId:result.targetId,...worldMapPreview(result),restartRequired:result.restartRequired,...(result.action==='worldSharedDropConditions'?{channelReloadRequired:result.channelReloadRequired}:{}),loadedValuesVerified:result.loadedValuesVerified}:{}),...(details.publicExtensions??{})};
+ const receipt=makeOperationReceipt(ownerId,details.requestBody,publicReview,details);
+ await operationJournal.transaction(async tx=>{
+  await closeExpiredPreviews(tx);
+  tx.assertClear();
+  if(pending.size>=100)throw new Error('Hay muchas operaciones pendientes. Espera unos minutos.');
+  await tx.create(receipt);
+  pending.set(id,{tool:prepared.tool,args:prepared.args,result,title:prepared.title,session,expires,...details,receiptId:id});
+ });
+ return publicReview;
+}
+function worldAccess(access:any){
+ if(!access||access.role!=='Administrator'||typeof access.principalId!=='string'||!access.principalId||typeof access.configurationId!=='string'||!access.configurationId)throw new WorldAccessError('No se pudo verificar el permiso administrativo de OpenMU.',428);
+ return access;
+}
+async function authorizeOperation(receipt:any,request:Request){
+ if(receipt.scope!=='world'&&!['itemRemove','itemBatch'].includes(receipt.request.action)&&!advancedCharacterAction(receipt.request.action))return undefined;
+ const bridge=createWorldBridge(request),access=worldAccess(await bridge.invoke('world_access'));
+ if(access.principalId!==receipt.principalId||access.configurationId!==receipt.configurationId)throw new WorldAccessError('Renueva el acceso del mismo Administrator y la configuración original para comprobar esta operación.',409);
+ return bridge.invoke;
+}
+async function appendHistory(p:any,id:string,status:string,error?:string){
+ await appendFile(logFile,JSON.stringify({time:new Date().toISOString(),id,title:p.title,character:p.name,scope:p.scope??'items',target:p.target??null,configurationId:p.configurationId??null,...(p.identity??{}),...(p.shopBinding??{}),...(p.worldBinding??{}),status,...(error?{error}:{})})+'\n');
+}
+async function preview(body:any,session:string,request:Request){
+ await accountDispatches.assertClear();
+ await operationJournal.transaction(tx=>tx.assertClear());
+ if(body?.action==='worldShopAssortment'){
+  const prepared=prepareShop(body),bridge=createWorldBridge(request),access=worldAccess(await bridge.invoke('world_access'));
+  if(access.configurationId!==prepared.args.configurationId)throw new WorldAccessError('La configuración activa cambió. Vuelve a consultar la tienda.',409);
+  const before=await bridge.invoke('shops_layout',{configurationId:prepared.args.configurationId,merchantId:prepared.args.merchantId});
+  if(!shopLayoutStatus(before).editable)throw new Error('Hace falta una tienda completa y editable para preparar el cambio.');
+  const sourceCapabilities=await shopPreviewCapabilities(body,before,bridge.invoke);
+  const result=await bridge.invoke(prepared.tool,{...prepared.args,apply:false});
+  if(typeof result?.confirmationToken!=='string'||!/^[a-f0-9]{64}$/i.test(result.confirmationToken)||!Number.isFinite(Date.parse(result.expiresAt))||Date.parse(result.expiresAt)<=Date.now())throw new Error('OpenMU no devolvió una revisión de tienda vigente.');
+  verifyShopChange(result,body,before,null,sourceCapabilities);
+  const shopBinding=shopHistoryBinding(body,result),title=`Surtido de ${String(before.npcName??'NPC').slice(0,100)} · ${prepared.args.operations.length} cambios`;
+  return rememberPreview({...prepared,title},result,session,{scope:'world',name:null,target:prepared.target,configurationId:access.configurationId,principalId:access.principalId,cookieKey:bridge.cookieKey,shopBinding,requestBody:body,merchantId:prepared.args.merchantId,storageId:prepared.args.storageId,publicExtensions:{merchantId:prepared.args.merchantId,storageId:prepared.args.storageId,layoutReview:result.layoutReview,allocations:result.allocations,change:result.change}});
+ }
+ if(worldActions.has(body?.action)){
+  const prepared=prepareWorld(body),bridge=createWorldBridge(request),access=worldAccess(await bridge.invoke('world_access'));
+  if(access.configurationId!==prepared.args.configurationId)throw new WorldAccessError('La configuración activa cambió. Vuelve a consultar el mundo.',409);
+  const result=await bridge.invoke(prepared.tool,{...prepared.args,apply:false});
+  validateWorldPreview(result,body);
+  if(result.configurationId!==access.configurationId||result.action!==body.action||result.targetId!==prepared.target)throw new Error('La revisión de OpenMU no corresponde al destino solicitado.');
+  return rememberPreview(prepared,result,session,{scope:'world',name:null,target:prepared.target,configurationId:access.configurationId,principalId:access.principalId,cookieKey:bridge.cookieKey,requestBody:body,...(worldMapActions.has(body.action)?{mapDefinitionId:prepared.args.mapDefinitionId,worldBinding:{mapDefinitionId:prepared.args.mapDefinitionId}}:{})});
+ }
+ if(body?.action==='itemRemove'){
+  const name=safeName(body.characterName),bridge=createWorldBridge(request),access=worldAccess(await bridge.invoke('world_access'));
+  const captured=await captureCharacterOperation(name,call,undefined,undefined,undefined,true);
+  const state={...captured.data,online:captured.management.online,accountOnline:captured.management.accountOnline};
+  const prepared=prepareItemRemoval(body,state,captured.identity,access.configurationId);
+  const result=await bridge.invoke(prepared.tool,{...prepared.args,apply:false});
+  const before=result.change?.before,after=result.change?.after,row=before?.itemRemove,removed=after?.itemRemove,source=(prepared.args.storage==='vault'?state.vault:state.inventory).find((item:any)=>item.id===prepared.target);
+  const itemKeys=['definitionId','itemId','slot','storage'];
+  if(result.configurationId!==access.configurationId||result.action!=='itemRemove'||result.targetId!==prepared.target||result.restartRequired!==false
+   ||![before,after].every(change=>change?.id===captured.identity.characterId&&Object.entries(captured.identity).every(([key,value])=>change.identity?.[key]===value))
+   ||!itemKeys.every(key=>row?.[key]===prepared.args[key]&&removed?.[key]===row?.[key])||row.level!==source.level||row.durability!==source.durability
+   ||JSON.stringify(row.name)!==JSON.stringify(source.name)||typeof row.storageId!=='string'||!row.storageId||removed.removed!==true||!Object.keys(row).every(key=>JSON.stringify(row[key])===JSON.stringify(removed[key]))||Object.keys(removed).length!==Object.keys(row).length+1)throw new Error('OpenMU no confirmó el Item, su posición y su retirada exacta.');
+  return rememberPreview(prepared,result,session,{scope:'items',name,target:prepared.target,requestBody:body,identity:captured.identity,proof:captured.proof,
+   configurationId:access.configurationId,principalId:access.principalId,cookieKey:bridge.cookieKey,publicExtensions:{configurationId:access.configurationId}});
+ }
+ if(body?.action==='itemBatch'){
+  validateKundunBatchRequest(body);
+  const bridge=createWorldBridge(request),access=worldAccess(await bridge.invoke('world_access'));
+  const captured=await captureCharacterOperation(body.characterName,call,undefined,undefined,undefined,false,true);
+  const state={...captured.data,online:captured.management.online,accountOnline:captured.management.accountOnline};
+  const definition=(await catalog()).items.find((item:any)=>item.id===body.itemId);
+  const prepared=prepareKundunBatch(body,state,captured.identity,access.configurationId,definition);
+  const result=await bridge.invoke(prepared.tool,{...prepared.args,apply:false});
+  verifyKundunBatchPreview(result,body,prepared);
+  return rememberPreview(prepared,result,session,{scope:'items',name:body.characterName,target:prepared.target,requestBody:body,identity:captured.identity,proof:captured.proof,
+   configurationId:access.configurationId,principalId:access.principalId,cookieKey:bridge.cookieKey,publicExtensions:{configurationId:access.configurationId,action:result.action,targetId:result.targetId,restartRequired:false}});
+ }
+ if(['characterStats','characterProgression','characterSkill'].includes(body?.action)||advancedCharacterAction(body?.action)){
+  const name=safeName(body.characterName),offset=(v:any)=>integer(v??0,0,100000);
+  const state=await readCharacterManagement(name,call,{skillOffset:offset(body.skillOffset),questOffset:offset(body.questOffset)});
+  const proof=await captureCharacterOperation(name,call);if(JSON.stringify(proof.identity)!==JSON.stringify(state.identity)||JSON.stringify(proof.management.snapshot)!==JSON.stringify(state.snapshot))throw new Error('La ficha cambió durante la revisión. Actualiza.');
+  if(advancedCharacterAction(body.action)){
+   const bridge=createWorldBridge(request),access=worldAccess(await bridge.invoke('world_access'));
+   const prepared=prepareAdvancedCharacter(body,state,access.configurationId);
+   const result=await bridge.invoke(prepared.tool,{...prepared.args,apply:false});
+   if(result.configurationId!==access.configurationId||result.action!==prepared.args.action||result.targetId!==prepared.target||result.restartRequired!==false)throw new Error('OpenMU no devolvió el cambio de progreso exacto.');
+   verifyCharacterPreview({id:'0'.repeat(48),title:prepared.title,before:result.change?.before,after:result.change?.after},body,state);
+   return rememberPreview(prepared,result,session,{scope:'characterManagement',name,target:prepared.target,requestBody:body,identity:proof.identity,proof:proof.proof,
+    configurationId:access.configurationId,principalId:access.principalId,cookieKey:bridge.cookieKey,publicExtensions:{configurationId:access.configurationId,action:result.action,targetId:result.targetId}});
+  }
+  const prepared=prepareCharacterManagement(body,state),result=await call(prepared.tool,{...prepared.args,apply:false});
+  return rememberPreview(prepared,result,session,{scope:'characterManagement',name,requestBody:body,identity:proof.identity,proof:proof.proof});
+ }
+ const name=safeName(body.characterName), state=await character(name), live=state.canUseLive;
+ if(state.online&&!live)throw new Error('La cuenta esta en seleccion de personaje. Entra al mapa o cierra la sesion y actualiza.');
+ let tool:string,args:any,title:string,itemProof:any=null;
+ if(body.action==='progression'){
+  const prepared=prepareProgression(body,state);tool=prepared.tool;args=prepared.args;title=prepared.title;
+ }else if(body.action==='equipmentSockets'){
+  itemProof=await captureCharacterOperation(name,call,state,undefined,body.payload);
+  const prepared=prepareSockets(body,{...state,identity:itemProof.identity,accountOnline:itemProof.management.accountOnline});tool=prepared.tool;args=prepared.args;title=prepared.title;
+ }else if(body.action==='equipmentHarmony'){
+  itemProof=await captureCharacterOperation(name,call,state,body.payload);
+  const prepared=prepareHarmony(body,{...state,identity:itemProof.identity,accountOnline:itemProof.management.accountOnline});tool=prepared.tool;args=prepared.args;title=prepared.title;
+ }else if(body.action==='equipment'||body.action==='inventoryMove'||body.action==='equipmentAncient'){
+  const prepared=body.action==='equipment'?prepareEquipment(body,state):body.action==='equipmentAncient'?prepareAncient(body,state):prepareInventoryMove(body,state);tool=prepared.tool;args=prepared.args;title=prepared.title;
+ }else if(body.action==='item'){
+  const item=(await catalog()).items.find((i:any)=>i.id===body.itemId);if(!item)throw new Error('Selecciona un objeto del catálogo.');
+  const extended=['skill','luck','optionLevel','excellentOptions','ancientSetId','ancientBonusLevel'].some(key=>Object.hasOwn(body,key));
+  if(extended&&state.online!==false)throw new Error('Para crear un Item con Options, primero sal de la cuenta.');
+  const options=creationOptions(body);
+  const capabilities=extended?await call('characters_get',{characterName:name,itemId:item.id,level:body.level??0,skill:options.skill,luck:options.luck,optionLevel:options.optionLevel,excellentOptions:options.excellentOptions}):undefined;
+  const prepared=prepareItemCreation(body,state,item,capabilities);tool=prepared.tool;args=prepared.args;title=prepared.title;
+ }else if(body.action==='teleport'){
+  const mapNumber=integer(body.mapNumber,0,65535),x=integer(body.x,0,255),y=integer(body.y,0,255);
+  if(!(await catalog()).maps.some((m:any)=>m.number===mapNumber))throw new Error('Mapa no disponible.');
+  // Offline destinations are a proven safe home coordinate, not arbitrary terrain.
+  if(!live&&(mapNumber!==0||x!==134||y!==134))throw new Error('Sin conexion puedes devolverlo a Lorencia (134, 134). Para elegir cualquier destino, entra al juego.');
+  tool=live?'players_teleport':'characters_update';args=live?{characterName:name,mapNumber,x,y}:{characterName:name,patch:JSON.stringify({mapNumber,x,y})};
+  title=`Mover a ${name} a ${(await catalog()).maps.find((m:any)=>m.number===mapNumber).name} (${x}, ${y})`;
+ }else if(body.action==='stats'){
+  const changes:any={};for(const [k,v]of Object.entries(body.changes??{})){if(!['strength','agility','vitality','energy','leadership','money'].includes(k))throw new Error('Campo no permitido.');changes[k]=integer(v,0,k==='money'?2000000000:65535);}
+  if(!Object.keys(changes).length)throw new Error('Indica un valor para cambiar.');
+  if(state.online)throw new Error('Para editar Zen o Stats, primero sal de la cuenta.');
+  tool='characters_update';args={characterName:name,patch:JSON.stringify(changes)};title=`Ajustar ${name}: `+Object.entries(changes).map(([k,v])=>`${({money:'zen',strength:'Strength',agility:'Agility',vitality:'Vitality',energy:'Energy',leadership:'Leadership'} as any)[k]} = ${v}`).join(', ');
+ }else if(body.action==='level'){
+  if(!live)throw new Error('Para cambiar Level de forma coherente con la experiencia, el personaje debe estar dentro del juego.');
+  const level=integer(body.level,1,400);tool='players_set_level';args={characterName:name,level,master:false};title=`Cambiar el Level de ${name} a ${level}`;
+ }else throw new Error('Accion no disponible.');
+ const proof=itemProof??await captureCharacterOperation(name,call,state);
+ const result=await call(tool,{...args,apply:false});
+ if(body.action==='equipmentSockets')socketPreviewFields(result.change,body,{...state,identity:proof.identity,accountOnline:proof.management.accountOnline});
+ const factoryProof=proof.management.online?{}:await captureItemFactoryProof(body.action,result,call);
+ return rememberPreview({tool,args,title},result,session,{scope:'items',name,requestBody:body,identity:proof.identity,proof:{...proof.proof,...factoryProof,legacyLive:['players_give_item','players_teleport','players_set_level'].includes(tool)}});
+}
+await mkdir(new URL('../logs',import.meta.url),{recursive:true});
+const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodySize:20000,async fetch(request){
+ try{
+  const url=new URL(request.url);
+  if(!allowedHosts.includes(request.headers.get('host')??''))return json({error:'Host no permitido.'},403);
+  if(url.pathname==='/api/guide'&&request.method==='GET'){
+   try{return json(await readPlayerGuide());}
+   catch{return json({error:'La guía no está disponible por el momento. Vuelve a consultar más tarde.'},503);}
+  }
+  if(url.pathname.startsWith('/api/')){
+   const policy=mutationPolicy(request,{previewMode,port});if(!policy.allowed)return json({error:policy.error},policy.status);
+   if(url.pathname==='/api/login'&&request.method==='POST'){
+    const ip=server.requestIP(request)?.address??'local',attempt=failures.get(ip);if(attempt&&attempt.until>Date.now()&&attempt.count>=8)return json({error:'Espera un minuto antes de volver a intentar.'},429);
+    const body=await request.json() as any;
+    if(!equal(String(body.username??''),config.AdminUser)||!equal(String(body.password??''),config.AdminPassword)){failures.set(ip,{count:attempt&&attempt.until>Date.now()?attempt.count+1:1,until:Date.now()+60000});return json({error:'Usuario o contraseña incorrectos. Usa los del panel administrador.'},401);}
+    failures.delete(ip);const id=randomBytes(32).toString('hex');sessions.set(id,{expires:Date.now()+8*3600000});return json({ok:true},200,{'Set-Cookie':`${cookieName}=${id}; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800`});
+   }
+   const session=request.headers.get('cookie')?.match(cookiePattern)?.[1]??'';
+   if(!sessions.has(session)||sessions.get(session)!.expires<Date.now()){sessions.delete(session);return json({error:'Inicia sesion para administrar tu MU.'},401);}
+   if(url.pathname==='/api/logout'&&request.method==='POST'){sessions.delete(session);return json({ok:true},200,{'Set-Cookie':cookieName+'=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'});}
+   if(url.pathname==='/api/session')return json({user:config.AdminUser,ownerId,preview:previewMode});
+   if(previewMode&&request.method!=='GET'&&['/api/preview','/api/apply','/api/studio-accounts/change','/api/studio-accounts/status','/api/studio-accounts/announce','/api/studio-accounts/restart','/api/studio-accounts/reload','/api/studio-accounts/start','/api/studio-accounts/stop','/api/world/events/schedule','/api/studio-cash-shop/edit'].includes(url.pathname))return json({error:'Esta versión de prueba permite consultar. Los cambios se hacen en el panel principal.'},403);
+   if(url.pathname.startsWith('/api/operations/')){
+    const operationPath=url.pathname.slice('/api/operations/'.length);
+    if(operationPath==='recovery'||operationPath.startsWith('recovery/'))return await handleRecovery(request,{session,ownerId,readOnly:previewMode,json,readAccess:async()=>{
+     const bridge=createWorldBridge(request),access=worldAccess(await bridge.invoke('world_access'));
+     return {...access,cookieKey:bridge.cookieKey};
+    }});
+    if(operationPath==='history'||operationPath==='maintenance'||operationPath.startsWith('maintenance/'))return await handleJournalMaintenance(request,{journal:operationJournal,reviews:maintenanceReviews,session,ownerId,json,closeExpiredPreviews,readAccess:async()=>{const bridge=createWorldBridge(request),access=await bridge.invoke('world_access');return {...access,cookieKey:bridge.cookieKey} as any;}});
+    if(request.method==='GET'&&operationPath==='pending'){
+     if(url.search)throw new Error('La consulta de operaciones no admite filtros.');
+     return await operationJournal.transaction(async tx=>{const result=tx.pending(ownerId);for(const receipt of result.items)await authorizeOperation(receipt,request);return json({schemaVersion:1,ownerId,items:result.items.map(publicOperation),blockedByOtherOwner:result.blockedByOtherOwner});});
+    }
+    if(request.method==='GET'&&operationPath==='status'){
+     const id=url.searchParams.get('id');if(url.searchParams.size!==1||!operationId(id))throw new Error('Selecciona la operación exacta.');
+     return await operationJournal.transaction(async tx=>{const receipt=tx.get(id,ownerId);if(!receipt)return json({error:'No se encontró un registro verificable para esta operación. No repitas el cambio.'},404);await authorizeOperation(receipt,request);return json({schemaVersion:1,ownerId,operation:publicOperation(receipt)});});
+    }
+    if(request.method==='POST'&&operationPath==='cancel-preview'){
+     const body=await request.json() as any;
+     if(url.search||!body||Object.keys(body).length!==1||!operationId(body.id))throw new Error('Selecciona solamente la revisión exacta.');
+     return await operationJournal.transaction(async tx=>{
+      const preview=pending.get(body.id);
+      if(preview?.session===session){
+       const receipt=tx.get(body.id,ownerId);
+       if(receipt?.status==='prepared'&&!receipt.resolution)await tx.transition(body.id,'prepared','not_submitted');
+       pending.delete(body.id);
+      }
+      return json({ok:true});
+     });
+    }
+    if(request.method==='POST'&&operationPath==='reconcile'){
+     const body=await request.json() as any;if(!body||Object.keys(body).length!==1||!operationId(body.id))throw new Error('Selecciona solamente la operación exacta.');
+     return await operationJournal.transaction(async tx=>{
+      let receipt=tx.get(body.id,ownerId);if(!receipt)return json({error:'Falta el registro durable original. No se declara que el cambio no se envió.'},404);
+      const invoke=await authorizeOperation(receipt,request);
+      if(receipt.status==='prepared'&&!receipt.resolution){
+       const active=pending.get(receipt.id);
+       if(active&&active.session!==session&&active.expires>Date.now())throw new WorldAccessError('Esta revisión sigue abierta en otra sesión de Studio.',409);
+       receipt=await tx.transition(receipt.id,'prepared','not_submitted');
+       pending.delete(receipt.id);
+      }
+      else if(receipt.status==='applied'){const resolution=await verifyOperationSaved(receipt,call,invoke);receipt=await tx.transition(receipt.id,'resolved',resolution);}
+      const value=publicOperation(receipt);if(['dispatched','uncertain'].includes(receipt.status))value.guidance='No hay un recibo de éxito durable. Aunque los valores coincidan, hace falta revisión manual antes de repetir.';
+      return json({schemaVersion:1,ownerId,operation:value});
+     });
+    }
+    return json({error:'Ruta de recuperación no disponible.'},404);
+   }
+   if(url.pathname==='/api/studio-accounts/status'&&request.method==='POST'){
+    return await operationJournal.transaction(async()=>json(await accountDispatches.status(request,fetch,true)));
+   }
+   const channelAction=url.pathname.startsWith('/api/studio-accounts/')?url.pathname.slice('/api/studio-accounts/'.length):'';
+   if(request.method==='POST'&&channelActions.includes(channelAction)){
+    const body=await request.json();
+    const command=channelAction==='announce'?channelAnnouncement(body):channelRestart(body);
+    const dispatch=channelAction==='announce'?studioChannelAnnouncement
+     :channelAction==='restart'?studioChannelRestart
+     :channelAction==='reload'?studioChannelReload
+     :channelAction==='reload-configuration'?studioChannelReloadConfiguration
+     :channelAction==='start'?studioChannelStart:studioChannelStop;
+    return await operationJournal.transaction(async tx=>{
+     tx.assertClear();
+     await accountDispatches.assertClear();
+     if(command.apply)return json(await accountDispatches.run(command.operationId,()=>dispatch(request,command)));
+     return json(await dispatch(request,command));
+    });
+   }
+   if(url.pathname==='/api/studio-accounts/change'&&request.method==='POST'){
+    const command=accountChange(await request.json());
+    return await operationJournal.transaction(async tx=>{
+     tx.assertClear();
+     if(command.apply)return json(await accountDispatches.run(command.operationId,()=>studioAccountChange(request,command)));
+     const status=await accountDispatches.status(request);
+     if(status.pending)throw new WorldAccessError('Hay una acción de cuenta pendiente. Comprueba Audit History antes de repetir.',409);
+     return json(await studioAccountChange(request,command));
+    });
+   }
+   if(url.pathname==='/api/world/events/schedule'){
+    const bridge=createWorldBridge(request);
+    if(request.method==='GET'){
+     const scope=readEventScheduleRequest(url.searchParams);
+     return json(verifyEventSchedule(await bridge.invoke('events_schedule_read',scope),scope));
+    }
+    if(request.method==='POST'){
+     const command=eventScheduleRequest(await request.json());
+     return await operationJournal.transaction(async tx=>{
+      tx.assertClear();await accountDispatches.assertClear();
+      const dispatch=async()=>{
+       const result=await bridge.invoke('events_schedule_edit',command);
+       try{return verifyEventScheduleChange(result,command);}
+       catch{throw new WorldAccessError('OpenMU no confirmó el recibo del horario. Comprueba Auditoría antes de repetir.',503);}
+      };
+      return json(command.apply?await accountDispatches.run(command.operationId,dispatch):await dispatch());
+     });
+    }
+    return json({error:'Método no disponible para editar el horario.'},405);
+   }
+   if(url.pathname==='/api/studio-community/notice'&&request.method==='POST'){
+    if(url.search)throw new Error('La revisión del aviso requiere una ruta exacta.');
+    const command=guildNoticeCommand(await request.json());
+    return await operationJournal.transaction(async tx=>{
+     tx.assertClear();
+     await accountDispatches.assertClear();
+     const dispatch=()=>studioCommunityNotice(request,command);
+     return json(command.apply?await accountDispatches.run(command.operationId,dispatch):await dispatch());
+    });
+   }
+   if(url.pathname==='/api/studio-community/rank'&&request.method==='POST'){
+    if(url.search)throw new Error('La revisión del cargo requiere una ruta exacta.');
+    const command=guildRankCommand(await request.json());
+    return await operationJournal.transaction(async tx=>{
+     tx.assertClear();
+     await accountDispatches.assertClear();
+     const dispatch=()=>studioCommunityRank(request,command);
+     return json(command.apply?await accountDispatches.run(command.operationId,dispatch):await dispatch());
+    });
+   }
+   if(url.pathname==='/api/studio-community/leadership'&&request.method==='POST'){
+    if(previewMode)return json({error:'Esta versión de prueba permite consultar la Guild.'},403);
+    if(url.search)throw new Error('La transferencia de Guild Master requiere una ruta exacta.');
+    const command=guildLeadershipCommand(await request.json());
+    return await operationJournal.transaction(async tx=>{
+     tx.assertClear();
+     await accountDispatches.assertClear();
+     const dispatch=()=>studioCommunityLeadership(request,command);
+     return json(command.apply?await accountDispatches.run(command.operationId,dispatch):await dispatch());
+    });
+   }
+   if(url.pathname==='/api/studio-definitions/recipe'&&request.method==='POST'){
+    const command=recipeSettingsCommand(await request.json());
+    const bridge=createWorldBridge(request);
+    return await operationJournal.transaction(async tx=>{
+     tx.assertClear();
+     await accountDispatches.assertClear();
+     const dispatch=()=>editRecipeSettings(command,bridge.invoke);
+     return json(command.apply?await accountDispatches.run(command.operationId,dispatch):await dispatch());
+    });
+   }
+   if(url.pathname==='/api/studio-cash-shop/edit'&&request.method==='POST'){
+    const command=cashShopEditCommand(await request.json());
+    return await operationJournal.transaction(async tx=>{
+     tx.assertClear();
+     await accountDispatches.assertClear();
+     if(command.apply)return json(await accountDispatches.run(command.operationId,()=>studioCashShopEdit(request,command)));
+     return json(await studioCashShopEdit(request,command));
+    });
+   }
+   if(request.method==='GET'){
+    if(url.pathname.startsWith('/api/studio-community/'))return json(await studioCommunityRead(request,url.pathname.slice('/api/studio-community/'.length),url.searchParams));
+    if(url.pathname==='/api/studio-definitions')return json(await readDefinitions(url.searchParams,createWorldBridge(request).invoke));
+    if(url.pathname==='/api/studio-cash-shop/edit')return json(await studioCashShopEdit(request,url.searchParams));
+    if(url.pathname==='/api/studio-cash-shop/catalog'||url.pathname==='/api/studio-cash-shop/balances')return json(await studioCashShopRead(request,url.pathname.endsWith('/catalog')?'catalog':'balances',url.searchParams));
+    if(url.pathname==='/api/studio-accounts/audit/detail')return json(await studioAuditDetail(request,url.searchParams));
+    if(url.pathname==='/api/studio-accounts/channels'||url.pathname==='/api/studio-accounts/connected-sessions')return json(await studioAccountRead(request,url.pathname.endsWith('/channels')?'channels':'connected-sessions',url.searchParams));
+    if(url.pathname==='/api/studio-accounts/offline-sessions'||url.pathname==='/api/studio-accounts/audit')return json(await studioAccountRead(request,url.pathname.endsWith('/audit')?'audit':'offline-sessions',url.searchParams));
+    if(url.pathname==='/api/accounts')return json(await call('accounts_search',{text:(url.searchParams.get('q')??'').slice(0,60),offset:integer(Number(url.searchParams.get('offset')??0),0,100000),limit:20}));
+    if(url.pathname==='/api/account')return json(await call('accounts_get',{loginName:safeName(url.searchParams.get('name'))}));
+    if(url.pathname==='/api/character-management')return json(await readCharacterManagement(safeName(url.searchParams.get('name')),call,{skillOffset:integer(Number(url.searchParams.get('skillOffset')??0),0,100000),questOffset:integer(Number(url.searchParams.get('questOffset')??0),0,100000)}));
+    if(url.pathname.startsWith('/api/world/')){
+     const section=url.pathname.slice('/api/world/'.length);
+     if(['shops/layout','shops/catalog','shops/capabilities'].includes(section)){
+      const bridge=createWorldBridge(request);return json(await readShop(section,url.searchParams,bridge.invoke));
+     }
+     if(!['access','rates','drops','drops/explain','drops/conditions','drops/impact','drops/shared-conditions','drops/monster-level','drops/consumer-chance','spawns','spawns/terrain','gates','warps','monsters','events','shops','catalog','kundun','kundun/catalog','boxes/rewards','boxes/catalog','state'].includes(section))return json({error:'Área de configuración no disponible.'},404);
+     const bridge=createWorldBridge(request);return json(await readWorld(section,url.searchParams,bridge.invoke));
+    }
+    if(url.pathname==='/api/character')return json(await character(safeName(url.searchParams.get('name'))));
+    if(url.pathname==='/api/online')return json(await call('players_list',{limit:100}));
+    if(url.pathname==='/api/catalog')return json(await catalog());
+    if(url.pathname==='/api/item-capabilities')return json(await call('characters_get',itemCapabilityRequest(url.searchParams)));
+    if(url.pathname==='/api/world-profile')return json(await worldProfile());
+    if(url.pathname==='/api/maintenance')return json(await maintenance());
+    if(url.pathname==='/api/studio-maintenance')return json(await studioMaintenance(request,url.searchParams));
+    if(url.pathname==='/api/character-reset')return json(await readCharacterReset(url.searchParams,createWorldBridge(request).invoke));
+    if(url.pathname==='/api/package-guide')return json(packageGuide());
+    if(url.pathname==='/api/balance-overview')return json(await balanceOverview(config.BalanceFixtureCharacters));
+    if(url.pathname==='/api/atlas')return json(await atlas());
+    if(url.pathname==='/api/atlas/acquisition')return json(await acquisitionAtlas());
+    if(url.pathname==='/api/history'){let entries=[];try{entries=(await readFile(logFile,'utf8')).trim().split('\n').filter(Boolean).slice(-60).map(l=>JSON.parse(l)).reverse();}catch{}return json({items:entries});}
+   }
+   if(url.pathname==='/api/preview'&&request.method==='POST')return json(await preview(await request.json(),session,request));
+   if(url.pathname==='/api/apply'&&request.method==='POST'){
+    const body=await request.json() as any,id=body?.id;
+    if(!operationId(id))throw new Error('La operación no tiene una identidad válida.');
+    if(busy)return json({error:'Hay un cambio en curso. Espera a que termine.'},409);
+    busy=true;
+    try{return await operationJournal.transaction(async tx=>{
+     tx.assertClear();const p=pending.get(id),receipt=tx.get(id,ownerId);
+     if(!p||p.session!==session||p.expires<=Date.now()||!receipt||receipt.status!=='prepared'||receipt.resolution)throw new Error('La vista previa venció o ya se consumió. Revisa el resultado antes de preparar otra.');
+     await accountDispatches.assertClear();
+     pending.delete(id);
+     let bridge:any=null;
+     try{if(p.scope==='world'||['itemRemove','itemBatch'].includes(p.requestBody?.action)||(p.requestBody?.action&&advancedCharacterAction(p.requestBody.action))){
+      bridge=createWorldBridge(request);if(bridge.cookieKey!==p.cookieKey)throw new WorldAccessError('El acceso administrativo cambió. Prepara una nueva revisión.',428);
+      const access=worldAccess(await bridge.invoke('world_access'));if(access.principalId!==p.principalId||access.configurationId!==p.configurationId)throw new WorldAccessError('El administrador o la configuración cambió. Prepara una nueva revisión.',409);
+     }
+     await verifyPreparedOperationSource(receipt,call,bridge?.invoke);
+     }catch(error){await tx.transition(id,'prepared','not_submitted');throw error;}
+     await tx.transition(id,'dispatched');
+     try{
+      await appendHistory(p,id,'iniciado');
+      const result=bridge?await bridge.invoke(p.tool,{...p.args,apply:true,confirmationToken:p.result.confirmationToken}):await call(p.tool,{...p.args,apply:true,confirmationToken:p.result.confirmationToken});
+      if(result?.status!=='applied')throw new Error('OpenMU no devolvió un recibo de éxito verificable. Comprueba el resultado antes de repetir.');
+      if(p.scope==='world'){if(p.shopBinding)verifyShopApplied(result,p.shopBinding);else verifyWorldApplied(result,p.result,p.args);}else {
+       const action=p.requestBody?.action;
+       const exactAction=['itemRemove','itemBatch'].includes(action)?action:action&&advancedCharacterAction(action)?p.args.action:null;
+       if(exactAction&&(result.configurationId!==p.configurationId||result.action!==exactAction||result.targetId!==p.target||result.restartRequired!==false))throw new Error('El recibo de OpenMU no coincide con el cambio confirmado.');
+       if(action==='itemBatch'&&Object.hasOwn(result,'confirmationToken'))throw new Error('OpenMU no confirmó el lote con un recibo válido. Consulta el Historial.');
+       verifySuccessfulCharacterReceipt(result,p.result);
+      }
+      await tx.transition(id,'applied');await appendHistory(p,id,'aplicado');
+      // A fresh state read may lag or be unavailable; keep its successful receipt
+      // pending rather than retrying the game operation.
+      let completed=tx.get(id,ownerId)!;
+      try{const resolution=await verifyOperationSaved(completed,call,bridge?.invoke);completed=await tx.transition(id,'resolved',resolution);}catch{}
+      return json({ok:true,title:p.title,result,operation:publicOperation(completed)});
+     }catch(error){if(tx.get(id,ownerId)?.status==='dispatched')await tx.transition(id,'uncertain');try{await appendHistory(p,id,'revisar',cleanError(error));}catch{};throw error;}
+    });}finally{busy=false;}
+   }
+   return json({error:'Ruta no disponible.'},404);
+  }
+  if(['/studio/studio-sidebar.js','/studio/item-categories.js','/studio/maintenance-details.js'].includes(url.pathname)){
+   return new Response(Bun.file(new URL('./public'+url.pathname,import.meta.url)),{headers});
+  }
+  const progressPaths:Record<string,string>={
+   '/studio/character-quests.js':'studio/character-quests.js',
+   '/studio/character-reset-panel.js':'studio/character-reset-panel.js',
+  };
+  if(Object.hasOwn(progressPaths,url.pathname))return new Response(Bun.file(new URL('./public/'+progressPaths[url.pathname],import.meta.url)),{headers});
+  const recoveryPaths:Record<string,string>={
+   '/studio/recovery':'studio/recovery.html','/studio/recovery/':'studio/recovery.html',
+   '/studio/recovery-app.js':'studio/recovery-app.js','/studio/recovery.css':'studio/recovery.css'
+  };
+  if(Object.hasOwn(recoveryPaths,url.pathname))return new Response(Bun.file(new URL('./public/'+recoveryPaths[url.pathname],import.meta.url)),{headers});
+  const catalogPaths:Record<string,string>={
+   '/studio/community':'studio/community.html','/studio/community/':'studio/community.html',
+   '/studio/community-app.js':'studio/community-app.js','/studio/community-model.js':'studio/community-model.js','/studio/community.css':'studio/community.css',
+   '/studio/guild-notice-model.js':'studio/guild-notice-model.js','/studio/guild-notice-editor.js':'studio/guild-notice-editor.js',
+   '/studio/guild-rank-model.js':'studio/guild-rank-model.js','/studio/guild-rank-editor.js':'studio/guild-rank-editor.js',
+   '/studio/guild-leadership-model.js':'studio/guild-leadership-model.js','/studio/guild-leadership-editor.js':'studio/guild-leadership-editor.js',
+   '/studio/ancient-set-overview.js':'studio/ancient-set-overview.js',
+   '/studio/definitions':'studio/definitions.html','/studio/definitions/':'studio/definitions.html',
+   '/studio/definitions-app.js':'studio/definitions-app.js','/studio/definitions-model.js':'studio/definitions-model.js','/studio/definitions.css':'studio/definitions.css',
+   '/studio/recipe-settings-model.js':'studio/recipe-settings-model.js','/studio/recipe-settings-editor.js':'studio/recipe-settings-editor.js',
+   '/studio/recipe-attempt-planner.js':'studio/recipe-attempt-planner.js',
+  };
+  if(Object.hasOwn(catalogPaths,url.pathname))return new Response(Bun.file(new URL('./public/'+catalogPaths[url.pathname],import.meta.url)),{headers});
+  const cashShopPaths:Record<string,string>={'/studio/cash-shop':'studio/cash-shop.html','/studio/cash-shop/':'studio/cash-shop.html','/studio/cash-shop-app.js':'studio/cash-shop-app.js','/studio/cash-shop-editor.js':'studio/cash-shop-editor.js','/studio/cash-shop.css':'studio/cash-shop.css'};
+  if(Object.hasOwn(cashShopPaths,url.pathname))return new Response(Bun.file(new URL('./public/'+cashShopPaths[url.pathname],import.meta.url)),{headers});
+  const historyPaths:Record<string,string>={'/studio/history':'studio/history.html','/studio/history/':'studio/history.html','/studio/history-app.js':'studio/history-app.js','/studio/history-model.js':'studio/history-model.js','/studio/history.css':'studio/history.css','/studio/audit':'studio/audit.html','/studio/audit/':'studio/audit.html','/studio/audit-app.js':'studio/audit-app.js'};
+  if(Object.hasOwn(historyPaths,url.pathname))return new Response(Bun.file(new URL('./public/'+historyPaths[url.pathname],import.meta.url)),{headers});
+  const shopPaths:Record<string,string>={'/studio/shops':'studio/shops.html','/studio/shops/':'studio/shops.html','/studio/shop-app.js':'studio/shop-app.js','/studio/shop-panel.js':'studio/shop-panel.js','/studio/shop.css':'studio/shop.css','/studio/shop-geometry.js':'studio/shop-geometry.js','/studio/shop-model.js':'studio/shop-model.js','/studio/shop-review.js':'studio/shop-review.js','/studio/shop-controller.js':'studio/shop-controller.js'};
+  if(Object.hasOwn(shopPaths,url.pathname))return new Response(Bun.file(new URL('./public/'+shopPaths[url.pathname],import.meta.url)),{headers});
+  const icon=await itemIconResponse(url.pathname,headers);if(icon)return icon;
+  if(url.pathname==='/studio/world-warps.js'){
+   return new Response(Bun.file(new URL('./public/studio/world-warps.js',import.meta.url)),{headers});
+  }
+  if(url.pathname==='/studio/world-shared-drop-conditions.js'){
+   return new Response(Bun.file(new URL('./public/studio/world-shared-drop-conditions.js',import.meta.url)),{headers});
+  }
+  if(url.pathname==='/studio/world-drop-impact.js'){
+   return new Response(Bun.file(new URL('./public/studio/world-drop-impact.js',import.meta.url)),{headers});
+  }
+  if(url.pathname==='/studio/world-consumer-drop-chance.js'){
+   return new Response(Bun.file(new URL('./public/studio/world-consumer-drop-chance.js',import.meta.url)),{headers});
+  }
+  if(url.pathname==='/studio/world-monster-drop-level.js'){
+   return new Response(Bun.file(new URL('./public/studio/world-monster-drop-level.js',import.meta.url)),{headers});
+  }
+  if(url.pathname==='/studio/world-drop-conditions.js'){
+   return new Response(Bun.file(new URL('./public/studio/world-drop-conditions.js',import.meta.url)),{headers});
+  }
+  if(['/studio/world-boxes.js','/studio/world-box-panel.js','/studio/world-monsters.js','/studio/world-events.js','/studio/world-event-schedule.js'].includes(url.pathname)){
+   return new Response(Bun.file(new URL('./public'+url.pathname,import.meta.url)),{headers});
+  }
+  const paths:Record<string,string>={'/studio/account-actions.js':'studio/account-actions.js','/studio/channel-operations.js':'studio/channel-operations.js','/studio/socket-model.js':'studio/socket-model.js','/studio/socket-panel.js':'studio/socket-panel.js','/studio/socket-preview.js':'studio/socket-preview.js','/studio/socket-panel.css':'studio/socket-panel.css','/studio/harmony-model.js':'studio/harmony-model.js','/studio/harmony-panel.js':'studio/harmony-panel.js','/studio/harmony-preview.js':'studio/harmony-preview.js','/studio/harmony-panel.css':'studio/harmony-panel.css','/studio/operation-recovery.js':'studio/operation-recovery.js','/studio/navigation-state.js':'studio/navigation-state.js','/studio/world-navigation.js':'studio/world-navigation.js','/studio/items-navigation.js':'studio/items-navigation.js','/studio/shop-navigation.js':'studio/shop-navigation.js','/studio/map-identity-model.js':'studio/map-identity-model.js','/studio':'studio/index.html','/studio/world':'studio/management.html','/studio/world/':'studio/management.html','/studio/character':'studio/management.html','/studio/character/':'studio/management.html','/studio/':'studio/index.html','/studio/app.js':'studio/app.js','/studio/model.js':'studio/model.js','/studio/style.css':'studio/style.css','/studio/world-panel.css':'studio/world-panel.css','/studio/character-panel.css':'studio/character-panel.css','/studio/management.css':'studio/management.css','/studio/management-model.js':'studio/management-model.js','/studio/management-app.js':'studio/management-app.js','/studio/world-model.js':'studio/world-model.js','/studio/world-panel.js':'studio/world-panel.js','/studio/world-spawn-terrain.js':'studio/world-spawn-terrain.js','/studio/character-model.js':'studio/character-model.js','/studio/character-panel.js':'studio/character-panel.js','/guide':'guide/index.html','/guide/':'guide/index.html','/guide/guide.js':'guide/guide.js','/guide/guide.css':'guide/guide.css','/guide/tokens.css':'guide/tokens.css','/':'index.html','/app.js':'app.js','/dashboard.js':'dashboard.js','/navigation.js':'navigation.js','/item-icons.js':'item-icons.js','/style.css':'style.css','/map-math.js':'map-math.js','/item-variants.js':'item-variants.js','/atlas.html':'atlas.html','/atlas.js':'atlas.js','/atlas.css':'atlas.css','/equipment-editor.js':'equipment-editor.js','/equipment-editor.css':'equipment-editor.css','/atlas-acquisition.js':'atlas-acquisition.js','/atlas-acquisition.css':'atlas-acquisition.css','/help.html':'help.html','/help.css':'help.css'};
+  if(paths[url.pathname])return new Response(Bun.file(new URL('./public/'+paths[url.pathname],import.meta.url)),{headers});
+  if(['/studio/contemporary.css','/studio/contemporary.js','/studio/studio-sign-in-notice.js','/studio/studio-jump.js'].includes(url.pathname)){
+   return new Response(Bun.file(new URL('./public'+url.pathname,import.meta.url)),{headers});
+  }
+  const mapMatch=url.pathname.match(/^\/maps\/(\d+)\.png$/);
+  if(mapMatch){const file=Bun.file(new URL('./public/maps/'+mapMatch[1]+'.png',import.meta.url));if(await file.exists())return new Response(file,{headers});}
+  return new Response('No encontrado',{status:404,headers});
+ }catch(error){return json({error:error instanceof WorldAccessError?error.message:cleanError(error)},error instanceof WorldAccessError?error.status:400);}
+}});
+console.info('Panel local: '+origin);
+

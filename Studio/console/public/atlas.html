@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Mi MU · Atlas de clases</title>
+  <link rel="stylesheet" href="/atlas.css">
+  <link rel="stylesheet" href="/atlas-acquisition.css">
+  <script type="module" src="/atlas.js"></script>
+  <script type="module" src="/atlas-acquisition.js"></script>
+</head>
+<body>
+  <a class="skip" href="#atlas-content">Ir al atlas</a>
+  <header class="masthead">
+    <a class="brand" href="/" aria-label="Mi MU, volver al panel"><span class="brand-mark" aria-hidden="true">M</span><span>Mi MU<small>Tu mundo, tus reglas</small></span></a>
+    <a class="back" href="/">← Volver al panel</a>
+  </header>
+  <main id="atlas-content" tabindex="-1">
+    <section class="hero" aria-labelledby="atlas-title">
+      <div><p class="eyebrow">CONOCE TU CLASE · SEASON 6</p><h1 id="atlas-title">Prepara tu próxima aventura.</h1><p class="intro">Explora las Skills y el Equipment de siete perfiles. Consulta qué necesitas para aprender, usar y equipar cada pieza.</p><a class="acq-jump" href="#atlas-acquisition">Buscar dónde conseguir Items y Skills ↓</a></div>
+      <div class="hero-seal" aria-hidden="true"><span>VII</span><small>CLASES PARA EXPLORAR</small></div>
+    </section>
+    <aside class="scope-note" aria-label="Alcance de los datos">
+      <span class="note-symbol" aria-hidden="true">◇</span><div><strong>Perfiles de prueba Level 200; no progresión natural.</strong><p>Preset administrativo con Equipment Normal +7. No demuestra cómo obtener los Items ni el equilibrio de combate. Los requisitos pertenecen al plan guardado, no a una consulta en vivo.</p><p id="atlas-date" class="date">Consultando fecha del plan…</p></div>
+    </aside>
+    <section class="explorer" aria-labelledby="explorer-title">
+      <div class="section-heading"><div><p class="eyebrow">ELIGE, BUSCA, DESCUBRE</p><h2 id="explorer-title">Tu guía de Skills & Equipment</h2></div><span class="read-only">Solo consulta</span></div>
+      <form id="atlas-filters" class="filters" role="search">
+        <label>Clase<select id="atlas-class"><option value="Dark Wizard">Dark Wizard</option><option value="Dark Knight">Dark Knight</option><option value="Fairy Elf">Fairy Elf</option><option value="Magic Gladiator">Magic Gladiator</option><option value="Dark Lord">Dark Lord</option><option value="Summoner">Summoner</option><option value="Rage Fighter">Rage Fighter</option><option value="">Todas las clases</option></select></label>
+        <label>Buscar en la clase elegida<input id="atlas-search" type="search" placeholder="Skill, Item, Strength, Energy…" autocomplete="off" maxlength="100"></label>
+        <label>Mostrar<select id="atlas-kind"><option value="all">Skills & Equipment</option><option value="skills">Solo Skills</option><option value="equipment">Solo Equipment</option></select></label>
+        <button id="atlas-clear" type="button">Limpiar</button>
+      </form>
+      <div class="results-line"><p id="atlas-count" role="status" aria-live="polite">Consultando el atlas…</p><button id="atlas-retry" type="button" hidden>Volver a consultar ↻</button></div>
+      <div id="atlas-results" aria-busy="true"><div class="empty"><h3>Abriendo la guía…</h3><p>En un momento verás los perfiles del plan de pruebas.</p></div></div>
+    </section>
+    <section id="atlas-acquisition" class="acq-guide" aria-labelledby="acq-title">
+      <p class="eyebrow">LA AVENTURA DE CONSEGUIRLO</p><h2 id="acq-title">Encuentra tu próximo Item.</h2>
+      <p class="acq-intro">Busca por Item, Skill, NPC o mapa. Descubre Shops con stock configurado, ubicaciones de NPC y Recipes con ingredientes, Zen y porcentaje base.</p>
+      <div class="acq-scope"><strong>Guía de adquisición · separada del preset de pruebas.</strong><p>Los datos proceden de la configuración persistida guardada. Una relación desconocida no significa que el Item sea imposible de obtener. Los grupos de Drops no dan una probabilidad final por kill.</p><p id="acq-date" class="acq-source">Consultando la fecha de las fuentes…</p></div>
+      <div class="acq-filters" role="search"><label>Buscar procedencia<input id="acq-search" type="search" placeholder="Fire Ball, Pasi, Brass, Dinorant…" maxlength="100" autocomplete="off"></label><label>Explorar<select id="acq-kind"><option value="all">Todo</option><option value="items">Items</option><option value="skills">Items con Skill</option><option value="npcs">NPC & Shops</option><option value="recipes">Recipes</option></select></label></div>
+      <div class="acq-toolbar"><p id="acq-count" role="status" aria-live="polite">Abriendo la guía…</p><button id="acq-retry" type="button">Actualizar vista ↻</button></div>
+      <div id="acq-results" class="acq-grid" aria-busy="true"></div><div class="acq-toolbar"><button id="acq-more" type="button" hidden>Ver más resultados</button></div>
+      <p class="acq-source">Fuente: API oficial Persistence · GameConfiguration predeterminada · Items / MerchantStore / MonsterSpawns / DropItemGroups / SimpleCraftingSettings. Los spawns son posiciones configuradas; Wandering alterna lugares. Precios de Shops y adquisición jugable: pendientes de verificar.</p>
+    </section>
+  </main>
+  <footer>Mi MU · Atlas de clases<span>Basado en el plan local de pruebas y el catálogo guardado. OpenMU · Licencia MIT.</span></footer>
+  <noscript><p class="empty">Activa JavaScript para consultar el atlas.</p></noscript>
+</body>
+</html>
