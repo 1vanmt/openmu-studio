@@ -1,24 +1,26 @@
 import {open,readFile,unlink} from 'node:fs/promises';
 import {adminCookie,WorldAccessError} from './world-bridge';
+import {BAN_HOURS} from './temporary-bans';
 
 const guid=(value:unknown)=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)&&value!=='00000000-0000-0000-0000-000000000000';
 const validName=(value:unknown)=>typeof value==='string'&&/^[A-Za-z0-9]{3,10}$/.test(value);
 const validStateChange=(before:unknown,after:unknown)=>
- (before==='Normal'&&after==='Banned')||((before==='Banned'||before==='TemporarilyBanned')&&after==='Normal');
+ (before==='Normal'&&(after==='Banned'||after==='TemporarilyBanned'))||((before==='Banned'||before==='TemporarilyBanned')&&after==='Normal');
 
 export function accountChange(body:any){
- if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(key=>!['action','loginName','accountId','serverId','apply','confirmationToken','password','operationId','generation','expectedState','targetState'].includes(key)))
+ if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(key=>!['action','loginName','accountId','serverId','apply','confirmationToken','password','operationId','generation','expectedState','targetState','banHours'].includes(key)))
   throw new WorldAccessError('Formulario de cuenta inválido.',400);
- const {action,loginName,accountId=null,serverId=null,apply,confirmationToken=null,password=null,operationId,generation=null,expectedState=null,targetState=null}=body;
+ const {action,loginName,accountId=null,serverId=null,apply,confirmationToken=null,password=null,operationId,generation=null,expectedState=null,targetState=null,banHours=null}=body;
  if(!['create','password','disconnect','stopOffline','state'].includes(action)||!validName(loginName)||typeof apply!=='boolean'||!guid(operationId)
   ||(action==='create'?accountId!==null:!guid(accountId))
   ||(['disconnect','stopOffline'].includes(action)?(!Number.isInteger(serverId)||serverId<0||serverId>255):serverId!==null)
   ||(apply?!/^[a-f0-9]{64}$/i.test(typeof confirmationToken==='string'?confirmationToken:''):confirmationToken!==null)
   ||(['disconnect','stopOffline'].includes(action)?!guid(generation):generation!==null)
   ||(action==='state'?!validStateChange(expectedState,targetState):expectedState!==null||targetState!==null)
+  ||(action==='state'&&targetState==='TemporarilyBanned'?!BAN_HOURS.includes(banHours):banHours!==null)
   ||(apply&&['create','password'].includes(action)?(typeof password!=='string'||!/^[\x20-\x7e]{3,10}$/.test(password)):password!==null))
   throw new WorldAccessError('Revisa el nombre, el destino y los datos de la cuenta.',400);
- return {action,loginName,accountId:accountId?.toLowerCase()??null,serverId,apply,confirmationToken,password,operationId:operationId.toLowerCase(),...(generation?{generation:generation.toLowerCase()}:{}),...(action==='state'?{expectedState,targetState}:{})};
+ return {action,loginName,accountId:accountId?.toLowerCase()??null,serverId,apply,confirmationToken,password,operationId:operationId.toLowerCase(),...(generation?{generation:generation.toLowerCase()}:{}),...(action==='state'?{expectedState,targetState}:{}),...(banHours!==null?{banHours}:{})};
 }
 
 export async function studioAccountChange(request:Request,body:unknown,fetcher:typeof fetch=fetch){
@@ -30,7 +32,7 @@ export async function studioAccountChange(request:Request,body:unknown,fetcher:t
  try{
   const response=await fetcher('http://'+host+':8090/api/studio-accounts/change',{
    method:'POST',headers:{Cookie:cookie,Origin:'http://'+host+':8091','Content-Type':'application/json'},
-   body:JSON.stringify(command),redirect:'manual',signal:AbortSignal.timeout(20000),cache:'no-store'
+   body:JSON.stringify({...command,banHours:undefined}),redirect:'manual',signal:AbortSignal.timeout(20000),cache:'no-store'
   });
   if([301,302,303,307,308,401,403].includes(response.status))throw new WorldAccessError('Abre OpenMU e inicia sesión como Administrator.',428);
   if(response.status===409)throw new WorldAccessError('La cuenta o sesión cambió, está activa o ya no se puede gestionar. Actualiza y vuelve a revisar.',409);

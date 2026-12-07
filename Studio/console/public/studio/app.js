@@ -65,6 +65,17 @@ function moderationTarget(state){
 const serviceStatus={running:['En ejecución','Running'],stopped:['Detenido','Stopped'],unknown:['Sin confirmar','Unconfirmed']};
 const serviceLabels={game:'Game server',proxy:'Browser connection',client:'Web client',console:'Admin panel',database:'PostgreSQL database'};
 const numberOrDash=value=>Number.isSafeInteger(value)&&value>=0?value:'—';
+/** Finds the live connection of one account in the paged session list (a local server has few players). */
+async function findConnection(loginName){
+ if(typeof loginName!=='string')return null;
+ for(let offset=0;offset<200;offset+=25){
+  const page=await api('studio-accounts/connected-sessions?'+new URLSearchParams({offset}));
+  const row=page.items.find(entry=>entry.account===loginName);
+  if(row)return row;
+  if(offset+page.items.length>=page.total)break;
+ }
+ return null;
+}
 function dateLabel(value){
  if(typeof value!=='string'||!Number.isFinite(Date.parse(value)))return uiText('Sin fecha confirmada','Date unavailable');
  return new Intl.DateTimeFormat(uiText('es-PE','en-US'),{dateStyle:'short',timeStyle:'short'}).format(new Date(value));
@@ -739,6 +750,10 @@ function accountDetailsHTML(account,locked){
    <h3 id="selected-account-name" tabindex="-1">${esc(account.loginName)}</h3>
    ${accountStateMarkup(account.state)}
   </div>
+  ${account.state==='TemporarilyBanned'?'<p class="small account-ban-expiry">'+(account.temporaryBan
+   ?uiText('El bloqueo vence el ','The ban ends on ')+'<strong>'+esc(dateLabel(account.temporaryBan.until))+'</strong>. '+uiText('Studio reactivará la cuenta solo.','Studio will unban the account by itself.')
+    +(account.temporaryBan.lastError?' '+uiText('El último intento falló; Studio lo reintentará cada minuto.','The last attempt failed; Studio retries every minute.'):'')
+   :uiText('Este bloqueo no tiene fecha de vencimiento en Studio. Reactívala a mano cuando corresponda.','This ban has no end date in Studio. Unban the account by hand when appropriate.'))+'</p>':''}
   <dl class="account-detail-grid">
    <div><dt>${uiText('Sesión de juego','Game session')}</dt><dd>${esc(connected)}</dd></div>
    <div><dt>${uiText('Fecha de registro','Registered')}</dt><dd>${esc(dateLabel(account.registrationDate))}</dd></div>
@@ -758,8 +773,8 @@ function accountDetailsHTML(account,locked){
   ${account.characters.length===100?'<p class="small muted">'+uiText('Se muestran hasta 100 personajes.','Showing up to 100 characters.')+'</p>':''}
   <div class="account-management">
    <h4>${uiText('Administrar cuenta','Manage account')}</h4>
-   ${canManage&&targetState?'<div class="account-detail-links"><button type="button" class="button" data-action="account-password" '+(locked?'disabled':'')+'>'+uiText('Restablecer contraseña','Reset password')+'</button><button type="button" class="button" data-action="account-state" '+(locked?'disabled':'')+'>'+(targetState==='Banned'?uiText('Bloquear cuenta','Ban account'):uiText('Reactivar cuenta','Unban account'))+'</button></div>':''}
-   ${account.online?'<p class="small muted">'+uiText('Cierra la sesión de juego para cambiar el estado de la cuenta o restablecer su contraseña.','Sign out of the game before changing the account status or resetting its password.')+'</p>':''}
+   ${canManage&&targetState?'<div class="account-detail-links"><button type="button" class="button" data-action="account-password" '+(locked?'disabled':'')+'>'+uiText('Restablecer contraseña','Reset password')+'</button>'+(targetState==='Banned'?'<button type="button" class="button" data-action="account-temporary-ban" '+(locked?'disabled':'')+'>'+uiText('Bloqueo temporal','Temporary ban')+'</button>':'')+'<button type="button" class="button" data-action="account-state" '+(locked?'disabled':'')+'>'+(targetState==='Banned'?uiText('Bloquear sin fecha','Ban indefinitely'):uiText('Reactivar cuenta','Unban account'))+'</button></div>':''}
+   ${account.online?'<p class="small muted">'+uiText('Para bloquear la cuenta o cambiar su contraseña, primero cierra su conexión de juego.','To ban the account or change its password, first close its game connection.')+'</p>'+(state.previewMode?'':'<div class="account-detail-links"><button type="button" class="button" data-action="account-disconnect-here" '+(locked?'disabled':'')+'>'+uiText('Cerrar conexión','Disconnect client')+'</button></div>'):''}
    <div class="account-detail-links"><a class="plain-link" href="/studio/?section=operations#ops-online-heading">${uiText('Ver sesiones en Studio','View sessions in Studio')} →</a>${account.id?`<a class="plain-link" data-studio-navigation href="${esc('/studio/cash-shop/?'+new URLSearchParams({view:'balances',account:account.loginName,accountId:account.id}))}">${uiText('Ver monedas de Cash Shop','View Cash Shop currencies')} →</a>`:''}<a class="plain-link" href="${originalAdmin}/accounts" target="_blank" rel="noopener">${uiText('Abrir Accounts en OpenMU','Open Accounts in OpenMU')} ↗</a></div>
   </div>
  </div>`;
@@ -867,21 +882,28 @@ root.addEventListener('submit',event=>{
 });
 root.addEventListener('click',event=>{const button=event.target.closest('[data-action]');if(!button||button.disabled||gate.applying)return;action(async()=>{
  const name=button.dataset.action;if(['legacy-items-review','legacy-items-cancel','legacy-items-confirm'].includes(name)){if(selectionLocked())return;if(name==='legacy-items-confirm'){if(!state.legacyDiscardReview||!discardLegacyItemsContext(navigation))throw Error('No se pudo descartar el contexto anterior. Sigue conservado.');state.legacyDiscardReview=false;message('Contexto anterior de Items descartado. Los borradores actuales y el juego se conservan.');}else state.legacyDiscardReview=name==='legacy-items-review';render();return;}if(name==='apply'){await apply();return;}if(name==='cancel-preview'){cancelPreview();return;}
- if(['account-create','account-password','account-disconnect','account-state'].includes(name)){
+ if(['account-create','account-password','account-disconnect','account-state','account-temporary-ban','account-disconnect-here'].includes(name)){
   if(state.previewMode||selectionLocked())return;
-  const type=name.slice('account-'.length),auth=state.authGeneration;
+  const temporaryBan=name==='account-temporary-ban',here=name==='account-disconnect-here';
+  const type=temporaryBan?'state':here?'disconnect':name.slice('account-'.length),auth=state.authGeneration;
   const offlineAction=type==='password'||type==='state';
   let account=offlineAction?state.account:null,connection=null;
   if(type==='disconnect'){
-   connection=operationState.online?.items.find(row=>row.generation===button.dataset.generation);
+   connection=here?await findConnection(state.account?.loginName):operationState.online?.items.find(row=>row.generation===button.dataset.generation);
+   if(auth!==state.authGeneration)return;
+   if(here&&connection&&connection.accountId?.toLowerCase()!==state.account?.id?.toLowerCase())connection=null;
    if(!connection?.accountId||!connection.generation||connection.kind==='unavailable')throw Error(uiText('La sesión cambió. Actualiza la lista.','The session changed. Refresh the list.'));
    account={id:connection.accountId,loginName:connection.account};
   }
   if(auth!==state.authGeneration||offlineAction&&(!account||account.online||!moderationTarget(account.state)))return;
-  const targetState=type==='state'?moderationTarget(account.state):null;
+  if(temporaryBan&&account.state!=='Normal')return;
+  const targetState=type==='state'?temporaryBan?'TemporarilyBanned':moderationTarget(account.state):null;
   openAccountAction({action:type,loginName:account?.loginName,accountId:account?.id,serverId:connection?.serverId,generation:connection?.generation,characterName:connection?.character,expectedState:account?.state,targetState,stateLabel:accountStateLabel,api,esc,t:uiText,originalAdmin,onSaved:async result=>{
    if(auth!==state.authGeneration)return;
-   if(type==='disconnect'){operationState.notice=uiText('Conexión cerrada.','Connection closed.');await loadOperations();return;}
+   if(type==='disconnect'){
+    if(here){message(uiText('Conexión cerrada. Ya puedes bloquear la cuenta o cambiar su contraseña.','Connection closed. You can now ban the account or change its password.'));if(state.account)await selectAccount(state.account.loginName,{expectedId:state.account.id});return;}
+    operationState.notice=uiText('Conexión cerrada.','Connection closed.');await loadOperations();return;
+   }
    if(type==='state'){
     try{
      const fresh=await api('account?name='+encodeURIComponent(result.loginName));
@@ -889,7 +911,9 @@ root.addEventListener('click',event=>{const button=event.target.closest('[data-a
      if(!accountStatus(fresh,result.loginName,result.accountId).ready||fresh.state!==result.afterState)throw Error();
      if(state.account?.id===fresh.id)state.account=fresh;
      state.accounts=state.accounts.map(row=>row.id===fresh.id?{...row,state:fresh.state}:row);
-     message(fresh.state==='Banned'?uiText('Cuenta bloqueada.','Account banned.'):uiText('Cuenta reactivada.','Account unbanned.'));
+     message(fresh.state==='Banned'?uiText('Cuenta bloqueada sin fecha.','Account banned indefinitely.')
+      :fresh.state==='TemporarilyBanned'?uiText('Cuenta bloqueada hasta el ','Account banned until ')+dateLabel(fresh.temporaryBan?.until??result.until)+'.'
+      :uiText('Cuenta reactivada.','Account unbanned.'));
     }catch{
      if(auth===state.authGeneration)message(uiText('OpenMU confirmó el cambio. Actualiza la cuenta para ver su estado actual.','OpenMU confirmed the change. Refresh the account to see its current status.'),true);
     }

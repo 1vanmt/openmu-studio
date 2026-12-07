@@ -26,6 +26,7 @@ import {randomBytes,timingSafeEqual,createHash} from 'node:crypto';
 import {call} from './mcp';
 import {catalog,text} from './catalog';
 import {globalSearch} from './global-search';
+import {createTemporaryBans,liftWithApiKey,type TemporaryBan} from './temporary-bans';
 import {creationOptions,itemCapabilityRequest,prepareItemCreation} from './item-creation';
 import {prepareKundunBatch,validateKundunBatchRequest,verifyKundunBatchPreview} from './kundun-batch';
 import {worldProfile} from './world-profile';
@@ -47,6 +48,24 @@ const channelActions = ['announce','restart','reload','reload-configuration','st
 
 const config=JSON.parse(await readFile(new URL('../state/local.json',import.meta.url),'utf8'));
 const previewMode=process.env.MU_CONSOLE_PREVIEW==='1';
+const temporaryBans=createTemporaryBans(new URL('../state/temporary-bans.json',import.meta.url));
+const reviewedBanHours=new Map<string,number>();
+const banLog=async(entry:Record<string,unknown>)=>{await mkdir(new URL('../logs/',import.meta.url),{recursive:true});await appendFile(logFile,JSON.stringify({time:new Date().toISOString(),...entry})+'\n');};
+let adminBanSweepAt=0;
+/** Without the API key permission, the next Administrator session lifts expired bans through the same reviewed change as the button. */
+function sweepBansWithAdministrator(request:Request){
+ if(previewMode||Date.now()-adminBanSweepAt<60_000||!hasAdminCookie(request.headers.get('cookie')))return;
+ adminBanSweepAt=Date.now();
+ const lift=async(ban:TemporaryBan)=>operationJournal.transaction(async tx=>{
+  tx.assertClear();
+  if((await accountDispatches.status(request)).pending)throw new Error('Hay una acción de cuenta pendiente.');
+  const base={action:'state',loginName:ban.loginName,accountId:ban.accountId,serverId:null,operationId:crypto.randomUUID(),expectedState:'TemporarilyBanned',targetState:'Normal'};
+  const review:any=await studioAccountChange(request,{...base,apply:false});
+  await accountDispatches.run(base.operationId,()=>studioAccountChange(request,{...base,apply:true,confirmationToken:review.confirmationToken}));
+ });
+ temporaryBans.expired().then(rows=>rows.length?temporaryBans.sweep(call,lift,banLog):null)
+  .catch(error=>console.warn('Bloqueos temporales: '+cleanError(error)));
+}
 const port=previewMode?8093:8091;
 const origin=`http://127.0.0.1:${port}`;
 const alternateOrigin=`http://localhost:${port}`;
@@ -266,6 +285,7 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
     if(result.status!=='connected')return json({error:openMuSignInMessage[result.status],status:result.status},result.status==='mismatch'?401:result.status==='unavailable'?503:409);
     const signInHeaders=new Headers(headers);for(const cookie of [...result.cookies,...staleChunkCookies(request.headers.get('cookie'),result.cookies)])signInHeaders.append('Set-Cookie',cookie);return Response.json({ok:true,openMu:'connected'},{status:200,headers:signInHeaders});
    }
+   sweepBansWithAdministrator(request);
    if(url.pathname==='/api/session')return json({user:config.AdminUser,ownerId,preview:previewMode});
    if(previewMode&&request.method!=='GET'&&['/api/preview','/api/apply','/api/studio-accounts/change','/api/studio-accounts/status','/api/studio-accounts/announce','/api/studio-accounts/restart','/api/studio-accounts/reload','/api/studio-accounts/start','/api/studio-accounts/stop','/api/world/events/schedule','/api/studio-cash-shop/edit'].includes(url.pathname))return json({error:'Esta versión de prueba permite consultar. Los cambios se hacen en el panel principal.'},403);
    if(url.pathname.startsWith('/api/operations/')){
@@ -335,12 +355,30 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
    }
    if(url.pathname==='/api/studio-accounts/change'&&request.method==='POST'){
     const command=accountChange(await request.json());
+    const temporary=command.action==='state'&&command.targetState==='TemporarilyBanned';
     return await operationJournal.transaction(async tx=>{
      tx.assertClear();
-     if(command.apply)return json(await accountDispatches.run(command.operationId,()=>studioAccountChange(request,command)));
+     if(command.apply){
+      if(temporary&&reviewedBanHours.get(command.operationId)!==command.banHours)throw new WorldAccessError('La duración no coincide con la revisión. Cierra y vuelve a revisar el bloqueo.',409);
+      // The end time is stored before OpenMU applies the ban, so Studio can always lift it later.
+      if(temporary)await temporaryBans.reserve({loginName:command.loginName,accountId:command.accountId!,operationId:command.operationId,hours:command.banHours!});
+      let result:any;
+      try{result=await accountDispatches.run(command.operationId,()=>studioAccountChange(request,command));}
+      catch(error){if(temporary&&error instanceof WorldAccessError&&[400,409,428].includes(error.status))await temporaryBans.drop({operationId:command.operationId});throw error;}
+      reviewedBanHours.delete(command.operationId);
+      if(temporary){await temporaryBans.confirm(command.operationId);result={...result,until:(await temporaryBans.forAccount(command.accountId))?.until??null};}
+      else if(command.action==='state'&&command.targetState==='Normal')await temporaryBans.drop({accountId:command.accountId!});
+      return json(result);
+     }
      const status=await accountDispatches.status(request);
      if(status.pending)throw new WorldAccessError('Hay una acción de cuenta pendiente. Comprueba Audit History antes de repetir.',409);
-     return json(await studioAccountChange(request,command));
+     const review=await studioAccountChange(request,command);
+     if(temporary){
+      if(reviewedBanHours.size>=50)reviewedBanHours.delete(reviewedBanHours.keys().next().value!);
+      reviewedBanHours.set(command.operationId,command.banHours!);
+      return json({...review,banHours:command.banHours,until:new Date(Date.now()+command.banHours!*3600_000).toISOString()});
+     }
+     return json(review);
     });
    }
    if(url.pathname==='/api/world/events/schedule'){
@@ -423,7 +461,11 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
     if(url.pathname==='/api/studio-accounts/offline-sessions'||url.pathname==='/api/studio-accounts/audit')return json(await studioAccountRead(request,url.pathname.endsWith('/audit')?'audit':'offline-sessions',url.searchParams));
     if(url.pathname==='/api/search')return json(await globalSearch(url.searchParams.get('q'),call,async()=>(await catalog()).items));
     if(url.pathname==='/api/accounts')return json(await call('accounts_search',{text:(url.searchParams.get('q')??'').slice(0,60),offset:integer(Number(url.searchParams.get('offset')??0),0,100000),limit:20}));
-    if(url.pathname==='/api/account')return json(await call('accounts_get',{loginName:safeName(url.searchParams.get('name'))}));
+    if(url.pathname==='/api/account'){
+     const account=await call('accounts_get',{loginName:safeName(url.searchParams.get('name'))});
+     const ban=account?.state==='TemporarilyBanned'?await temporaryBans.forAccount(account.id).catch(()=>null):null;
+     return json(ban?{...account,temporaryBan:{until:ban.until,lastError:ban.lastError??null}}:account);
+    }
     if(url.pathname==='/api/character-management')return json(await readCharacterManagement(safeName(url.searchParams.get('name')),call,{skillOffset:integer(Number(url.searchParams.get('skillOffset')??0),0,100000),questOffset:integer(Number(url.searchParams.get('questOffset')??0),0,100000)}));
     if(url.pathname.startsWith('/api/world/')){
      const section=url.pathname.slice('/api/world/'.length);
@@ -559,4 +601,12 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
  }catch(error){return json({error:error instanceof WorldAccessError?error.message:cleanError(error)},error instanceof WorldAccessError?error.status:400);}
 }});
 console.info('Panel local: '+origin);
+if(!previewMode){
+ // Lifts expired temporary bans through OpenMU's audited tool, also after Studio was closed for a while.
+ const sweepBans=()=>temporaryBans.sweep(call,liftWithApiKey(call),banLog)
+  .then(result=>{if(result.lifted)console.info('Bloqueos temporales vencidos levantados: '+result.lifted);})
+  .catch(error=>console.warn('Bloqueos temporales: '+cleanError(error)));
+ setTimeout(sweepBans,5000);
+ setInterval(sweepBans,60_000);
+}
 
