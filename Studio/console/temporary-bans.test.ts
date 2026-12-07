@@ -35,7 +35,7 @@ test('reserves before the ban and lifts it once it ends',async()=>{
   expect((await bans.forAccount(id))?.confirmed).toBe(true);
 
   let state='TemporarilyBanned';const calls:string[]=[];const logs:any[]=[];
-  const call=async(tool:string,args:any)=>{calls.push(tool);if(tool==='accounts_set_state'){expect(args).toEqual({loginName:'qaone',state:'Normal',reason:'Studio: venció el bloqueo temporal '+op});state='Normal';return {};}return {id,state};};
+  const call=async(tool:string,args:any)=>{calls.push(tool);if(tool==='accounts_set_state'){expect(args).toEqual({loginName:'qaone',state:'Normal',expectedState:'TemporarilyBanned',reason:'Studio: venció el bloqueo temporal '+op});state='Normal';return {};}return {id,state};};
   expect(await bans.sweep(call,liftWithApiKey(call),async entry=>{logs.push(entry);})).toEqual({lifted:0,forgotten:0,pending:0});
   expect(calls).toEqual(['accounts_get']);
   clock=new Date('2026-12-08T10:00:01Z');

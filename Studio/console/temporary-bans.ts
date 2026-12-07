@@ -95,7 +95,7 @@ export function createTemporaryBans(file:URL,{now=()=>new Date()}:{now?:()=>Date
  };
 }
 
-/** Lifts a ban with Studio's own API key; works only when that key may use accounts_set_state. */
+/** Lifts a ban with Studio's own API key (needs accounts_set_state). OpenMU changes nothing unless the account is still TemporarilyBanned. */
 export function liftWithApiKey(call:Call):Lift{
- return async ban=>{await call('accounts_set_state',{loginName:ban.loginName,state:'Normal',reason:'Studio: venció el bloqueo temporal '+ban.operationId});};
+ return async ban=>{await call('accounts_set_state',{loginName:ban.loginName,state:'Normal',expectedState:'TemporarilyBanned',reason:'Studio: venció el bloqueo temporal '+ban.operationId});};
 }
