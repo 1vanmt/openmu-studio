@@ -29,6 +29,8 @@ import {globalSearch} from './global-search';
 import {createOnlineHistory} from './online-history';
 import {spawnTerrainFlags,verifySpawnTerrain} from './public/studio/world-spawn-terrain.js';
 import {createTemporaryBans,liftWithApiKey,type TemporaryBan} from './temporary-bans';
+import {runCensus,itemHolders,economySample,createEconomyHistory,type Census} from './item-census';
+import {fileURLToPath} from 'node:url';
 import {creationOptions,itemCapabilityRequest,prepareItemCreation} from './item-creation';
 import {prepareKundunBatch,validateKundunBatchRequest,verifyKundunBatchPreview} from './kundun-batch';
 import {worldProfile} from './world-profile';
@@ -52,6 +54,17 @@ const config=JSON.parse(await readFile(new URL('../state/local.json',import.meta
 const previewMode=process.env.MU_CONSOLE_PREVIEW==='1';
 const temporaryBans=createTemporaryBans(new URL('../state/temporary-bans.json',import.meta.url));
 const onlineHistory=createOnlineHistory(new URL('../state/online-history.json',import.meta.url));
+const economyHistory=createEconomyHistory(fileURLToPath(new URL('../state/economy-history.json',import.meta.url)));
+// The latest read-only census of saved characters; one run at a time, at most one per minute on request.
+let census:Census|null=null,censusRun:Promise<Census>|null=null,censusError='';
+function refreshCensus(){
+ if(censusRun)return censusRun;
+ censusRun=runCensus(call).then(async result=>{census=result;censusError='';try{await economyHistory.append(economySample(result));}catch{}return result;})
+  .catch(error=>{censusError=cleanError(error);throw error;}).finally(()=>{censusRun=null;});
+ return censusRun;
+}
+const censusStatus=()=>({at:census?.at??null,durationMs:census?.durationMs??null,accounts:census?.accounts??null,characters:census?.characters??null,
+ items:census?.holdings.length??null,partial:census?.partial.slice(0,20)??[],running:censusRun!==null,error:censusError||null});
 const reviewedBanHours=new Map<string,{hours:number,until:string}>();
 const banLog=async(entry:Record<string,unknown>)=>{await mkdir(new URL('../logs/',import.meta.url),{recursive:true});await appendFile(logFile,JSON.stringify({time:new Date().toISOString(),...entry})+'\n');};
 let adminBanSweepAt=0;
@@ -479,6 +492,10 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
      return json(await studioCashShopEdit(request,command));
     });
    }
+   if(url.pathname==='/api/census/refresh'&&request.method==='POST'){
+    if(!censusRun&&census&&Date.now()-Date.parse(census.at)<60_000)return json({...censusStatus(),error:'El censo se actualizó hace menos de un minuto.'},429);
+    void refreshCensus().catch(()=>{});return json(censusStatus(),202);
+   }
    if(request.method==='GET'){
     if(url.pathname.startsWith('/api/studio-community/'))return json(await studioCommunityRead(request,url.pathname.slice('/api/studio-community/'.length),url.searchParams));
     if(url.pathname==='/api/studio-definitions')return json(await readDefinitions(url.searchParams,createWorldBridge(request).invoke));
@@ -493,6 +510,19 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
      if(state!==null&&!['Banned','TemporarilyBanned'].includes(state))return json({error:'Estado no permitido.'},400);
      return json(await call('accounts_search',{text:(url.searchParams.get('q')??'').slice(0,60),offset:integer(Number(url.searchParams.get('offset')??0),0,100000),limit:20,...(state?{state}:{})}));
     }
+    if(url.pathname==='/api/castle-siege'&&request.method==='GET'){
+     // Read-only: changes stay in OpenMU's own Castle Siege page.
+     try{return json(await call('castle_siege_get',{serverId:0}));}
+     catch(error){return json({error:cleanError(error),needsPermission:/castle_siege_get|not allowed|forbidden|denied|403/i.test(String((error as Error)?.message??error))},502);}
+    }
+    if(url.pathname==='/api/census'&&request.method==='GET')return json(censusStatus());
+    if(url.pathname==='/api/census/item'&&request.method==='GET'){
+     const id=url.searchParams.get('id')??'';
+     if(!/^[0-9a-fA-F-]{36}$/.test(id))return json({error:'Elige un Item del catálogo.'},400);
+     if(!census)return json({...censusStatus(),error:'Todavía no hay censo. Pulsa Actualizar censo.'},409);
+     return json(itemHolders(census,id.toLowerCase()));
+    }
+    if(url.pathname==='/api/economy'&&request.method==='GET')return json({status:censusStatus(),samples:await economyHistory.read()});
     if(url.pathname==='/api/online-history')return json(await onlineHistory.read(Number(url.searchParams.get('hours')??24)));
     if(url.pathname==='/api/temporary-bans')return json({items:(await temporaryBans.list()).map(row=>({loginName:row.loginName,accountId:row.accountId,until:row.until,createdAt:row.createdAt,lastError:row.lastError??null}))});
     if(url.pathname==='/api/account'){
@@ -583,7 +613,7 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
   if(Object.hasOwn(recoveryPaths,url.pathname))return new Response(Bun.file(new URL('./public/'+recoveryPaths[url.pathname],import.meta.url)),{headers});
   const catalogPaths:Record<string,string>={
    '/studio/community':'studio/community.html','/studio/community/':'studio/community.html',
-   '/studio/home':'studio/home.html','/studio/home/':'studio/home.html','/studio/home-app.js':'studio/home-app.js','/studio/home-model.js':'studio/home-model.js','/studio/home.css':'studio/home.css','/studio/option-labels.js':'studio/option-labels.js','/studio/activity':'studio/activity.html','/studio/activity/':'studio/activity.html','/studio/activity-app.js':'studio/activity-app.js','/studio/activity-model.js':'studio/activity-model.js','/studio/compensation':'studio/compensation.html','/studio/compensation/':'studio/compensation.html','/studio/compensation-app.js':'studio/compensation-app.js','/studio/compensation-model.js':'studio/compensation-model.js','/studio/rules':'studio/rules.html','/studio/rules/':'studio/rules.html','/studio/rules-app.js':'studio/rules-app.js','/studio/rules-model.js':'studio/rules-model.js',
+   '/studio/home':'studio/home.html','/studio/home/':'studio/home.html','/studio/home-app.js':'studio/home-app.js','/studio/home-model.js':'studio/home-model.js','/studio/home.css':'studio/home.css','/studio/option-labels.js':'studio/option-labels.js','/studio/activity':'studio/activity.html','/studio/activity/':'studio/activity.html','/studio/activity-app.js':'studio/activity-app.js','/studio/activity-model.js':'studio/activity-model.js','/studio/compensation':'studio/compensation.html','/studio/compensation/':'studio/compensation.html','/studio/compensation-app.js':'studio/compensation-app.js','/studio/compensation-model.js':'studio/compensation-model.js','/studio/economy':'studio/economy.html','/studio/economy/':'studio/economy.html','/studio/economy-app.js':'studio/economy-app.js','/studio/economy-model.js':'studio/economy-model.js','/studio/castle-siege':'studio/castle-siege.html','/studio/castle-siege/':'studio/castle-siege.html','/studio/castle-siege-app.js':'studio/castle-siege-app.js','/studio/openmu-tasks.js':'studio/openmu-tasks.js','/studio/rules':'studio/rules.html','/studio/rules/':'studio/rules.html','/studio/rules-app.js':'studio/rules-app.js','/studio/rules-model.js':'studio/rules-model.js',
    '/studio/community-app.js':'studio/community-app.js','/studio/community-model.js':'studio/community-model.js','/studio/community.css':'studio/community.css',
    '/studio/guild-notice-model.js':'studio/guild-notice-model.js','/studio/guild-notice-editor.js':'studio/guild-notice-editor.js',
    '/studio/guild-rank-model.js':'studio/guild-rank-model.js','/studio/guild-rank-editor.js':'studio/guild-rank-editor.js',
@@ -649,5 +679,8 @@ if(!previewMode){
  setTimeout(sampleOnline,3000);
  setInterval(sampleOnline,5*60_000);
  setInterval(sweepBans,60_000);
+ // Census for Economy and Item holders: shortly after start, then every 6 hours.
+ setTimeout(()=>void refreshCensus().catch(error=>console.warn('Censo: '+cleanError(error))),30_000);
+ setInterval(()=>void refreshCensus().catch(()=>{}),6*3600_000);
 }
 

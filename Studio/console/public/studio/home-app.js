@@ -1,3 +1,4 @@
+import {openMuTasksPanel} from './openmu-tasks.js';
 import {renderStudioSidebar} from './studio-sidebar.js';
 import {studioSignInNotice} from './studio-sign-in-notice.js';
 import {bindStudioLanguage,STUDIO_LANGUAGE_EVENT,studioLanguage} from './navigation-state.js';
@@ -102,6 +103,7 @@ export function mountHome(root,{fetcher=fetch,doc=root.ownerDocument,now=()=>new
      <p class="home-backup">${services.backup?l('Último respaldo: ','Latest backup: ')+esc(time(new Date(services.backup.createdAt))):l('Todavía no hay un respaldo confirmado.','No confirmed backup yet.')} <a class="plain-link" href="/studio/history/">${l('Historial','History')} →</a></p>
     </section>
    </div>
+   ${openMuTasksPanel(language,original,esc)}
    <p class="home-foot">${l('¿Necesitas algo que Studio aún no tiene?','Need something Studio does not have yet?')} <a class="plain-link" href="${original}/" target="_blank" rel="noopener">${l('Abrir el panel de OpenMU','Open the OpenMU panel')} ↗</a></p>`;
  }
  async function load(){

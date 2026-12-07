@@ -1,0 +1,45 @@
+// Pure helpers for the Economy page: totals over time and the holders of one Item.
+export const JEWELS=['Jewel of Bless','Jewel of Soul','Jewel of Chaos','Jewel of Life','Jewel of Creation','Jewel of Guardian','Jewel of Harmony'];
+
+const valid=samples=>(Array.isArray(samples)?samples:[]).filter(row=>Number.isFinite(Date.parse(row?.at))&&Number.isSafeInteger(row?.zen)&&row.zen>=0)
+ .sort((a,b)=>Date.parse(a.at)-Date.parse(b.at));
+
+/** Latest value and the change against the first sample inside the window (days). */
+export function trend(samples,read,{days=7,now=new Date()}={}){
+ const rows=valid(samples),latest=rows.at(-1);
+ if(!latest)return {latest:null,change:null,since:null};
+ const start=now.getTime()-days*86400_000,first=rows.find(row=>Date.parse(row.at)>=start);
+ const value=read(latest),base=first&&first!==latest?read(first):null;
+ return {latest:Number.isSafeInteger(value)?value:null,change:Number.isSafeInteger(value)&&Number.isSafeInteger(base)?value-base:null,since:first&&first!==latest?first.at:null};
+}
+
+/** SVG points for one series over the last `days`; the newest sample is at the right edge. */
+export function seriesChart(samples,read,{days=30,now=new Date(),width=320,height=72}={}){
+ const end=now.getTime(),start=end-days*86400_000;
+ const rows=valid(samples).filter(row=>Date.parse(row.at)>=start&&Number.isSafeInteger(read(row)));
+ if(!rows.length)return {points:'',samples:0,min:null,max:null};
+ const values=rows.map(read),min=Math.min(...values),max=Math.max(...values),span=Math.max(1,max-min);
+ const points=rows.map(row=>{const x=(Date.parse(row.at)-start)/(end-start)*width,y=height-2-(read(row)-min)/span*(height-4);return x.toFixed(1)+','+y.toFixed(1);}).join(' ');
+ return {points,samples:rows.length,min,max};
+}
+
+const PLACE={Equipment:['Equipment','Equipment'],Inventory:['Inventory','Inventory'],Vault:['Vault','Vault']};
+/** Table rows for the holders of one Item, with the duplicate markers the server found. */
+export function holderRows(result){
+ const sameId=new Set((result?.sameId??[]).flat().map(row=>row.id));
+ const identical=new Set((result?.identical??[]).flat().map(row=>row.id+'|'+row.accountName+'|'+(row.characterName??'')));
+ return (Array.isArray(result?.holders)?result.holders:[]).map(row=>({
+  account:row.accountName,character:row.characterName,place:PLACE[row.place]?.[0]??row.place,level:row.level,
+  traits:[row.excellentOptions?'Excellent':'',row.ancient?'Ancient':'',row.sockets?`Socket ×${row.sockets}`:'',row.harmony?'Harmony':''].filter(Boolean),
+  flag:sameId.has(row.id)?'same':identical.has(row.id+'|'+row.accountName+'|'+(row.characterName??''))?'identical':'',
+ }));
+}
+
+export function formatAmount(value,language='es'){
+ if(!Number.isSafeInteger(value))return '—';
+ return value.toLocaleString(language==='en'?'en':'es');
+}
+export function formatChange(value,language='es'){
+ if(!Number.isSafeInteger(value)||value===0)return value===0?'=':'';
+ return (value>0?'+':'−')+formatAmount(Math.abs(value),language);
+}

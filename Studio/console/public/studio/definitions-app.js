@@ -470,7 +470,7 @@ function detailPanel(){
   +'<button type="button" class="button definitions-return" data-def-return>← '+t('Volver a resultados','Back to results')+'</button>'
   +'<header><div class="definitions-detail-title">'+definitionArt(state.kind,detail.code)+'<div><h2 id="definition-title" tabindex="-1">'+text(detail.name)+'</h2>'
   +'<div class="definitions-meta">'+(detail.code?'<code>#'+escape(detail.code)+'</code>':'')+(owner?'<span>'+owner+'</span>':'')+tag(detail)+'</div></div>'
-  +'</div><div class="definitions-actions">'+recipeActions+nativeLink(detail.nativePath,owner?t('Abrir NPC en OpenMU','Open NPC in OpenMU'):t('Abrir registro en OpenMU','Open record in OpenMU'))+'</div></header>'
+  +'</div><div class="definitions-actions">'+recipeActions+(state.kind==='items'&&detail.code?'<a class="button" href="/studio/economy/?item='+encodeURIComponent(detail.code)+'">'+t('¿Quién lo tiene?','Who has it?')+'</a>':'')+nativeLink(detail.nativePath,owner?t('Abrir NPC en OpenMU','Open NPC in OpenMU'):t('Abrir registro en OpenMU','Open record in OpenMU'))+'</div></header>'
   +recipeFeedback+renderContent(state.kind,content,Boolean(recipeEdit),state.kind==='sources'?{configurationId,code:detail.code}:diagnostic)
   +(state.kind==='items'?'<div id="item-related-recipes" tabindex="-1">'+renderRelatedRecipes(recipeLinks,configurationId)+'</div>':'')+'</section>';
 }

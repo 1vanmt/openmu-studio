@@ -1,12 +1,12 @@
 import {studioText} from './navigation-state.js';
 
 const groups=[
- ['studioPlay',[['home','/studio/home/'],['accounts','/studio/'],['world','/studio/world/'],['rules','/studio/rules/'],['definitions','/studio/definitions/'],['shops','/studio/shops/'],['cashShop','/studio/cash-shop/'],['community','/studio/community/']]],
- ['studioAdmin',[['activity','/studio/activity/'],['compensation','/studio/compensation/'],['operations','/studio/?section=operations'],['audit','/studio/audit/'],['history','/studio/history/']]],
+ ['studioPlay',[['home','/studio/home/'],['accounts','/studio/'],['world','/studio/world/'],['rules','/studio/rules/'],['definitions','/studio/definitions/'],['shops','/studio/shops/'],['cashShop','/studio/cash-shop/'],['community','/studio/community/'],['castleSiege','/studio/castle-siege/']]],
+ ['studioAdmin',[['activity','/studio/activity/'],['compensation','/studio/compensation/'],['economy','/studio/economy/'],['operations','/studio/?section=operations'],['audit','/studio/audit/'],['history','/studio/history/']]],
 ];
 const sectionMarks={
- home:'⌂',rules:'§',accounts:'♙',world:'◎',definitions:'▦',shops:'◇',cashShop:'◈',community:'≋',
- activity:'↯',compensation:'✚',operations:'◉',audit:'☷',history:'◷',openMuPanel:'□',classicPanel:'▤',
+ home:'⌂',rules:'§',accounts:'♙',world:'◎',definitions:'▦',shops:'◇',cashShop:'◈',community:'≋',castleSiege:'♜',
+ activity:'↯',compensation:'✚',economy:'◔',operations:'◉',audit:'☷',history:'◷',openMuPanel:'□',classicPanel:'▤',
 };
 const navAttributes={items:'data-studio-navigation',world:'data-navigation',shops:'data-shop-navigation'};
 const safeWorldPath=value=>typeof value==='string'&&/^\/studio\/world\/\?[-A-Za-z0-9_%=&]+$/.test(value)?value:'/studio/world/';
