@@ -97,7 +97,7 @@ function npcGroup(group,t,number,cancel,index){
   '<div class="cp-quest-list">'+ordered.map(quest=>questCard(quest,t,number,cancel)).join('')+'</div></details>';
 }
 
-export function renderQuestPanel(data,{language='es',cancel=()=>'',pagination=''}={}){
+export function renderQuestPanel(data,{language='es',cancel=()=>'',evolve=()=>'',pagination=''}={}){
  const t=(es,en)=>language==='en'?en:es;
  const formatter=new Intl.NumberFormat(language==='en'?'en-US':'es-PE');
  const number=value=>Number.isFinite(value)?formatter.format(value):'—';
@@ -112,7 +112,7 @@ export function renderQuestPanel(data,{language='es',cancel=()=>'',pagination=''
  return '<section class="cp-card cp-quests" aria-labelledby="cp-quests-heading"><header><h2 id="cp-quests-heading">'+t('Quests y evoluciones','Quests and evolutions')+'</h2><p class="cp-muted">'+
   t('Inicia y completa Quests con el NPC. Algunas Quests de caza activas se pueden cancelar desde la ficha.','Start and complete Quests with the NPC. Some active hunting Quests can be cancelled from this profile.')+'</p></header>'+
   '<div class="cp-evolution"><strong>'+escape(evolution.currentClass)+'</strong><span aria-hidden="true">→</span><strong>'+
-  escape(evolution.nextClass??t('Sin siguiente clase configurada','No next class configured'))+legacyActive+'</strong></div>'+
+  escape(evolution.nextClass??t('Sin siguiente clase configurada','No next class configured'))+legacyActive+'</strong></div>'+evolve()+
   '<h3>'+t('Progreso guardado','Saved progress')+'</h3>'+
   (snapshot.questStates.length?'<div class="cp-saved-quests">'+snapshot.questStates.map(saved).join('')+'</div>'+
    '<p class="cp-muted">'+t('OpenMU guarda la última Quest finalizada de cada grupo y conserva el progreso de la activa.','OpenMU stores the last finished Quest of each group and the progress of the active one.')+'</p>'

@@ -1,6 +1,6 @@
 import {navigationIdentity,sameNavigationIdentity} from './navigation-state.js';
 export const CHARACTER_STAT_KEYS=['strength','agility','vitality','energy','leadership'];
-export const advancedCharacterAction=action=>action==='characterMasterSkill'||action==='characterQuestCancel';
+export const advancedCharacterAction=action=>action==='characterMasterSkill'||action==='characterQuestCancel'||action==='characterEvolution';
 const guid=value=>typeof value==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value)&&value!=='00000000-0000-0000-0000-000000000000';
 export const CHARACTER_STAT_LABELS={strength:'Strength',agility:'Agility',vitality:'Vitality',energy:'Energy',leadership:'Leadership',money:'Zen',level:'Level',masterLevel:'Master Level',levelUpPoints:'Points',masterLevelUpPoints:'Master Points'};
 const stable=value=>JSON.stringify(value,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a.localeCompare(b))):v);
@@ -59,6 +59,15 @@ export function masterSkillRequest(data,skillId){
   ||data.snapshot.progression.masterLevelUpPoints<upgrade.cost)throw new Error('Master Skill upgrade unavailable. Refresh and review the prerequisites.');
  return {...body,payload:{skillId}};
 }
+export const evolutionAvailable=evolution=>!!evolution&&guid(evolution.nextClassId)&&guid(evolution.currentClassId)&&evolution.currentClassId!==evolution.nextClassId
+ &&typeof evolution.currentClass==='string'&&!!evolution.currentClass&&typeof evolution.nextClass==='string'&&!!evolution.nextClass
+ &&evolution.nextClassActive===true&&evolution.isMasterClass===false&&evolution.evolutionReason===null;
+/** First class evolution only (e.g. Dark Knight → Blade Knight); Master evolutions stay in game. */
+export function evolutionRequest(data){
+ const body=base(data,'characterEvolution');
+ if(!evolutionAvailable(data.evolution))throw new Error('Class evolution unavailable. Refresh and review the character.');
+ return {...body,payload:{classId:data.evolution.nextClassId}};
+}
 export function questCancelRequest(data,questId,questStateId){
  const body=base(data,'characterQuestCancel');
  const quest=data.quests.items.find(row=>row.id===questId), state=data.snapshot.questStates.find(row=>row.id===questStateId);
@@ -73,7 +82,7 @@ const clone=value=>JSON.parse(JSON.stringify(value));
 export function verifyCharacterPreview(result,body,data,language='es'){
  const status=characterManagementStatus(data);if(!status.ready)throw new Error(status.message);
  if(!result||typeof result.id!=='string'||!/^[a-f0-9]{48}$/.test(result.id)||typeof result.title!=='string'||!result.title||body.characterName!==data.identity.characterName||body.managementFingerprint!==data.fingerprint)throw new Error('La vista previa no ofrece una confirmación válida para esta ficha.');
- const before=result.before,after=result.after,action={characterStats:'stats',characterProgression:'progression',characterSkill:'skill',characterMasterSkill:'masterSkill',characterQuestCancel:'questCancel'}[body.action];
+ const before=result.before,after=result.after,action={characterStats:'stats',characterProgression:'progression',characterSkill:'skill',characterMasterSkill:'masterSkill',characterQuestCancel:'questCancel',characterEvolution:'classEvolution'}[body.action];
  if(!action||before?.id!==data.identity.characterId||after?.id!==data.identity.characterId||!same(before.identity,data.identity)||!same(after.identity,data.identity)||before.managementAction!==action||after.managementAction!==action||before.managementDependenciesFingerprint!==data.fingerprint||after.managementDependenciesFingerprint!==data.fingerprint||!same(before.management,data.snapshot))throw new Error('El estado o destinatario de la vista previa no coincide con la ficha leída. Actualiza.');
  const t=(es,en)=>language==='en'&&advancedCharacterAction(body.action)?en:es;
  const expected=clone(data.snapshot),fields={[t('Cuenta','Account')]:data.identity.accountName,[t('Personaje','Character')]:data.identity.characterName};
@@ -112,6 +121,12 @@ export function verifyCharacterPreview(result,body,data,language='es'){
   fields['Level']=`${current} → ${skill.masterUpgrade.nextLevel}`;
   fields['Master Points']=`${total} → ${expected.progression.masterLevelUpPoints}`;
   if(skill.masterUpgrade.replacedSkill)fields[t('Reemplaza','Replaces')]=skill.masterUpgrade.replacedSkill;
+ }else if(action==='classEvolution'){
+  const request=evolutionRequest(data),review=after.classEvolution;
+  if(!same(request.payload,body.payload)||!review||Object.keys(review).sort().join('|')!=='fromClass|fromClassId|toClass|toClassId'||!guid(review.fromClassId)
+   ||review.fromClass!==data.evolution.currentClass||review.fromClassId!==data.evolution.currentClassId||review.toClass!==data.evolution.nextClass||review.toClassId!==body.payload.classId||review.fromClassId===review.toClassId)throw new Error('La vista previa no confirma la clase siguiente.');
+  fields[t('Clase','Class')]=`${review.fromClass} → ${review.toClass}`;
+  fields[t('Qué cambia','What changes')]=t('Sólo la clase, como la recompensa de la Quest de evolución. Level, Stats, Skills, Items y Quests no cambian; las demás recompensas de esa Quest no se entregan.','Only the class, like the evolution Quest reward. Level, Stats, Skills, Items and Quests stay as they are; the Quest\'s other rewards are not given.');
  }else{
   questCancelRequest(data,body.payload.questId,body.payload.questStateId);
   const state=expected.questStates.find(row=>row.id===body.payload.questStateId);
@@ -128,7 +143,7 @@ export function verifyCharacterPreview(result,body,data,language='es'){
  // Check the duplicated legacy projection too: no preview may contradict the management snapshot.
  const legacyStats=snapshot=>snapshot.attributes.map(a=>({id:a.id,Value:a.value})).sort((a,b)=>a.id.localeCompare(b.id)),sortedStats=stats=>Array.isArray(stats)?[...stats].sort((a,b)=>String(a?.id).localeCompare(String(b?.id))):null;
  if(!same(after.progression,expected.progression)||after.money!==expected.money||!same(before.progression,data.snapshot.progression)||before.money!==data.snapshot.money||!same(sortedStats(before.stats),legacyStats(data.snapshot))||!same(sortedStats(after.stats),legacyStats(expected)))throw new Error('Las proyecciones de Stats, Zen o Progreso de la vista previa se contradicen.');
- const common=['id','stats','money','mapId','x','y','progression','accountState','characterStatus','identity','management','managementAction','managementDependenciesFingerprint'],beforeKeys=[...common,...(action==='progression'?['progressionDependenciesFingerprint']:[])],afterKeys=[...beforeKeys,'requestedValues',...(action==='progression'?['progressionPolicy']:[])];
+ const common=['id','stats','money','mapId','x','y','progression','accountState','characterStatus','identity','management','managementAction','managementDependenciesFingerprint'],beforeKeys=[...common,...(action==='progression'?['progressionDependenciesFingerprint']:[])],afterKeys=[...beforeKeys,'requestedValues',...(action==='progression'?['progressionPolicy']:[]),...(action==='classEvolution'?['classEvolution']:[])];
  if(!same(Object.keys(before).sort(),beforeKeys.sort())||!same(Object.keys(after).sort(),afterKeys.sort())||!same(after.requestedValues,action==='stats'?body.changes:{}))throw new Error('La vista previa contiene operaciones o campos adicionales.');
  if(action==='progression'&&(typeof before.progressionDependenciesFingerprint!=='string'||!/^[a-f0-9]{64}$/i.test(before.progressionDependenciesFingerprint)||after.progressionDependenciesFingerprint!==before.progressionDependenciesFingerprint||typeof after.progressionPolicy!=='string'))throw new Error('La vista previa no conserva las dependencias de Progreso.');
  const preserved=['mapId','x','y','accountState','characterStatus'];if(preserved.some(k=>!same(before[k],after[k])))throw new Error('La vista previa alteró posición, cuenta o estado del personaje.');

@@ -19,6 +19,7 @@ export function verifySavedManagement(data,after,identity){
  if(!Array.isArray(expected.learnedSkills)||!Array.isArray(skills)||skills.length!==data.snapshot.learnedSkillsTotal||new Set(skills.map(s=>s.id)).size!==skills.length||skills.some(s=>typeof s.id!=='string'||!s.id))throw new Error('La lectura de Skills está incompleta.');
  for(const skill of expected.learnedSkills)if(skill.id===null){const matches=skills.filter(s=>s.skillId===skill.skillId&&s.number===skill.number&&s.name===skill.name&&s.level===skill.level);if(matches.length!==1)throw new Error('La nueva Skill aún no se confirmó en el estado guardado.');skill.id=matches[0].id;}
  if(stable(data.snapshot)!==stable(expected))throw new Error('El estado guardado todavía no coincide con el cambio revisado. No repitas la operación.');
+ if(after.classEvolution!==undefined&&(typeof after.classEvolution?.toClassId!=='string'||!after.classEvolution.toClassId||data.evolution?.currentClassId!==after.classEvolution.toClassId))throw new Error('La clase guardada todavía no coincide con la evolución revisada. No repitas la operación.');
  return true;
 }
 export function verifySavedWorld(saved,result,request){

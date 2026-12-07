@@ -60,12 +60,12 @@ export function validateReceipt(value: unknown): asserts value is OperationRecei
   validateKundunBatchRequest(request);
   verifyKundunBatchDetails(review,request,identity);
  }
- if (value.request.action === 'characterMasterSkill' || value.request.action === 'characterQuestCancel') {
-  const master=value.request.action==='characterMasterSkill',action=master?'masterSkill':'questCancel';
-  const target=master?value.request.payload?.skillId:value.request.payload?.questId;
+ if (value.request.action === 'characterMasterSkill' || value.request.action === 'characterQuestCancel' || value.request.action === 'characterEvolution') {
+  const master=value.request.action==='characterMasterSkill',evolution=value.request.action==='characterEvolution',action=master?'masterSkill':evolution?'classEvolution':'questCancel';
+  const target=master?value.request.payload?.skillId:evolution?value.request.payload?.classId:value.request.payload?.questId;
   if(value.scope!=='characterManagement'||!guid(value.principalId)||!guid(value.configurationId)||value.configurationId!==value.review.configurationId
    ||!guid(target)||value.review.action!==action||value.review.targetId!==target||value.review.before?.managementAction!==action
-   ||value.review.after?.managementAction!==action||(!master&&!guid(value.request.payload?.questStateId)))throw new Error('El registro no confirma el progreso y el Administrator originales.');
+   ||value.review.after?.managementAction!==action||(!master&&!evolution&&!guid(value.request.payload?.questStateId)))throw new Error('El registro no confirma el progreso y el Administrator originales.');
  }
  if (value.resolution !== undefined && !['applied','not_submitted','receipt_confirmed_live'].includes(value.resolution)) throw new Error('La resolución de la operación no es válida.');
  if (['applied','receipt_confirmed_live'].includes(value.resolution) && value.status !== 'resolved' || value.resolution === 'not_submitted' && value.status !== 'prepared') throw new Error('La resolución no corresponde al estado guardado.');

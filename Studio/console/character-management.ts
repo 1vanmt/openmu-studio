@@ -1,7 +1,7 @@
 import {prepareProgression} from './progression';
-import {masterSkillRequest,questCancelRequest} from './public/studio/character-model.js';
+import {masterSkillRequest,questCancelRequest,evolutionRequest} from './public/studio/character-model.js';
 
-export const advancedCharacterAction=(action:unknown)=>action==='characterMasterSkill'||action==='characterQuestCancel';
+export const advancedCharacterAction=(action:unknown)=>action==='characterMasterSkill'||action==='characterQuestCancel'||action==='characterEvolution';
 
 const actions = new Set(['characterStats','characterProgression','characterSkill']);
 const keys = ['strength','agility','vitality','energy','leadership'];
@@ -37,6 +37,13 @@ export function prepareAdvancedCharacter(body:any,state:any,configurationId:stri
   const characterName=name(body.characterName), payload=body.payload;
   if(!advancedCharacterAction(body.action)||characterName!==state.identity?.characterName||state.identity?.characterId!==state.character?.id
     ||body.managementFingerprint!==state.fingerprint||!object(payload))throw new Error('La ficha o la operación cambiaron. Actualiza la ficha.');
+  if(body.action==='characterEvolution'){
+   if(Object.keys(payload).length!==1)throw new Error('Elige una sola operación de progreso.');
+   const selected=evolutionRequest(state);
+   if(payload.classId!==selected.payload.classId)throw new Error('La clase siguiente cambió. Actualiza la ficha.');
+   return {tool:'studio_character_progress',target:selected.payload.classId,title:`Evolución · ${state.evolution.currentClass} → ${state.evolution.nextClass}`,
+    args:{configurationId,...state.identity,action:'classEvolution',targetId:selected.payload.classId,managementFingerprint:state.fingerprint}};
+  }
   const master=body.action==='characterMasterSkill', targetId=master?payload.skillId:payload.questId;
   if(Object.keys(payload).length!==(master?1:2))throw new Error('Elige una sola operación de progreso.');
   const selected=master?masterSkillRequest(state,targetId):questCancelRequest(state,targetId,payload.questStateId);

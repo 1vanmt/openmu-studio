@@ -99,7 +99,7 @@ const labels={
  world_drop_conditions:['Editar condiciones de Drop','Edit drop conditions'],
  world_box_rewards:['Editar premios de caja','Edit box rewards'],
  world_warp_requirements:['Editar requisitos de Warp','Edit Warp requirements'],
- characters_upgrade_master_skill:['Mejorar Master Skill','Upgrade Master Skill'],characters_cancel_quest:['Cancelar Quest','Cancel Quest']
+ characters_upgrade_master_skill:['Mejorar Master Skill','Upgrade Master Skill'],characters_cancel_quest:['Cancelar Quest','Cancel Quest'],characters_evolve_class:['Evolucionar clase','Evolve class']
 };
 const operations=Object.keys(labels).filter(key=>key.includes('_'));
 /** Friendly name of an OpenMU audit operation, shared with the Activity page. */

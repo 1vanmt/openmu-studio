@@ -10611,6 +10611,104 @@ index 0000000000000000000000000000000000000000..23db3e01979e2ac597756bb8a59eb00e
 +        };
 +    }
 +}
+diff --git a/src/Web/AdminPanel.Operations/CharacterClassEvolution.cs b/src/Web/AdminPanel.Operations/CharacterClassEvolution.cs
+new file mode 100644
+index 0000000000000000000000000000000000000000..860338ff95aafbf86706550d88098a0019af213b
+--- /dev/null
++++ b/src/Web/AdminPanel.Operations/CharacterClassEvolution.cs
+@@ -0,0 +1,92 @@
++// <copyright file="CharacterClassEvolution.cs" company="MUnique">
++// Licensed under the MIT License. See LICENSE file in the project root for full license information.
++// </copyright>
++
++namespace MUnique.OpenMU.Web.AdminPanel.Operations;
++
++using System.Text.Json.Nodes;
++using MUnique.OpenMU.DataModel.Configuration;
++using MUnique.OpenMU.DataModel.Entities;
++using MUnique.OpenMU.GameLogic.PlayerActions.Quests;
++using MUnique.OpenMU.Persistence;
++
++/// <summary>
++/// Grants the first class evolution (for example Dark Knight to Blade Knight) to an offline character,
++/// exactly like the class change of OpenMU's CharacterEvolutionFirstToSecond quest reward.
++/// Quests, their other rewards, Stats, Skills, Items and Level are not touched. Master class evolutions
++/// remain in game, because they start Master progression.
++/// </summary>
++internal static class CharacterClassEvolution
++{
++    /// <summary>The Studio progress action name.</summary>
++    internal const string Action = "classEvolution";
++
++    /// <summary>The audited operation name.</summary>
++    internal const string Operation = "characters_evolve_class";
++
++    /// <summary>Returns why the evolution is unavailable, or null when it can be reviewed.</summary>
++    /// <param name="character">The character.</param>
++    /// <param name="account">The owning account.</param>
++    internal static string? DisabledReason(Character character, Account account)
++    {
++        if (account.State != AccountState.Normal || character.CharacterStatus != CharacterStatus.Normal || account.IsTemplate || account.IsBot)
++        {
++            return "accountNotNormal";
++        }
++
++        if (character.CharacterClass is not { } current)
++        {
++            return "noClass";
++        }
++
++        if (current.NextGenerationClass is not { } next)
++        {
++            return "noNextClass";
++        }
++
++        if (!next.IsActive)
++        {
++            return "nextClassInactive";
++        }
++
++        if (current.IsMasterClass || next.IsMasterClass)
++        {
++            return "masterEvolutionInGame";
++        }
++
++        // An active legacy Quest is qualified for the current class only: after the class change it could
++        // never be finished and would block every later Quest of the group, including the Master evolution.
++        return character.QuestStates.Any(state => state.Group == LegacyQuestConstants.Group && state.ActiveQuest is not null) ? "activeLegacyQuest" : null;
++    }
++
++    /// <summary>Validates the reviewed target and returns the class that will be saved.</summary>
++    /// <param name="targetClassId">The next class identifier shown in the review.</param>
++    /// <param name="character">The reserved offline character.</param>
++    /// <param name="account">The reserved account.</param>
++    internal static CharacterClass Prepare(Guid targetClassId, Character character, Account account)
++    {
++        if (DisabledReason(character, account) is { } reason)
++        {
++            throw new AdminOperationException(reason, AdminOperationErrorKind.InvalidInput);
++        }
++
++        var next = character.CharacterClass!.NextGenerationClass!;
++        if (targetClassId == Guid.Empty || next.GetId() != targetClassId)
++        {
++            throw new AdminOperationException("The next class changed. Request a new review.", AdminOperationErrorKind.Conflict);
++        }
++
++        return next;
++    }
++
++    /// <summary>Describes the class change for the review.</summary>
++    /// <param name="character">The character before the change.</param>
++    /// <param name="next">The reviewed next class.</param>
++    internal static JsonObject Review(Character character, CharacterClass next) => new()
++    {
++        ["fromClassId"] = character.CharacterClass!.GetId().ToString(),
++        ["fromClass"] = character.CharacterClass!.Name.ToString(),
++        ["toClassId"] = next.GetId().ToString(),
++        ["toClass"] = next.Name.ToString(),
++    };
++}
 diff --git a/src/Web/AdminPanel.Operations/CharacterEquipment.cs b/src/Web/AdminPanel.Operations/CharacterEquipment.cs
 new file mode 100644
 index 0000000000000000000000000000000000000000..c33ed836ac266effc4e8ff84e92232d09780bd6c
@@ -11903,7 +12001,7 @@ index 0000000000000000000000000000000000000000..97a9304cd44b71c1c0cda6c89f0ef649
 +}
 diff --git a/src/Web/AdminPanel.Operations/CharacterManagement.cs b/src/Web/AdminPanel.Operations/CharacterManagement.cs
 new file mode 100644
-index 0000000000000000000000000000000000000000..bfcdee7f36ed6285f67f6e2fbea0ec1b223c3891
+index 0000000000000000000000000000000000000000..47ba66fbefd4ec6bee05ee575578e445a8ebc522
 --- /dev/null
 +++ b/src/Web/AdminPanel.Operations/CharacterManagement.cs
 @@ -0,0 +1,105 @@
@@ -11964,7 +12062,7 @@ index 0000000000000000000000000000000000000000..bfcdee7f36ed6285f67f6e2fbea0ec1b
 +        return AdminReadResult.From(new
 +        {
 +            schemaVersion = 1,
-+            summary = "Persisted management snapshot. Ordinary Skill requirements exclude Equipment and temporary bonuses. Quest starts, completions and evolutions are handled in game.",
++            summary = "Persisted management snapshot. Ordinary Skill requirements exclude Equipment and temporary bonuses. Quest starts and completions are handled in game; the first class evolution can also be reviewed in Studio.",
 +            identity = Identity(character, account),
 +            character = new { id = character.GetId(), character.Name, characterClass = character.CharacterClass?.Name.ToString() },
 +            online,
@@ -11978,7 +12076,7 @@ index 0000000000000000000000000000000000000000..bfcdee7f36ed6285f67f6e2fbea0ec1b
 +            },
 +            skillCatalog = CharacterSkills.Catalog(character, account, configuration, skillOffset),
 +            quests = CharacterQuests.Catalog(character, account, configuration, questOffset),
-+            evolution = new { currentClass = character.CharacterClass?.Name.ToString(), nextClass = character.CharacterClass?.NextGenerationClass?.Name.ToString(), nextClassActive = character.CharacterClass?.NextGenerationClass?.IsActive, isMasterClass = character.CharacterClass?.IsMasterClass ?? false },
++            evolution = new { currentClass = character.CharacterClass?.Name.ToString(), nextClass = character.CharacterClass?.NextGenerationClass?.Name.ToString(), nextClassActive = character.CharacterClass?.NextGenerationClass?.IsActive, isMasterClass = character.CharacterClass?.IsMasterClass ?? false, currentClassId = character.CharacterClass?.GetId(), nextClassId = character.CharacterClass?.NextGenerationClass?.GetId(), evolutionReason = CharacterClassEvolution.DisabledReason(character, account) },
 +            fingerprint = Fingerprint(character, account, configuration),
 +        });
 +    }
@@ -13292,7 +13390,7 @@ index 0000000000000000000000000000000000000000..da16517346e399f9c26ce056da1e5fbb
 +    private sealed record CatalogResult(bool Eligible, bool CanClear, bool CurrentValid, string? Reason, int MaximumCount, Choice[] Choices, IncreasableItemOption[] AllSeedOptions, IncreasableItemOption? EligibleBonus, bool CanPreserveBonus, string Fingerprint);
 +}
 diff --git a/src/Web/AdminPanel.Operations/CharacterWriteOperations.cs b/src/Web/AdminPanel.Operations/CharacterWriteOperations.cs
-index f05c8c9e447bb6b56aca92bc7dcbad3fab8d53c3..6f8cb3f09f8b3641164b89b79d274154d1db1ff9 100644
+index f05c8c9e447bb6b56aca92bc7dcbad3fab8d53c3..40768503d31df0534aeabd00858996ade0805c83 100644
 --- a/src/Web/AdminPanel.Operations/CharacterWriteOperations.cs
 +++ b/src/Web/AdminPanel.Operations/CharacterWriteOperations.cs
 @@ -12,9 +12,12 @@ using System.Threading;
@@ -13392,9 +13490,9 @@ index f05c8c9e447bb6b56aca92bc7dcbad3fab8d53c3..6f8cb3f09f8b3641164b89b79d274154
 +        return this.ChangeAsync(characterName, "{}", null, 0, false, apply, confirmationToken, cancellationToken, batch: batch);
 +    }
 +
-+    /// <summary>Reviews or applies one exact progression change from Studio's Administrator endpoint.</summary>
++    /// <summary>Reviews or applies one exact progression change (Master Skill, Quest cancellation or first class evolution) from Studio's Administrator endpoint.</summary>
 +    [AdminOperation(AdminRole.Administrator, ReadOnly = false)]
-+    [NotExposedToAgents("Master Skill upgrades and Quest cancellation require Studio's reviewed offline selection and a current Administrator cookie.")]
++    [NotExposedToAgents("Master Skill upgrades, Quest cancellation and class evolution require Studio's reviewed offline selection and a current Administrator cookie.")]
 +    internal ValueTask<JsonObject> StudioProgressAsync(string characterName, StudioProgressTarget target, bool apply, string? confirmationToken, CancellationToken cancellationToken)
 +        => this.ChangeAsync(characterName, "{}", null, 0, false, apply, confirmationToken, cancellationToken, studioProgress: target);
 +
@@ -13481,7 +13579,7 @@ index f05c8c9e447bb6b56aca92bc7dcbad3fab8d53c3..6f8cb3f09f8b3641164b89b79d274154
              account = await edit.GetAccountByCharacterNameAsync(characterName, cancellationToken).ConfigureAwait(false)
                  ?? throw new AdminOperationException("Character no longer exists.");
              var character = account.Characters.Single(c => c.Name == characterName);
-@@ -135,23 +226,267 @@ public sealed class CharacterWriteOperations(IPersistenceContextProvider persist
+@@ -135,23 +226,277 @@ public sealed class CharacterWriteOperations(IPersistenceContextProvider persist
                  await executor.RequireAsync(AdminRoles.Administrator, cancellationToken).ConfigureAwait(false);
              }
  
@@ -13511,6 +13609,7 @@ index f05c8c9e447bb6b56aca92bc7dcbad3fab8d53c3..6f8cb3f09f8b3641164b89b79d274154
 +            CharacterSkills.Plan? skillPlan = null;
 +            CharacterMasterSkills.Plan? masterPlan = null;
 +            CharacterQuestState? questPlan = null;
++            DataModel.Configuration.CharacterClass? evolutionPlan = null;
 +            if (studioProgress is { } target)
 +            {
 +                if (target.ConfigurationId == Guid.Empty || config.GetId() != target.ConfigurationId || character.GetId() != target.CharacterId
@@ -13534,6 +13633,10 @@ index f05c8c9e447bb6b56aca92bc7dcbad3fab8d53c3..6f8cb3f09f8b3641164b89b79d274154
 +                else if (target.Action == "questCancel" && target.QuestStateId is { } questStateId)
 +                {
 +                    questPlan = CharacterQuests.PrepareCancellation(target.TargetId, questStateId, character, account, config);
++                }
++                else if (target.Action == CharacterClassEvolution.Action && target.QuestStateId is null)
++                {
++                    evolutionPlan = CharacterClassEvolution.Prepare(target.TargetId, character, account);
 +                }
 +                else
 +                {
@@ -13731,6 +13834,11 @@ index f05c8c9e447bb6b56aca92bc7dcbad3fab8d53c3..6f8cb3f09f8b3641164b89b79d274154
 +                {
 +                    CharacterQuests.ProjectCancellation(questPlan, projected);
 +                }
++
++                if (evolutionPlan is not null)
++                {
++                    after["classEvolution"] = CharacterClassEvolution.Review(character, evolutionPlan);
++                }
 +            }
 +
              ItemStorage? storage = null;
@@ -13754,7 +13862,7 @@ index f05c8c9e447bb6b56aca92bc7dcbad3fab8d53c3..6f8cb3f09f8b3641164b89b79d274154
  
                  storage = vault ? account.Vault : character.Inventory;
                  if (storage is null)
-@@ -174,26 +509,74 @@ public sealed class CharacterWriteOperations(IPersistenceContextProvider persist
+@@ -174,26 +519,80 @@ public sealed class CharacterWriteOperations(IPersistenceContextProvider persist
                  }
  
                  before["storage"] = JsonSerializer.SerializeToNode(storage.Items.OrderBy(i => i.ItemSlot).Select(i => new { id = i.GetId(), i.ItemSlot, definitionId = i.Definition?.GetId(), i.Level, i.Durability }));
@@ -13777,6 +13885,7 @@ index f05c8c9e447bb6b56aca92bc7dcbad3fab8d53c3..6f8cb3f09f8b3641164b89b79d274154
 +                : removal is not null ? "characters_remove_item"
 +                : masterPlan is not null ? "characters_upgrade_master_skill"
 +                : questPlan is not null ? "characters_cancel_quest"
++                : evolutionPlan is not null ? CharacterClassEvolution.Operation
 +                : itemId is null ? "characters_update" : "characters_add_item";
 +            object arguments = batch is not null ? new { characterName, batch }
 +                : studioProgress is not null ? new { characterName, studioProgress }
@@ -13831,10 +13940,15 @@ index f05c8c9e447bb6b56aca92bc7dcbad3fab8d53c3..6f8cb3f09f8b3641164b89b79d274154
 +                        await questPlan.ClearAsync(edit).ConfigureAwait(false);
 +                    }
 +
++                    if (evolutionPlan is not null)
++                    {
++                        character.CharacterClass = evolutionPlan;
++                    }
++
                      foreach (var (field, value) in changes)
                      {
                          var number = value!.GetValue<int>();
-@@ -223,19 +606,38 @@ public sealed class CharacterWriteOperations(IPersistenceContextProvider persist
+@@ -223,19 +622,38 @@ public sealed class CharacterWriteOperations(IPersistenceContextProvider persist
                          }
                      }
  
@@ -13874,7 +13988,7 @@ index f05c8c9e447bb6b56aca92bc7dcbad3fab8d53c3..6f8cb3f09f8b3641164b89b79d274154
          }
          catch (Exception exception)
          {
-@@ -245,7 +647,7 @@ public sealed class CharacterWriteOperations(IPersistenceContextProvider persist
+@@ -245,7 +663,7 @@ public sealed class CharacterWriteOperations(IPersistenceContextProvider persist
          try
          {
              // Also release after a lost reserve response; ownership checking makes this safe for online accounts.
@@ -24471,7 +24585,7 @@ index 0000000000000000000000000000000000000000..662ad6c1753d514e97aabf8aaf500360
 +}
 diff --git a/src/Web/AdminPanel/API/WorldConfigurationController.cs b/src/Web/AdminPanel/API/WorldConfigurationController.cs
 new file mode 100644
-index 0000000000000000000000000000000000000000..f1c51350998ce1e6e3a898d461761c30a5cd3e6d
+index 0000000000000000000000000000000000000000..ec5de5fe787fb9291965336d48a826d1316594f7
 --- /dev/null
 +++ b/src/Web/AdminPanel/API/WorldConfigurationController.cs
 @@ -0,0 +1,835 @@
@@ -25001,7 +25115,7 @@ index 0000000000000000000000000000000000000000..f1c51350998ce1e6e3a898d461761c30
 +            body.CharacterName, new CharacterKundunBatch.Target(body.ConfigurationId, body.AccountName, body.AccountId, body.CharacterId, body.ItemId, body.Level, body.Quantity, body.Vault),
 +            body.Apply, body.ConfirmationToken, cancellationToken), cancellationToken, restartRequired: false);
 +
-+    /// <summary>Reviews or applies the exact offline Master Skill upgrade or Quest cancellation selected in Studio.</summary>
++    /// <summary>Reviews or applies the exact offline Master Skill upgrade, Quest cancellation or first class evolution selected in Studio.</summary>
 +    /// <param name="body">The exact configuration, account, character, and progression selection.</param>
 +    /// <param name="characterWrites">The offline character writer.</param>
 +    /// <param name="cancellationToken">The cancellation token.</param>
@@ -25134,8 +25248,8 @@ index 0000000000000000000000000000000000000000..f1c51350998ce1e6e3a898d461761c30
 +    /// <param name="AccountId">The owning account identity.</param>
 +    /// <param name="CharacterName">The exact character name.</param>
 +    /// <param name="CharacterId">The character identity.</param>
-+    /// <param name="Action">Either masterSkill or questCancel.</param>
-+    /// <param name="TargetId">The Skill or Quest definition identifier.</param>
++    /// <param name="Action">masterSkill, questCancel or classEvolution.</param>
++    /// <param name="TargetId">The Skill or Quest definition identifier, or the next character class identifier.</param>
 +    /// <param name="QuestStateId">The exact active Quest state for cancellation only.</param>
 +    /// <param name="ManagementFingerprint">The last read management fingerprint.</param>
 +    /// <param name="Apply">Whether to apply a matching review.</param>
@@ -31241,10 +31355,10 @@ index 0000000000000000000000000000000000000000..2117e9970a63a899d6112ce37c0cedfe
 +}
 diff --git a/tests/MUnique.OpenMU.Web.Tests/Mcp/CharacterManagementTests.cs b/tests/MUnique.OpenMU.Web.Tests/Mcp/CharacterManagementTests.cs
 new file mode 100644
-index 0000000000000000000000000000000000000000..c6560a981dac822bfae5a688712eebad11155fc3
+index 0000000000000000000000000000000000000000..1b569454af71adf9782b19cd50a54cefa794bf90
 --- /dev/null
 +++ b/tests/MUnique.OpenMU.Web.Tests/Mcp/CharacterManagementTests.cs
-@@ -0,0 +1,503 @@
+@@ -0,0 +1,541 @@
 +// <copyright file="CharacterManagementTests.cs" company="MUnique">
 +// Licensed under the MIT License. See LICENSE file in the project root for full license information.
 +// </copyright>
@@ -31698,6 +31812,44 @@ index 0000000000000000000000000000000000000000..c6560a981dac822bfae5a688712eebad
 +        Assert.That(JsonNode.DeepEquals(expected["progression"], projected!["progression"]), Is.True);
 +        Assert.That(this._character.Inventory!.Items, Has.Count.EqualTo(17));
 +        Assert.That(legacy.ActiveQuest, Is.Not.Null);
++    }
++
++    /// <summary>The first class evolution changes only the class and is refused for Master classes, stale targets and active legacy Quests.</summary>
++    [Test]
++    public async Task StudioClassEvolutionReviewsOnlyTheNextClassAsync()
++    {
++        var next = this._context.CreateNew<CharacterClass>();
++        next.Name = "QA second class";
++        next.IsActive = true;
++        this._character.CharacterClass!.IsActive = true;
++        this._character.CharacterClass.NextGenerationClass = next;
++        await this._context.SaveChangesAsync().ConfigureAwait(false);
++        var writer = this.StudioWriter();
++        var legacy = this._character.QuestStates.Single();
++        Assert.That(legacy.ActiveQuest, Is.Not.Null);
++        Assert.That(CharacterClassEvolution.DisabledReason(this._character, this._account), Is.EqualTo("activeLegacyQuest"));
++        Assert.ThrowsAsync<AdminOperationException>(async () => await writer.StudioProgressAsync(this._character.Name, this.StudioTarget("classEvolution", next.GetId()), false, null, default).ConfigureAwait(false));
++
++        legacy.ActiveQuest = null;
++        await this._context.SaveChangesAsync().ConfigureAwait(false);
++        var expected = CharacterManagement.Snapshot(this._character);
++        var preview = await writer.StudioProgressAsync(this._character.Name, this.StudioTarget("classEvolution", next.GetId()), false, null, default).ConfigureAwait(false);
++        var after = preview["change"]!["after"]!;
++        Assert.That(after["classEvolution"]!["toClassId"]!.GetValue<string>(), Is.EqualTo(next.GetId().ToString()));
++        Assert.That(after["classEvolution"]!["fromClass"]!.GetValue<string>(), Is.EqualTo("QA class"));
++        Assert.That(JsonNode.DeepEquals(after["management"], expected), Is.True);
++        Assert.That(this._character.CharacterClass!.Name.ToString(), Is.EqualTo("QA class"));
++
++        Assert.ThrowsAsync<AdminOperationException>(async () => await writer.StudioProgressAsync(this._character.Name, this.StudioTarget("classEvolution", Guid.NewGuid()), false, null, default).ConfigureAwait(false));
++        Assert.ThrowsAsync<AdminOperationException>(async () => await writer.StudioProgressAsync(this._character.Name, this.StudioTarget("classEvolution", next.GetId(), legacy.GetId()), false, null, default).ConfigureAwait(false));
++        next.IsMasterClass = true;
++        Assert.That(CharacterClassEvolution.DisabledReason(this._character, this._account), Is.EqualTo("masterEvolutionInGame"));
++        next.IsMasterClass = false;
++        next.IsActive = false;
++        Assert.That(CharacterClassEvolution.DisabledReason(this._character, this._account), Is.EqualTo("nextClassInactive"));
++        next.IsActive = true;
++        this._account.State = AccountState.Banned;
++        Assert.That(CharacterClassEvolution.DisabledReason(this._character, this._account), Is.EqualTo("accountNotNormal"));
 +    }
 +
 +    /// <summary>An Operator, MCP caller or online account cannot review the Administrator-only change.</summary>

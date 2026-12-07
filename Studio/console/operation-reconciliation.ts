@@ -2,7 +2,7 @@ import {itemCaption} from './public/item-variants.js';
 import {createHash} from 'node:crypto';
 import {readWorldState} from './world-management';
 import {dropConditionKeys} from './public/studio/world-model.js';
-import {readCharacterManagement} from './character-management';
+import {readCharacterManagement,advancedCharacterAction} from './character-management';
 import {sameIdentity,verifySavedManagement,verifySavedWorld} from './public/studio/management-model.js';
 import {captureHarmonyProof,verifyHarmonySaved} from './harmony-reconciliation';
 import {captureSocketProof,verifySocketSaved} from './socket-reconciliation';
@@ -27,7 +27,7 @@ const requestKeys:Record<string,string[]>={
  equipment:['payload'],equipmentAncient:['payload'],equipmentHarmony:['payload'],equipmentSockets:['payload'],inventoryMove:['payload'],progression:['payload','level','masterLevel','levelUpPoints','masterLevelUpPoints'],
  stats:['changes'],teleport:['mapNumber','x','y'],level:['level'],
  characterStats:['changes','managementFingerprint'],characterProgression:['payload','managementFingerprint'],characterSkill:['payload','managementFingerprint'],
- characterMasterSkill:['payload','managementFingerprint'],characterQuestCancel:['payload','managementFingerprint'],
+ characterMasterSkill:['payload','managementFingerprint'],characterQuestCancel:['payload','managementFingerprint'],characterEvolution:['payload','managementFingerprint'],
  worldRate:['configurationId','rate','value','serverId'],worldDrop:['configurationId','groupId','chance','addItemId','removeItemId'],
  worldSpawn:['configurationId','mapDefinitionId','mapNumber','spawnId','x1','y1','x2','y2','quantity'],worldRespawn:['configurationId','monsterNumber','seconds'],
  worldSpawnCreate:['configurationId','mapDefinitionId','spawnId','monsterDefinitionId','x1','y1','x2','y2','quantity'],
@@ -53,6 +53,7 @@ export function recoveryRequest(body:any) {
  if(['equipment','equipmentAncient','equipmentHarmony','equipmentSockets','inventoryMove'].includes(body.action)&&!result.payload)result.payload=body;
  if(body.action==='characterMasterSkill')result.payload=pick(result.payload,['skillId']);
  else if(body.action==='characterQuestCancel')result.payload=pick(result.payload,['questId','questStateId']);
+ else if(body.action==='characterEvolution')result.payload=pick(result.payload,['classId']);
  else if(result.payload)result.payload=pick(result.payload,body.action==='equipment'?['itemId','storage','level','skill','luck','optionLevel','excellentOptions']:body.action==='equipmentAncient'?['itemId','storage','setId','bonusLevel']:body.action==='equipmentSockets'?['itemId','storage','socketCount','slots','bonusMode','catalogFingerprint']:body.action==='equipmentHarmony'?['itemId','storage','optionId','level','catalogFingerprint']:body.action==='inventoryMove'?['itemId','from','to','slot']:body.action==='itemRemove'?['accountName','accountId','characterId','itemId','definitionId','storage','slot']:body.action==='characterSkill'?['skillId','operation']:body.action==='characterStats'?stats:['level','masterLevel','levelUpPoints','masterLevelUpPoints']);
  if(body.action==='equipmentSockets'&&Array.isArray(result.payload?.slots))result.payload.slots=result.payload.slots.map((row:any)=>pick(row,['index','optionId','level']));
  if(result.changes)result.changes=pick(result.changes,stats);
@@ -276,7 +277,7 @@ export async function verifyPreparedOperationSource(receipt:OperationReceipt,cal
  if(!sameIdentity(fresh.identity,receipt.identity))throw new Error('La cuenta o el personaje cambió. No se envió la operación.');
  if(receipt.proof?.legacyLive===true)return;
  if(fresh.management.online||fresh.management.accountOnline)throw new Error('Sal de la cuenta y detén Offline Helper antes de confirmar. No se envió la operación.');
- if((receipt.request.action==='characterMasterSkill'||receipt.request.action==='characterQuestCancel')&&fresh.management.fingerprint!==receipt.request.managementFingerprint)throw new Error('Los requisitos de progreso cambiaron desde la revisión. No se envió la operación.');
+ if(advancedCharacterAction(receipt.request.action)&&fresh.management.fingerprint!==receipt.request.managementFingerprint)throw new Error('Los requisitos de progreso cambiaron desde la revisión. No se envió la operación.');
  for(const key of ['managementBefore',batch?'batchItemsBefore':'itemsBefore','characterBefore'])if(!eq(fresh.proof[key],receipt.proof?.[key]))throw new Error('El personaje o su Inventory/Vault cambió desde la revisión. No se envió la operación; vuelve a revisarla.');
  if(receipt.request.action==='itemRemove'&&!eq(fresh.proof.removalLinksBefore,receipt.proof?.removalLinksBefore))throw new Error('Los vínculos guardados cambiaron desde la revisión. Vuelve a revisar el Item.');
  if(receipt.request.action==='equipmentSockets'&&!eq(fresh.proof.socketsBefore,receipt.proof?.socketsBefore))throw new Error('Los vínculos o el catálogo Sockets cambiaron. No se envió la operación.');
