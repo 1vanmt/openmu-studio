@@ -3,6 +3,7 @@
 /Studio/logs/
 /Studio/runtime/
 /Studio/console/public/maps/
+/Studio/local-art/
 node_modules/
 .env
 .env.*
