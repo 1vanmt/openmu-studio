@@ -24,9 +24,11 @@ export async function handleJournalMaintenance(request:Request,{journal,reviews,
   });
  }
  if(request.method==='GET'&&path==='/api/operations/history'){
-  if([...url.searchParams.keys()].some(key=>key!=='offset')||url.searchParams.getAll('offset').length>1)throw new Error('El historial admite sólo su página.');
+  if([...url.searchParams.keys()].some(key=>!['offset','account','character'].includes(key))||['offset','account','character'].some(key=>url.searchParams.getAll(key).length>1))throw new Error('El historial admite sólo su página, una cuenta y un personaje.');
   const raw=url.searchParams.get('offset')??'0';if(!/^(?:0|[1-9][0-9]{0,4})$/.test(raw))throw new Error('Selecciona una página válida.');
-  return journal.transaction(tx=>json({schemaVersion:1,ownerId,...tx.history(ownerId,Number(raw),20)}));
+  const account=url.searchParams.get('account')??undefined,character=url.searchParams.get('character')??undefined;
+  if(account!==undefined&&!/^[A-Za-z0-9]{1,10}$/.test(account)||character!==undefined&&!/^[^\u0000-\u001f]{1,32}$/.test(character))throw new Error('Cuenta o personaje no válidos.');
+  return journal.transaction(tx=>json({schemaVersion:1,ownerId,...tx.history(ownerId,Number(raw),account||character?25:20,{account,character})}));
  }
  if(request.method==='GET'&&path==='/api/operations/maintenance/result'){
   if(url.searchParams.size!==1||!fingerprint(url.searchParams.get('fingerprint')))throw new Error('Selecciona el archivo exacto que quieres comprobar.');

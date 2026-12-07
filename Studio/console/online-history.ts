@@ -10,8 +10,12 @@ export function createOnlineHistory(file:URL,{now=()=>new Date()}:{now?:()=>Date
  let queue:Promise<unknown>=Promise.resolve();
  function serial<T>(work:()=>Promise<T>):Promise<T>{const next=queue.then(work,work);queue=next.catch(()=>{});return next;}
  async function load():Promise<OnlineSample[]>{
-  try{const rows=JSON.parse(await readFile(file,'utf8'));return Array.isArray(rows)?rows.filter(valid):[];}
-  catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT')return [];return [];}
+  try{const rows=JSON.parse(await readFile(file,'utf8'));if(Array.isArray(rows))return rows.filter(valid);}
+  catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT')return [];}
+  // Keep an unreadable file aside instead of overwriting it with the next sample.
+  await rename(file,new URL(file.href+'.corrupt')).catch(()=>{});
+  console.warn('Historial de jugadores en línea ilegible; se guardó aparte como .corrupt.');
+  return [];
  }
  return {
   /** Adds one sample unless the last one is too recent; drops samples older than seven days. */

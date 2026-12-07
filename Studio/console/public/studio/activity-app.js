@@ -2,12 +2,13 @@ import {renderStudioSidebar} from './studio-sidebar.js';
 import {studioSignInNotice} from './studio-sign-in-notice.js';
 import {bindStudioLanguage,STUDIO_LANGUAGE_EVENT,studioLanguage} from './navigation-state.js';
 import {escapeHistory as esc} from './history-model.js';
-import {activityEntries,filterActivity,groupByDay} from './activity-model.js';
+import {activityEntries,activityTarget,filterActivity,groupByDay} from './activity-model.js';
 
 const FILTERS=[['all','Todo','All'],['studio','Studio','Studio'],['openmu','OpenMU','OpenMU'],['problems','Requieren atención','Need attention']];
 
 export function mountActivity(root,{fetcher=fetch,doc=root.ownerDocument}={}){
  const lang=()=>studioLanguage(doc),hostname=doc.defaultView.location.hostname;
+ const target=activityTarget(doc.defaultView.location.search),targeted=!!(target.account||target.character);
  const state={loading:true,filter:'all',studio:null,openmu:null,studioError:'',openmuStatus:0};
  root.innerHTML=`<div class="history-shell home-shell">${renderStudioSidebar({active:'activity',hostname,language:lang()})}
   <main class="history-main"><div class="history-topbar"><span data-activity-topbar></span></div><div class="history-content home-content" data-activity-content aria-live="polite"></div></main></div>`;
@@ -19,7 +20,10 @@ export function mountActivity(root,{fetcher=fetch,doc=root.ownerDocument}={}){
   topbar.textContent='Studio / '+title;doc.title='Mi MU Studio · '+title;
   const head=`<header class="history-heading studio-cover studio-cover-wizard home-heading"><div><p class="home-eyebrow">${l('Studio y OpenMU en una sola lista','Studio and OpenMU in one list')}</p><h1>${title}</h1><p>${l('Lo último que se cambió en tu servidor, de lo más nuevo a lo más antiguo.','The latest changes on your server, newest first.')}</p></div><button type="button" class="button" data-activity-refresh ${state.loading?'disabled':''}>↻ ${l('Actualizar','Refresh')}</button></header>`;
   if(state.loading){content.innerHTML=head+`<p class="muted" role="status">${l('Consultando Studio y OpenMU…','Checking Studio and OpenMU…')}</p>`;return;}
-  const rows=activityEntries({studio:state.studio??[],openmu:state.openmu??[]},language);
+  // OpenMU's audit does not say which account or character an entry touched, so a targeted view shows Studio operations only.
+  const rows=activityEntries({studio:state.studio??[],openmu:targeted?[]:state.openmu??[]},language);
+  const who=[target.character,target.account?l('cuenta ','account ')+target.account:''].filter(Boolean).join(' · ');
+  const banner=targeted?`<p class="home-alert activity-target">${l('Actividad de ','Activity for ')}<strong>${esc(who)}</strong>. ${l('Solo operaciones de Studio: la auditoría de OpenMU no indica a quién afectó cada entrada.','Studio operations only: the OpenMU audit does not say whom each entry affected.')} <a class="plain-link" href="/studio/activity/">${l('Ver toda la actividad','Show all activity')}</a></p>`:'';
   const visible=filterActivity(rows,state.filter);
   const chips=`<div class="activity-filters" role="group" aria-label="${l('Filtrar actividad','Filter activity')}">${FILTERS.map(([key,es,en])=>`<button type="button" class="activity-chip" data-activity-filter="${key}" aria-pressed="${state.filter===key}">${language==='en'?en:es} <span>${filterActivity(rows,key).length}</span></button>`).join('')}</div>`;
   const notes=[
@@ -35,7 +39,7 @@ export function mountActivity(root,{fetcher=fetch,doc=root.ownerDocument}={}){
    <span class="activity-state ${row.tone}">${esc(row.state)}</span>
    <a href="${row.href}">${l('Ver','Open')} →</a></li>`).join('')}</ol></section>`).join('')
    :`<p class="history-empty">${state.filter==='problems'?l('Nada pendiente: todo lo enviado quedó comprobado.','Nothing pending: everything sent was verified.'):l('Todavía no hay actividad.','No activity yet.')}</p>`;
-  content.innerHTML=head+notes+chips+`<div class="history-card activity-list">${list}</div>
+  content.innerHTML=head+banner+notes+chips+`<div class="history-card activity-list">${list}</div>
    <p class="muted small rules-foot">${l('Muestra las 20 operaciones más recientes de Studio y los 25 registros más recientes de OpenMU. Para buscar más atrás usa Historial o Auditoría.','Shows the 20 latest Studio operations and the 25 latest OpenMU entries. Use History or Audit to look further back.')}</p>`;
  }
  async function readJson(path){
@@ -45,7 +49,7 @@ export function mountActivity(root,{fetcher=fetch,doc=root.ownerDocument}={}){
  }
  async function load(){
   state.loading=true;draw();
-  const [studio,openmu]=await Promise.allSettled([readJson('/api/operations/history'),readJson('/api/studio-accounts/audit')]);
+  const [studio,openmu]=await Promise.allSettled([readJson('/api/operations/history'+(targeted?'?'+new URLSearchParams(target):'')),readJson('/api/studio-accounts/audit')]);
   const studioReply=studio.status==='fulfilled'?studio.value:null;
   state.studio=studioReply?.ok&&Array.isArray(studioReply.body?.items)?studioReply.body.items:null;
   state.studioError=studioReply&&!studioReply.ok?studioReply.body?.error??'':'';

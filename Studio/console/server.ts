@@ -99,15 +99,18 @@ const cleanError=(error:any)=>{
 };
 /** Reads the saved terrain of the one map with this number and refuses blocked tiles. */
 let homeMaps:Promise<Set<string>>|undefined;
+// Event maps whose default safe zone may still be the map itself: Kalima 1-7, Land of Trials, Kanturu event, Silent Map,
+// Balgass Refuge and Illusion Temple 1-6. The SafezoneMap check covers Blood Castle, Chaos Castle, Devil Square and others.
+const EVENT_MAP_NUMBERS=new Set([24,25,26,27,28,29,36,31,39,40,42,45,46,47,48,49,50]);
 async function requireWalkableTile(request:Request,mapNumber:number,x:number,y:number){
  const maps=(await catalog()).maps.filter((m:any)=>m.number===mapNumber);
  if(maps.length!==1)throw new Error('Ese mapa tiene variantes. Sin conexión elige otro mapa o espera a que el jugador entre.');
  // Offline, only ordinary town or field maps: their safe zone is the map itself. Event maps (Blood Castle, Devil
  // Square, Kalima, Doppelganger…) send players elsewhere and would be entered without their event. Illusion Temple
- // keeps its own safe zone, so it is excluded by number.
+ // keeps its own safe zone, so it and other event maps are excluded by number.
  homeMaps??=call('config_query',{type:'GameMapDefinition',fields:'Number,SafezoneMap',limit:100}).then(page=>new Set<string>(page.items.filter((m:any)=>m.SafezoneMap?.$ref===m.id).map((m:any)=>m.id)));
  const homes=await homeMaps.catch(error=>{homeMaps=undefined;throw error;});
- if(!homes.has(maps[0].id)||mapNumber>=45&&mapNumber<=50)throw new Error('Sin conexión solo puedes moverlo a un mapa normal (no de evento). Para este mapa, espera a que el jugador entre.');
+ if(!homes.has(maps[0].id)||EVENT_MAP_NUMBERS.has(mapNumber))throw new Error('Sin conexión solo puedes moverlo a un mapa normal (no de evento). Para este mapa, espera a que el jugador entre.');
  const bridge=createWorldBridge(request),access=await bridge.invoke('world_access',{});
  const scope={configurationId:access?.configurationId,mapDefinitionId:maps[0].id};
  const terrain=verifySpawnTerrain(await readWorld('spawns/terrain',new URLSearchParams(scope),bridge.invoke),scope);

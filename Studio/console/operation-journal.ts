@@ -96,7 +96,7 @@ export type JournalTransaction = {
  transition(id: string, status: OperationStatus, resolution?: Resolution): Promise<OperationReceipt>;
  maintenance(ownerId: string): JournalMaintenance;
  archive(ownerId: string, expectedFingerprint: string): Promise<ArchiveResult>;
- history(ownerId:string,offset?:number,limit?:number):JournalHistory;
+ history(ownerId:string,offset?:number,limit?:number,target?:{account?:string,character?:string}):JournalHistory;
  archiveResult(ownerId:string,sourceFingerprint:string):ArchiveResult|null;
 };
 export type OperationJournal = {transaction<T>(action: (tx: JournalTransaction) => Promise<T> | T): Promise<T>};
@@ -108,7 +108,7 @@ export type JournalMaintenance = {
  reason: 'empty' | 'unresolved' | 'foreign_owner' | 'archive_limit' | 'ready'; warning: 'ok' | 'near_limit' | 'full';
 };
 export type ArchiveResult = {schemaVersion: 1; sourceFingerprint:string; archivedRecords: number; archivedBytes: number; archiveCount: number; fingerprint: string};
-export type JournalHistory = {items:{id:string;scope:OperationReceipt['scope'];title:string;status:OperationStatus;resolution?:Resolution;createdAt:string;updatedAt:string;archived:boolean}[];offset:number;limit:number;total:number};
+export type JournalHistory = {items:{id:string;scope:OperationReceipt['scope'];title:string;status:OperationStatus;resolution?:Resolution;createdAt:string;updatedAt:string;archived:boolean;accountName?:string;characterName?:string}[];offset:number;limit:number;total:number};
 const terminalReceipt = (receipt: OperationReceipt) => receipt.status === 'resolved' && ['applied','receipt_confirmed_live'].includes(receipt.resolution ?? '') || receipt.status === 'prepared' && receipt.resolution === 'not_submitted';
 const receiptReserve=(receipt:OperationReceipt)=>terminalReceipt(receipt)||receipt.status==='uncertain'?0:receipt.status==='applied'?1024:2048;
 const stateFingerprint=(sequence:number,previous:string,generation:number,archiveDigest:string,bytes:number)=>digest(stable({sequence,digest:previous,generation,archiveDigest,bytes}));
@@ -155,10 +155,11 @@ function transaction(records: Map<string, OperationReceipt>, append: (event: Eve
   async transition(id,status,resolution) {await append({kind:'transition',id,status,updatedAt:new Date().toISOString(),...(resolution ? {resolution} : {})});return structuredClone(records.get(id)!);},
   maintenance:status,
   archive,
-  history(ownerId,offset=0,limit=20){
+  history(ownerId,offset=0,limit=20,target={}){
    if(!/^[a-f0-9]{64}$/.test(ownerId)||!Number.isSafeInteger(offset)||offset<0||offset>1_000_000||!Number.isSafeInteger(limit)||limit<1||limit>25)throw new Error('Elige una página válida del historial.');
-   const rows=[...records.values()].filter(row=>row.ownerId===ownerId).sort((a,b)=>Number(terminalReceipt(a))-Number(terminalReceipt(b))||b.updatedAt.localeCompare(a.updatedAt)||a.id.localeCompare(b.id));
-   return {items:rows.slice(offset,offset+limit).map(row=>({id:row.id,scope:row.scope,title:row.review.title,status:row.status,...(row.resolution?{resolution:row.resolution}:{}),createdAt:row.createdAt,updatedAt:row.updatedAt,archived:archived(row.id)})),offset,limit,total:rows.length};
+   const same=(value:unknown,wanted?:string)=>!wanted||typeof value==='string'&&value.toLowerCase()===wanted.toLowerCase();
+   const rows=[...records.values()].filter(row=>row.ownerId===ownerId&&(!target.account&&!target.character||row.identity&&same(row.identity.accountName,target.account)&&same(row.identity.characterName,target.character))).sort((a,b)=>Number(terminalReceipt(a))-Number(terminalReceipt(b))||b.updatedAt.localeCompare(a.updatedAt)||a.id.localeCompare(b.id));
+   return {items:rows.slice(offset,offset+limit).map(row=>({id:row.id,scope:row.scope,title:row.review.title,status:row.status,...(row.resolution?{resolution:row.resolution}:{}),createdAt:row.createdAt,updatedAt:row.updatedAt,archived:archived(row.id),...(row.identity?{accountName:row.identity.accountName,characterName:row.identity.characterName}:{})})),offset,limit,total:rows.length};
   },
   archiveResult,
  };

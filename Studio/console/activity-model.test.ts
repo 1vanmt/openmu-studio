@@ -1,5 +1,5 @@
 import {expect,test} from 'bun:test';
-import {activityEntries,filterActivity,groupByDay} from './public/studio/activity-model.js';
+import {activityEntries,activityTarget,filterActivity,groupByDay} from './public/studio/activity-model.js';
 
 const studio=[
  {id:'a',scope:'items',title:'Mover a qaChar a Lorencia (134, 134)',status:'resolved',createdAt:'2026-12-07T12:37:00.000Z',updatedAt:'2026-12-07T12:37:30.000Z'},
@@ -27,4 +27,14 @@ test('groups rows by day and skips malformed rows',()=>{
  expect(rows).toHaveLength(3);
  const groups=groupByDay(rows,'es',new Date('2026-12-07T15:00:00'));
  expect(groups.map(g=>g.label).slice(0,2)).toEqual(['Hoy','Ayer']);
+});
+
+test('activity target accepts only a plain account and character',()=>{
+ expect(activityTarget('?account=test9&character=test9Dw')).toEqual({account:'test9',character:'test9Dw'});
+ expect(activityTarget('?account=../x&character='+'x'.repeat(33))).toEqual({});
+ expect(activityTarget('?q=1')).toEqual({});
+});
+test('studio rows keep the account and character they touched',()=>{
+ const [row]=activityEntries({studio:[{id:'a'.repeat(48),scope:'items',title:'Mover',status:'resolved',resolution:'applied',createdAt:'2026-12-07T10:00:00Z',updatedAt:'2026-12-07T10:00:01Z',archived:false,accountName:'test9',characterName:'test9Dw'}]});
+ expect([row.account,row.character]).toEqual(['test9','test9Dw']);
 });

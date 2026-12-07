@@ -13,7 +13,8 @@ export function activityEntries({studio=[],openmu=[]}={},language='es'){
   if(!row||typeof row.title!=='string'||!validTime(row.updatedAt??row.createdAt))continue;
   const closed=row.resolution==='not_submitted';
   rows.push({source:'studio',when:row.updatedAt??row.createdAt,title:row.title,area:historyScope(row,language)??'',
-   state:historyCaption(row,language),tone:closed?'muted':STUDIO_TONE[row.status]??'warn',problem:!closed&&row.status==='uncertain',href:'/studio/history/'});
+   state:historyCaption(row,language),tone:closed?'muted':STUDIO_TONE[row.status]??'warn',problem:!closed&&row.status==='uncertain',href:'/studio/history/',
+   account:typeof row.accountName==='string'?row.accountName:null,character:typeof row.characterName==='string'?row.characterName:null});
  }
  for(const row of Array.isArray(openmu)?openmu:[]){
   if(!row||typeof row.operation!=='string'||!validTime(row.startedAt))continue;
@@ -21,6 +22,15 @@ export function activityEntries({studio=[],openmu=[]}={},language='es'){
    state:auditOutcomeName(row.outcome,language),tone:OPENMU_TONE[row.outcome]??'warn',problem:row.outcome==='Failed'||row.outcome==='Refused',href:'/studio/audit/'});
  }
  return rows.sort((a,b)=>Date.parse(b.when)-Date.parse(a.when));
+}
+
+/** Reads ?account= and ?character= from the page address; anything else is ignored. */
+export function activityTarget(search){
+ const query=new URLSearchParams(search),account=query.get('account'),character=query.get('character');
+ const target={};
+ if(account&&/^[A-Za-z0-9]{1,10}$/.test(account))target.account=account;
+ if(character&&character.length<=32&&!/[\u0000-\u001f]/.test(character))target.character=character;
+ return target;
 }
 
 export function filterActivity(rows,filter){
