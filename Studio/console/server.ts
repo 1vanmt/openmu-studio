@@ -23,7 +23,7 @@ import {mutationPolicy} from './request-policy';
 import {clearAdminCookies,hasAdminCookie,openMuPasswordSignIn,openMuSignInMessage,staleChunkCookies,type OpenMuSignIn} from './openmu-sign-in';
 import {readFile,appendFile,mkdir} from 'node:fs/promises';
 import {randomBytes,timingSafeEqual,createHash} from 'node:crypto';
-import {call} from './mcp';
+import {call,callWithStatus} from './mcp';
 import {catalog,text} from './catalog';
 import {globalSearch} from './global-search';
 import {createOnlineHistory} from './online-history';
@@ -514,7 +514,7 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
     }
     if(url.pathname==='/api/castle-siege'&&request.method==='GET'){
      // Read-only: changes stay in OpenMU's own Castle Siege page.
-     try{return json(await call('castle_siege_get',{serverId:0}));}
+     try{return json(await callWithStatus('castle_siege_get',{serverId:0}));}
      catch(error){return json({error:cleanError(error),needsPermission:/castle_siege_get|not allowed|forbidden|denied|403/i.test(String((error as Error)?.message??error))},502);}
     }
     if(url.pathname==='/api/census'&&request.method==='GET')return json(censusStatus());

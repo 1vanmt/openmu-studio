@@ -23,3 +23,10 @@ export async function call(name: string, args: object = {}) {
   if (result.isError || value.error) throw new Error(typeof value.error === 'string' ? value.error : JSON.stringify(value));
   return value;
 }
+/** Like call, for tools whose result carries its own status field named `error` (such as castle_siege_get). */
+export async function callWithStatus(name: string, args: object = {}) {
+  const result = await rpc('tools/call', { name, arguments: args });
+  const message = result.content?.find((block: any) => block.type === 'text')?.text ?? '{}';
+  if (result.isError) throw new Error(message);
+  return result.structuredContent ?? JSON.parse(message);
+}
