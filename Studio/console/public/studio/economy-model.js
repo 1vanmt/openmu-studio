@@ -1,7 +1,8 @@
 // Pure helpers for the Economy page: totals over time and the holders of one Item.
 export const JEWELS=['Jewel of Bless','Jewel of Soul','Jewel of Chaos','Jewel of Life','Jewel of Creation','Jewel of Guardian','Jewel of Harmony'];
 
-const valid=samples=>(Array.isArray(samples)?samples:[]).filter(row=>Number.isFinite(Date.parse(row?.at))&&Number.isSafeInteger(row?.zen)&&row.zen>=0)
+// Incomplete censuses would show false drops, so trends and charts leave them out.
+const valid=samples=>(Array.isArray(samples)?samples:[]).filter(row=>row?.partial!==true&&Number.isFinite(Date.parse(row?.at))&&Number.isSafeInteger(row?.zen)&&row.zen>=0)
  .sort((a,b)=>Date.parse(a.at)-Date.parse(b.at));
 
 /** Latest value and the change against the first sample inside the window (days). */
@@ -15,9 +16,11 @@ export function trend(samples,read,{days=7,now=new Date()}={}){
 
 /** SVG points for one series over the last `days`; the newest sample is at the right edge. */
 export function seriesChart(samples,read,{days=30,now=new Date(),width=320,height=72}={}){
- const end=now.getTime(),start=end-days*86400_000;
- const rows=valid(samples).filter(row=>Date.parse(row.at)>=start&&Number.isSafeInteger(read(row)));
+ const end=now.getTime(),windowStart=end-days*86400_000;
+ const rows=valid(samples).filter(row=>Date.parse(row.at)>=windowStart&&Number.isSafeInteger(read(row)));
  if(!rows.length)return {points:'',samples:0,min:null,max:null};
+ // A young history fills the width instead of hugging the right edge.
+ const start=Math.min(Date.parse(rows[0].at),end-3600_000);
  const values=rows.map(read),min=Math.min(...values),max=Math.max(...values),span=Math.max(1,max-min);
  const points=rows.map(row=>{const x=(Date.parse(row.at)-start)/(end-start)*width,y=height-2-(read(row)-min)/span*(height-4);return x.toFixed(1)+','+y.toFixed(1);}).join(' ');
  return {points,samples:rows.length,min,max};

@@ -42,7 +42,7 @@ async function pool<T,R>(rows:T[],size:number,work:(row:T)=>Promise<R>){
 
 /** Reads every account and character. Accounts or characters that fail to read are listed in `partial`, never guessed. */
 export async function runCensus(rawCall:Call,{now=()=>Date.now(),sleep=(ms:number)=>new Promise<void>(resolve=>setTimeout(resolve,ms))}:{now?:()=>number,sleep?:(ms:number)=>Promise<void>}={}):Promise<Census>{
- const started=now(),partial:string[]=[],accounts:string[]=[];
+ const started=now(),partial:string[]=[],accounts:string[]=[];let firstTotal:number|null=null,lastTotal:number|null=null;
  // Paced and retried on 429 so a census never takes the panel's whole request budget.
  let last=-Infinity;
  const call:Call=async(tool,args)=>{
@@ -56,13 +56,22 @@ export async function runCensus(rawCall:Call,{now=()=>Date.now(),sleep=(ms:numbe
  for(let offset=0;offset<CENSUS_LIMITS.accounts;offset+=CENSUS_LIMITS.pageSize){
   const page=await call('accounts_search',{text:'',offset,limit:CENSUS_LIMITS.pageSize});
   const rows=list(page?.items).map((row:any)=>row?.loginName).filter((name:any)=>typeof name==='string'&&name);
-  accounts.push(...rows);
+  // Pages can shift while accounts are created or deleted: never read an account twice.
+  for(const name of rows)if(!accounts.includes(name))accounts.push(name);
+  if(offset===0&&Number.isInteger(page?.total))firstTotal=page.total;
+  lastTotal=Number.isInteger(page?.total)?page.total:lastTotal;
   if(rows.length<CENSUS_LIMITS.pageSize||!Number.isInteger(page?.total)||accounts.length>=page.total)break;
  }
  if(accounts.length>=CENSUS_LIMITS.accounts)partial.push(`Solo se leyeron las primeras ${CENSUS_LIMITS.accounts} cuentas.`);
- const pairs:[string,string][]=[];
+ if(firstTotal!==null&&lastTotal!==null&&firstTotal!==lastTotal)partial.push('Se crearon o borraron cuentas durante el censo; puede faltar alguna.');
+ const pairs:[string,string][]=[],seenCharacters=new Set<string>();let capped=false;
  const details=await pool(accounts,CENSUS_LIMITS.concurrency,async name=>{try{return await call('accounts_get',{loginName:name});}catch(error:any){partial.push(`Cuenta ${name}: no se pudo leer (${String(error?.message??error).slice(0,120)}).`);return null;}});
- details.forEach((detail,i)=>{for(const c of list(detail?.characters))if(typeof c?.name==='string'&&c.name&&pairs.length<CENSUS_LIMITS.characters)pairs.push([accounts[i],c.name]);});
+ details.forEach((detail,i)=>{for(const c of list(detail?.characters)){
+  if(typeof c?.name!=='string'||!c.name||seenCharacters.has(c.name.toLowerCase()))continue;
+  if(pairs.length>=CENSUS_LIMITS.characters){capped=true;continue;}
+  seenCharacters.add(c.name.toLowerCase());pairs.push([accounts[i],c.name]);
+ }});
+ if(capped)partial.push(`Solo se leyeron los primeros ${CENSUS_LIMITS.characters} personajes.`);
  const holdings:Holding[]=[],vaults=new Set<string>();let zen=0,characters=0;
  await pool(pairs,CENSUS_LIMITS.concurrency,async([accountName,characterName])=>{
   let saved:any;
@@ -72,6 +81,7 @@ export async function runCensus(rawCall:Call,{now=()=>Date.now(),sleep=(ms:numbe
   for(const item of list(saved?.inventory)){const row=holding(item,accountName,characterName,item?.equipped===true?'Equipment':'Inventory');if(row)holdings.push(row);}
   // The Vault belongs to the account: count it once, from the first character that shows it.
   const vaultId=saved?.storageIdentity?.vaultId;
+  if(Array.isArray(saved?.vault)&&typeof vaultId!=='string')partial.push(`Vault de ${accountName}: OpenMU no indicó su identidad; no se contó.`);
   if(Array.isArray(saved?.vault)&&typeof vaultId==='string'&&!vaults.has(vaultId)){
    vaults.add(vaultId);
    for(const item of saved.vault){const row=holding(item,accountName,null,'Vault');if(row)holdings.push(row);}
@@ -95,6 +105,38 @@ export function itemHolders(census:Census,definitionId:string){
  return {at:census.at,partial:census.partial,total:rows.length,accounts:owners.size,
   holders:rows.sort((a,b)=>a.accountName.localeCompare(b.accountName)||String(a.characterName).localeCompare(String(b.characterName))||a.slot-b.slot),
   sameId,identical};
+}
+
+/**
+ * The census reads characters over minutes, so an Item that moved between two reads looks like a copy.
+ * Before reporting the same id in two places, read those holders again (at most `limit` reads).
+ */
+export async function recheckSameId(result:ReturnType<typeof itemHolders>,call:Call,limit=10){
+ if(!result.sameId.length)return {...result,moved:[] as Holding[][]};
+ const reads=new Map<string,any>(),confirmed:Holding[][]=[],moved:Holding[][]=[];
+ const read=async(row:Holding)=>{
+  const key=row.characterName??'vault:'+row.accountName;
+  if(!reads.has(key)){
+   if(reads.size>=limit)return null;
+   let saved:any=null;
+   try{
+    if(row.characterName)saved=await call('characters_get',{characterName:row.characterName});
+    else{const account=await call('accounts_get',{loginName:row.accountName});const first=list(account?.characters)[0]?.name;saved=first?await call('characters_get',{characterName:first}):null;}
+   }catch{}
+   reads.set(key,saved);
+  }
+  return reads.get(key);
+ };
+ for(const group of result.sameId){
+  let still=0,unknown=false;
+  for(const row of group){
+   const saved=await read(row);if(!saved){unknown=true;continue;}
+   const items=row.place==='Vault'?list(saved.vault):list(saved.inventory);
+   if(items.some((item:any)=>String(item?.id).toLowerCase()===row.id))still++;
+  }
+  (still>=2||unknown?confirmed:moved).push(group);
+ }
+ return {...result,sameId:confirmed,moved};
 }
 
 export function economySample(census:Census){

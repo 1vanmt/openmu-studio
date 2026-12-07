@@ -29,7 +29,7 @@ import {globalSearch} from './global-search';
 import {createOnlineHistory} from './online-history';
 import {spawnTerrainFlags,verifySpawnTerrain} from './public/studio/world-spawn-terrain.js';
 import {createTemporaryBans,liftWithApiKey,type TemporaryBan} from './temporary-bans';
-import {runCensus,itemHolders,economySample,createEconomyHistory,type Census} from './item-census';
+import {runCensus,itemHolders,recheckSameId,economySample,createEconomyHistory,type Census} from './item-census';
 import {fileURLToPath} from 'node:url';
 import {creationOptions,itemCapabilityRequest,prepareItemCreation} from './item-creation';
 import {prepareKundunBatch,validateKundunBatchRequest,verifyKundunBatchPreview} from './kundun-batch';
@@ -64,7 +64,7 @@ function refreshCensus(){
  return censusRun;
 }
 const censusStatus=()=>({at:census?.at??null,durationMs:census?.durationMs??null,accounts:census?.accounts??null,characters:census?.characters??null,
- items:census?.holdings.length??null,partial:census?.partial.slice(0,20)??[],running:censusRun!==null,error:censusError||null});
+ items:census?.holdings.length??null,partial:census?.partial.slice(0,20)??[],partialCount:census?.partial.length??0,running:censusRun!==null,error:censusError||null});
 const reviewedBanHours=new Map<string,{hours:number,until:string}>();
 const banLog=async(entry:Record<string,unknown>)=>{await mkdir(new URL('../logs/',import.meta.url),{recursive:true});await appendFile(logFile,JSON.stringify({time:new Date().toISOString(),...entry})+'\n');};
 let adminBanSweepAt=0;
@@ -493,7 +493,8 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
     });
    }
    if(url.pathname==='/api/census/refresh'&&request.method==='POST'){
-    if(!censusRun&&census&&Date.now()-Date.parse(census.at)<60_000)return json({...censusStatus(),error:'El censo se actualizó hace menos de un minuto.'},429);
+    if(previewMode)return json({error:'La vista previa de Studio no lanza censos.'},403);
+    if(!censusRun&&census&&Date.now()-(Date.parse(census.at)+(census.durationMs??0))<60_000)return json({...censusStatus(),error:'El censo se actualizó hace menos de un minuto.'},429);
     void refreshCensus().catch(()=>{});return json(censusStatus(),202);
    }
    if(request.method==='GET'){
@@ -520,7 +521,7 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
      const id=url.searchParams.get('id')??'';
      if(!/^[0-9a-fA-F-]{36}$/.test(id))return json({error:'Elige un Item del catálogo.'},400);
      if(!census)return json({...censusStatus(),error:'Todavía no hay censo. Pulsa Actualizar censo.'},409);
-     return json(itemHolders(census,id.toLowerCase()));
+     return json(await recheckSameId(itemHolders(census,id.toLowerCase()),call));
     }
     if(url.pathname==='/api/economy'&&request.method==='GET')return json({status:censusStatus(),samples:await economyHistory.read()});
     if(url.pathname==='/api/online-history')return json(await onlineHistory.read(Number(url.searchParams.get('hours')??24)));
@@ -562,7 +563,9 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
     busy=true;let sent=false;
     try{return await operationJournal.transaction(async tx=>{
      tx.assertClear();const p=pending.get(id),receipt=tx.get(id,ownerId);
-     if(!p||p.session!==session||p.expires<=Date.now()||!receipt||receipt.status!=='prepared'||receipt.resolution)throw new Error('La vista previa venció o ya se consumió. Revisa el resultado antes de preparar otra.');
+     // A consumed receipt may already have been sent: only a missing or expired review is reported as not sent.
+     if(receipt&&(receipt.status!=='prepared'||receipt.resolution)){sent=true;throw new Error('Esta revisión ya se usó. Revisa el resultado en Historial antes de preparar otra.');}
+     if(!p||p.session!==session||p.expires<=Date.now()||!receipt)throw new Error('La vista previa venció o ya se consumió. Revisa el resultado antes de preparar otra.');
      await accountDispatches.assertClear();
      pending.delete(id);
      let bridge:any=null;

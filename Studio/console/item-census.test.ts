@@ -2,7 +2,7 @@ import {expect,test} from 'bun:test';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {runCensus,itemHolders,economySample,createEconomyHistory} from './item-census';
+import {runCensus,itemHolders,recheckSameId,economySample,createEconomyHistory} from './item-census';
 
 const sword='AAAA0000-0000-0000-0000-000000000001',bless='00000080-000e-000d-0000-000000000000';
 const item=(id:string,definitionId:string,extra:any={})=>({id,definitionId,group:definitionId===bless?14:0,number:definitionId===bless?13:0,name:{valueInNeutralLanguage:definitionId===bless?'Jewel of Bless':'Kris'},itemSlot:12,level:9,currentOptions:{excellentOptions:0},advancedOptions:{},...extra});
@@ -54,6 +54,30 @@ test('unreadable characters are listed as partial, not guessed',async()=>{
  const census=await runCensus(call,{sleep:async()=>{}});
  expect(census.partial).toEqual(['Personaje Ghost: no se pudo leer (nope).']);
  expect(census.characters).toBe(3);
+});
+
+test('an Item that moved during the census is not reported as a copy',async()=>{
+ const {call,data}=fakeOpenMu();
+ const result=itemHolders(await runCensus(call,{sleep:async()=>{}}),sword.toLowerCase());
+ expect(result.sameId.length).toBe(1);
+ // Gamma no longer holds i1 when it is read again.
+ data.Gamma.inventory=data.Gamma.inventory.filter((item:any)=>item.id!=='i1');
+ const checked=await recheckSameId(result,call);
+ expect(checked.sameId).toEqual([]);expect(checked.moved.length).toBe(1);
+});
+
+test('the same id still in two places stays reported',async()=>{
+ const {call}=fakeOpenMu();
+ const checked=await recheckSameId(itemHolders(await runCensus(call,{sleep:async()=>{}}),sword.toLowerCase()),call);
+ expect(checked.sameId.length).toBe(1);expect(checked.moved).toEqual([]);
+});
+
+test('accounts repeated across shifting pages and repeated characters are read once',async()=>{
+ const {call,data}=fakeOpenMu();
+ data.accounts=[{loginName:'one'},{loginName:'one'},{loginName:'two'}];
+ data.two.characters.push({name:'alpha'});
+ const census=await runCensus(call,{sleep:async()=>{}});
+ expect([census.accounts,census.characters,census.zen]).toEqual([2,3,157]);
 });
 
 test('waits and retries when OpenMU answers 429',async()=>{
