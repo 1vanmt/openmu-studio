@@ -133,7 +133,7 @@ function renderWorldRates(state,blocked,t){
   {key:'global-exp',rate:'experience',value:state.data.experienceRate,title:'EXP global',serverId:null},
   {key:'global-master',rate:'masterExperience',value:state.data.masterExperienceRate,title:'Master EXP global',serverId:null},
  ];
- if(state.data.moneyAmount.length===1)globals.push({key:'global-money',rate:'money',value:state.data.moneyAmount[0].value,title:'Zen global · MoneyAmountRate',serverId:null});
+ if(state.data.moneyAmount.length===1)globals.push({key:'global-money',rate:'money',value:state.data.moneyAmount[0].value,title:t('Zen que sueltan los monstruos','Zen dropped by monsters'),serverId:null});
  const servers=state.data.servers.map(s=>{
   const server='Server '+s.serverId,description=worldText(s.description);
   return {key:'server-'+s.serverId,rate:'experience',value:s.experienceRate,title:description&&description!==server?server+' · '+description:server,serverId:s.serverId};
@@ -142,7 +142,7 @@ function renderWorldRates(state,blocked,t){
   const d=draft(state,row.key,{value:row.value});
   return `<form data-world-form="rate" data-key="${row.key}" data-rate="${row.rate}" data-server="${row.serverId??''}" class="world-card world-rate-card"><h3>${esc(row.title)}</h3><p>${t('Guardado','Saved')}: ×${esc(row.value)}</p><div class="world-rate-controls"><label>${t('Multiplicador','Multiplier')}${input('value',d.value,0,1000,'any')}</label><button class="button" ${blocked?'disabled':''}>${t('Revisar cambio','Review change')}</button></div></form>`;
  }).join('')}</div>`;
- return `<section class="world-rates-group" aria-label="${t('Rates globales','Global rates')}">${cards(globals)}${state.data.moneyAmount.length!==1?`<p class="option-help">${t('La edición de Zen requiere un único atributo global MoneyAmountRate.','Zen editing requires exactly one global MoneyAmountRate attribute.')}</p>`:''}</section>`
+ return `<section class="world-rates-group" aria-label="${t('Rates globales','Global rates')}">${cards(globals)}${state.data.moneyAmount.length!==1?`<p class="option-help">${t('El Rate de Zen no se puede editar aquí: la configuración tiene más de un valor global de Zen (MoneyAmountRate).','The Zen rate cannot be edited here: the configuration has more than one global Zen value (MoneyAmountRate).')}</p>`:''}</section>`
   + (servers.length?`<section class="world-rates-group"><h2>${t('Rates por canal','Channel rates')}</h2><p class="option-help">${t('El multiplicador del canal se aplica a EXP y Master EXP. Los bonos de personaje o mapa también pueden influir. Se muestran hasta 100 servidores.','The channel multiplier applies to EXP and Master EXP. Character or map bonuses can also apply. This list shows up to 100 configured servers.')}</p>${cards(servers)}</section>`:'');
 }
 const consumerName=(kind,t)=>({map:t('Mapa','Map'),monster:'Monster',quest:'Quest',eventReward:t('Recompensa de evento','Event reward'),box:t('Caja','Box')})[kind]??t('Otro uso','Other use');
@@ -201,7 +201,7 @@ function kundunPanel(state,blocked,t,language){
  let remaining=1;
  return `<section class="world-kundun" aria-label="Box of Kundun">
   <nav class="kundun-variants world-reward-variants" aria-label="${t('Variantes de Box of Kundun','Box of Kundun variants')}">${[1,2,3,4,5].map(variant=>`<button type="button" class="button" data-kundun-variant="${variant}" aria-pressed="${variant===state.kundunVariant}" data-world-focus="kundun-${variant}" aria-label="Box of Kundun +${variant}">+${variant}</button>`).join('')}</nav>
-  <header class="world-reward-context"><div><h2>Box of Kundun +${state.kundunVariant}</h2><p>${t('Level interno','Internal Level')} ${state.data.sourceItemLevel} · ${state.data.isActive?t('Activa','Active'):t('Inactiva','Inactive')}</p></div>
+  <header class="world-reward-context"><div><h2>Box of Kundun +${state.kundunVariant}</h2><p>${t('Guardada como Item Level','Stored as Item Level')} ${state.data.sourceItemLevel} · ${state.data.isActive?t('Activa','Active'):t('Inactiva','Inactive')}</p></div>
    ${requiredLevel>0?`<p>${t('Level mínimo para abrir esta variante','Minimum Level to open this variant')} ${requiredLevel}</p>`:''}</header>
   <p class="option-help">${t('OpenMU elige un grupo antes de elegir el premio. El porcentaje indica la posibilidad de que toque ese grupo.','OpenMU selects a group before choosing the reward. The percentage shows the chance of selecting that group.')}</p>
   <div class="kundun-rules">${state.data.rules.map(row=>{

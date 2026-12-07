@@ -605,3 +605,6 @@
 .ancient-set-state[data-piece-state="equipped"]{background:var(--soft);font-weight:700}
 .ancient-set-state[data-piece-state="missing"]{border-style:dashed}
 .ancient-set-location{font-size:12px}
+/* Trimmed client icons fill their box instead of floating in transparent margins. */
+.item-art.trimmed img{width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain}
+.large-art .item-art.trimmed{width:120px;height:104px}.catalog-item .item-art.trimmed img{max-width:56px;max-height:56px}

@@ -230,7 +230,7 @@ function sourceDetail(value,{configurationId,code}){
  const boxCode=value.sourceKind==='box'?definitionItemCode(code):null;
  const type=sourceName(value.sourceKind);
  const boxLabel=level=>boxCode&&variantName(boxCode,level)
-  ||t('Level interno de la Box','Internal Box Level')+' +'+format(level);
+  ||t('Box guardada como Item Level','Box stored as Item Level')+' +'+format(level);
  const chooser=value.variantLevels.length?'<label class="definitions-box-variant">'+t('Variante de Box','Box variant')
   +'<select name="sourceBoxLevel"><option value="">'+t('Todas las variantes','All variants')+'</option>'
   +value.variantLevels.map(level=>'<option value="'+level+'"'+(value.boxLevel===level?' selected':'')+'>'
@@ -247,7 +247,7 @@ function sourceDetail(value,{configurationId,code}){
   return '<li><div class="definitions-source-item">'+definitionArt('items',row.code)+'<div><a href="'
    +escape(catalogHref(configurationId,'itemId',row.id))+'">'+text(resultVariant??row.name)+'</a>'
    +'<span class="definitions-source-code">#'+escape(row.code)+'</span>'+inactive(row.active)
-   +sourceLine([variant?escape(variant):'',row.level!==null?(resultVariant?t('Level interno','Internal Level'):'Item Level')+' +'+numeric(row.level)
+   +sourceLine([variant?escape(variant):'',row.level!==null?(resultVariant?t('Guardado como Item Level','Stored as Item Level'):'Item Level')+' +'+numeric(row.level)
     :value.sourceKind==='box'?t('Item Level sin valor fijo','No fixed Item Level'):''])
    +'</div></div></li>';
  });
@@ -369,7 +369,7 @@ function diagnosticBox(row,configurationId,includeSources=true){
  return '<li><div class="item-diagnostic-row-heading"><strong>'+text(variant??row.boxName)+'</strong>'+inactive(row.boxActive)+'</div>'
   +sourceLine([
    '#'+escape(row.boxCode),
-   row.sourceItemLevel===null?'':t('Level interno de la Box','Internal Box Level')+' +'+numeric(row.sourceItemLevel),
+   row.sourceItemLevel===null?'':t('Box guardada como Item Level','Box stored as Item Level')+' +'+numeric(row.sourceItemLevel),
    row.requiredCharacterLevel>0?t('Level del personaje','Character Level')+' ≥ '+numeric(row.requiredCharacterLevel):'',
   ])
   +sourceLine([itemLevel?t('Item Level guardado del premio','Saved reward Item Level')+' '+itemLevel:'',text(row.itemType),choicesLabel(row.choices)])
