@@ -47,7 +47,7 @@ export const worldRoutes:Readonly<Record<string,WorldRoute>>=Object.freeze({
  shops_price_update:{path:'shop-price',method:'POST'},respawns_update:{path:'respawn',method:'POST'},
  studio_items_remove:{path:'items/remove',method:'POST'},studio_items_kundun_batch:{path:'items/kundun-batch',method:'POST'},
  studio_character_progress:{path:'characters/progress',method:'POST'},
- studio_character_reset:{path:'characters/reset',method:'GET'},
+ studio_character_reset:{path:'characters/reset',method:'GET'},game_rules_read:{path:'rules',method:'GET'},
  shops_layout:{path:'shops/layout',method:'GET'},shops_catalog:{path:'shops/catalog',method:'GET'},
  shops_capabilities:{path:'shops/capabilities',method:'GET'},shops_assortment_update:{path:'shops/assortment',method:'POST'},
 });

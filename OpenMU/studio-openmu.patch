@@ -20829,6 +20829,97 @@ index 0000000000000000000000000000000000000000..78a2d974eaadf08d32b6da9ad5dd3c7f
 +        => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { configurationId, groupId, ordered, snapshot.CharacterLinks })));
 +
 +}
+diff --git a/src/Web/AdminPanel.Operations/WorldStructureOperations.GameRules.cs b/src/Web/AdminPanel.Operations/WorldStructureOperations.GameRules.cs
+new file mode 100644
+index 0000000000000000000000000000000000000000..ee3466714fd004a36242dd951b90440843bf812b
+--- /dev/null
++++ b/src/Web/AdminPanel.Operations/WorldStructureOperations.GameRules.cs
+@@ -0,0 +1,85 @@
++// <copyright file="WorldStructureOperations.GameRules.cs" company="MUnique">
++// Licensed under the MIT License. See LICENSE file in the project root for full license information.
++// </copyright>
++
++namespace MUnique.OpenMU.Web.AdminPanel.Operations;
++
++using System.Text.Json.Nodes;
++using System.Threading;
++using MUnique.OpenMU.GameLogic.Resets;
++using MUnique.OpenMU.Persistence;
++using MUnique.OpenMU.Persistence.AdminAuth;
++using MUnique.OpenMU.PlugIns;
++
++/// <content>Provides the read-only summary of the saved game rules.</content>
++public sealed partial class WorldStructureOperations
++{
++    /// <summary>Reads the saved game rules an administrator usually checks first: caps, rates, Party, money, drops, PvP and Reset.</summary>
++    /// <param name="plugins">The native plug-in configuration registry.</param>
++    /// <param name="cancellationToken">The read cancellation token.</param>
++    /// <returns>The detached rules projection; nothing is changed.</returns>
++    [NotExposedToAgents("The Studio game rules summary requires an interactive Administrator session.")]
++    public async ValueTask<JsonObject> GameRulesAsync(PlugInManager plugins, CancellationToken cancellationToken)
++    {
++        await this.Executor.RequireAsync(AdminRoles.Administrator, cancellationToken).ConfigureAwait(false);
++        using var read = new ConfigurationReadScope();
++        await read.LoadAsync(this.Persistence, this.Configurations, cancellationToken).ConfigureAwait(false);
++        var c = read.Configuration;
++        var resetRows = c.PlugInConfigurations.Where(row => row.TypeId == typeof(ResetFeaturePlugIn).GUID).Take(2).ToArray();
++        var (activation, reset) = ReadResetConfiguration(resetRows, plugins);
++        var duel = c.DuelConfiguration;
++        return AdminReadResult.From(new
++        {
++            configurationId = c.GetId(),
++            source = "saved",
++            progression = new
++            {
++                maximumLevel = c.MaximumLevel,
++                maximumMasterLevel = c.MaximumMasterLevel,
++                experienceRate = c.ExperienceRate,
++                masterExperienceRate = c.MasterExperienceRate,
++                preventExperienceOverflow = c.PreventExperienceOverflow,
++                minimumMonsterLevelForMasterExperience = c.MinimumMonsterLevelForMasterExperience,
++            },
++            accounts = new
++            {
++                maximumCharactersPerAccount = c.MaximumCharactersPerAccount,
++                maximumPartySize = c.MaximumPartySize,
++                maximumLetters = c.MaximumLetters,
++                letterSendPrice = c.LetterSendPrice,
++            },
++            money = new
++            {
++                maximumInventoryMoney = c.MaximumInventoryMoney,
++                maximumVaultMoney = c.MaximumVaultMoney,
++                shouldDropMoney = c.ShouldDropMoney,
++            },
++            drops = new
++            {
++                itemDropSeconds = (int)Math.Round(c.ItemDropDuration.TotalSeconds),
++                maximumItemOptionLevelDrop = c.MaximumItemOptionLevelDrop,
++                excellentDropLevelBonus = c.ExcellentDropLevelBonus,
++                ancientDropLevelBonus = c.AncientDropLevelBonus,
++            },
++            pvp = new
++            {
++                areaSkillHitsPlayer = c.AreaSkillHitsPlayer,
++                duelConfigured = duel is not null,
++                duelMaximumScore = duel?.MaximumScore,
++                duelEntranceFee = duel?.EntranceFee,
++            },
++            reset = new
++            {
++                feature = activation,
++                requiredLevel = reset?.RequiredLevel,
++                levelAfterReset = reset?.LevelAfterReset,
++                resetLimit = reset?.ResetLimit,
++                requiredMoney = reset?.RequiredMoney,
++                multiplyRequiredMoneyByResetCount = reset?.MultiplyRequiredMoneyByResetCount,
++                resetStats = reset?.ResetStats,
++                pointsPerReset = reset?.PointsPerReset,
++                moveHome = reset?.MoveHome,
++            },
++        });
++    }
++}
 diff --git a/src/Web/AdminPanel.Operations/WorldStructureOperations.ItemDiagnostic.cs b/src/Web/AdminPanel.Operations/WorldStructureOperations.ItemDiagnostic.cs
 new file mode 100644
 index 0000000000000000000000000000000000000000..069d37f306bd4b7e6acafc17865278cdb0d32536
@@ -24190,6 +24281,41 @@ index 0000000000000000000000000000000000000000..caecf8a1d145614d0781f943585210c6
 +
 +    private sealed record RecipeReviewEnvelope(Guid ConfigurationId, bool Apply, string? ConfirmationToken) : ChangeRequest(ConfigurationId, Apply, ConfirmationToken);
 +}
+diff --git a/src/Web/AdminPanel/API/WorldConfigurationController.GameRules.cs b/src/Web/AdminPanel/API/WorldConfigurationController.GameRules.cs
+new file mode 100644
+index 0000000000000000000000000000000000000000..a99e3c18a9a4aea0d7f8ac40ee61374a8b4f7354
+--- /dev/null
++++ b/src/Web/AdminPanel/API/WorldConfigurationController.GameRules.cs
+@@ -0,0 +1,29 @@
++// <copyright file="WorldConfigurationController.GameRules.cs" company="MUnique">
++// Licensed under the MIT License. See LICENSE file in the project root for full license information.
++// </copyright>
++
++namespace MUnique.OpenMU.Web.AdminPanel.API;
++
++using System.Threading;
++using Microsoft.AspNetCore.Mvc;
++using MUnique.OpenMU.PlugIns;
++using MUnique.OpenMU.Web.AdminPanel.Operations;
++
++/// <content>Serves the read-only game rules summary.</content>
++public sealed partial class WorldConfigurationController
++{
++    /// <summary>Reads the saved game rules summary.</summary>
++    /// <param name="operations">The protected world operations.</param>
++    /// <param name="plugins">The native plug-in configuration registry.</param>
++    /// <param name="cancellationToken">The read cancellation token.</param>
++    /// <returns>The detached rules projection.</returns>
++    [HttpGet("rules")]
++    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
++    public ValueTask<IActionResult> GameRulesAsync(
++        [FromServices] WorldStructureOperations operations,
++        [FromServices] PlugInManager plugins,
++        CancellationToken cancellationToken)
++        => this.Request.Query.Count != 0
++            ? ValueTask.FromResult<IActionResult>(this.BadRequest())
++            : this.ShopReadAsync(() => operations.GameRulesAsync(plugins, cancellationToken));
++}
 diff --git a/src/Web/AdminPanel/API/WorldConfigurationController.Maintenance.cs b/src/Web/AdminPanel/API/WorldConfigurationController.Maintenance.cs
 new file mode 100644
 index 0000000000000000000000000000000000000000..d7e1828c0ea9202081fa34e1e6f62d02a93c854d
@@ -25248,16 +25374,25 @@ index 65233712a5e6c4eba0aa2d6ef0ba78d9db65baf0..bb50fcfd03b3b355f4b14b1bf1034613
      {
          var loginName = Environment.GetEnvironmentVariable(BootstrapUserVariableName);
 diff --git a/src/Web/AdminPanel/Auth/AuthEndpoints.cs b/src/Web/AdminPanel/Auth/AuthEndpoints.cs
-index 398ff0c1be0b86d2e5eb682ee554dc7aec134ebf..d0f03b02bc1cd2b4b0041148cc8224b950e6a3c9 100644
+index 398ff0c1be0b86d2e5eb682ee554dc7aec134ebf..398daa09a51f9c529b153ab6390832d2012403e8 100644
 --- a/src/Web/AdminPanel/Auth/AuthEndpoints.cs
 +++ b/src/Web/AdminPanel/Auth/AuthEndpoints.cs
-@@ -58,6 +58,48 @@ public static class AuthEndpoints
+@@ -10,6 +10,8 @@ using Microsoft.AspNetCore.Authentication.Cookies;
+ using Microsoft.AspNetCore.Builder;
+ using Microsoft.AspNetCore.Http;
+ using Microsoft.AspNetCore.Routing;
++using Microsoft.Extensions.Options;
++using MUnique.OpenMU.Persistence.AdminAuth;
+ 
+ /// <summary>
+ /// The http endpoints which set, remove and check the authentication cookie.
+@@ -58,6 +60,62 @@ public static class AuthEndpoints
              .AllowAnonymous()
              .DisableAntiforgery();
  
 +        endpoints.MapPost(
 +                AdminAuthenticationDefaults.LocalPasswordSignInEndpointPath,
-+                async (PasswordSignInRequest request, HttpContext httpContext, AdminLoginService loginService, SignInTicketService ticketService) =>
++                async (PasswordSignInRequest request, HttpContext httpContext, AdminLoginService loginService, SignInTicketService ticketService, IOptions<AdminPanelAuthOptions> authOptions) =>
 +                {
 +                    if (!IsDirectLoopbackRequest(httpContext))
 +                    {
@@ -25279,6 +25414,20 @@ index 398ff0c1be0b86d2e5eb682ee554dc7aec134ebf..d0f03b02bc1cd2b4b0041148cc8224b9
 +                        case AdminLoginStatus.LockedOut:
 +                            return Results.StatusCode(StatusCodes.Status423Locked);
 +                        case AdminLoginStatus.Succeeded when ticketService.TryRedeem(result.Ticket, out var ticket) && ticket is not null:
++                            if (!ticket.Claims.Any(claim => claim.Type == ClaimTypes.Role && claim.Value == AdminRoles.Administrator))
++                            {
++                                // Studio's tools need an Administrator; other roles keep using the login page.
++                                return Results.StatusCode(StatusCodes.Status403Forbidden);
++                            }
++
++                            if (authOptions.Value.RequireTwoFactor
++                                && !ticket.Claims.Any(claim => claim.Type == AdminAuthenticationDefaults.AuthenticationMethodClaimType
++                                    && claim.Value == AdminAuthenticationDefaults.MultiFactorAuthenticationMethod))
++                            {
++                                // A second factor is mandatory but not set up yet: the login page leads through the setup.
++                                return Results.StatusCode(StatusCodes.Status409Conflict);
++                            }
++
 +                            var identity = new ClaimsIdentity(
 +                                ticket.Claims,
 +                                CookieAuthenticationDefaults.AuthenticationScheme,
@@ -25300,7 +25449,7 @@ index 398ff0c1be0b86d2e5eb682ee554dc7aec134ebf..d0f03b02bc1cd2b4b0041148cc8224b9
          endpoints.MapPost(
                  AdminAuthenticationDefaults.SignOutEndpointPath,
                  async (HttpContext httpContext) =>
-@@ -109,4 +151,26 @@ public static class AuthEndpoints
+@@ -109,4 +167,30 @@ public static class AuthEndpoints
      /// </summary>
      /// <param name="Ticket">The single use ticket which was issued by the circuit.</param>
      public record SignInRequest(string Ticket);
@@ -25313,7 +25462,7 @@ index 398ff0c1be0b86d2e5eb682ee554dc7aec134ebf..d0f03b02bc1cd2b4b0041148cc8224b9
 +    public record PasswordSignInRequest(string? LoginName, string? Password);
 +
 +    /// <summary>
-+    /// Accepts only requests which come straight from this machine, not through a reverse proxy
++    /// Accepts only requests which come straight from this machine, not through a reverse proxy (do not publish this endpoint through one)
 +    /// and not from a web page (which would send an Origin header).
 +    /// </summary>
 +    private static bool IsDirectLoopbackRequest(HttpContext httpContext)
@@ -25324,6 +25473,10 @@ index 398ff0c1be0b86d2e5eb682ee554dc7aec134ebf..d0f03b02bc1cd2b4b0041148cc8224b9
 +            && !headers.ContainsKey("X-Forwarded-For")
 +            && !headers.ContainsKey("X-Forwarded-Host")
 +            && !headers.ContainsKey("Forwarded")
++            && !headers.ContainsKey("X-Real-IP")
++            && !headers.ContainsKey("X-Forwarded-Proto")
++            && !headers.ContainsKey("X-Forwarded-Prefix")
++            && !headers.ContainsKey("Via")
 +            && !headers.ContainsKey("Origin");
 +    }
  }

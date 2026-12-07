@@ -3,7 +3,7 @@
 // loopback-only endpoint (OpenMU/studio-openmu.patch); older builds answer 404 and Studio
 // falls back to the separate OpenMU login.
 
-export type OpenMuSignInStatus='connected'|'mismatch'|'twoFactor'|'lockedOut'|'unsupported'|'unavailable';
+export type OpenMuSignInStatus='connected'|'mismatch'|'twoFactor'|'notAdministrator'|'lockedOut'|'unsupported'|'unavailable';
 export type OpenMuSignIn={status:OpenMuSignInStatus,cookies:string[]};
 
 const endpoint='http://127.0.0.1:8090/auth/local-password';
@@ -21,8 +21,24 @@ export function adminSetCookies(headers:string[],name=adminCookieName()):string[
   .map(header=>header.split(';').map(part=>part.trim()).filter(part=>part&&!/^domain=/i.test(part)).join('; '));
 }
 
+/** True when the browser already sends an OpenMU admin cookie (a session Studio must not replace). */
+export function hasAdminCookie(cookieHeader:string|null):boolean{
+ let name:string;try{name=adminCookieName();}catch{return false;}
+ return (cookieHeader??'').split(';').some(part=>{const cookie=part.trim();return cookie.startsWith(name+'=')&&cookie.length>name.length+1;});
+}
+
+/** Expire chunks the browser holds that the new cookie no longer uses, or world-bridge rejects the set. */
+export function staleChunkCookies(cookieHeader:string|null,fresh:string[]):string[]{
+ let name:string;try{name=adminCookieName();}catch{return [];}
+ const kept=new Set(fresh.map(cookie=>cookie.split('=',1)[0]));
+ const chunk=new RegExp('^'+name.replaceAll('.','\\.')+'C[1-9][0-9]*$');
+ return (cookieHeader??'').split(';').map(part=>part.trim().split('=',1)[0]).filter(cookie=>chunk.test(cookie)&&!kept.has(cookie))
+  .map(cookie=>cookie+'=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax');
+}
+
 /** Expire the admin cookie together with the Studio session. */
-export function clearAdminCookies(cookieHeader:string|null,name=adminCookieName()):string[]{
+export function clearAdminCookies(cookieHeader:string|null,name?:string):string[]{
+ if(name===undefined){try{name=adminCookieName();}catch{return [];}}
  const allowed=new RegExp('^'+name.replaceAll('.','\\.')+'(C[1-9][0-9]*)?$');
  const names=new Set([name]);
  for(const part of (cookieHeader??'').split(';')){const cookie=part.trim(),i=cookie.indexOf('=');if(i>0&&allowed.test(cookie.slice(0,i)))names.add(cookie.slice(0,i));}
@@ -36,16 +52,18 @@ export async function openMuPasswordSignIn(loginName:string,password:string,{fet
   response=await fetcher(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({loginName,password}),redirect:'manual',signal:AbortSignal.timeout(timeoutMs)});
  }catch{return {status:'unavailable',cookies:[]};}
  if(response.status===204){
-  const cookies=adminSetCookies(response.headers.getSetCookie?.()??[]);
+  let cookies:string[];
+  try{cookies=adminSetCookies(response.headers.getSetCookie?.()??[]);}catch{return {status:'unavailable',cookies:[]};}
   return cookies.length?{status:'connected',cookies}:{status:'unavailable',cookies:[]};
  }
- return {status:response.status===401?'mismatch':response.status===409?'twoFactor':response.status===423?'lockedOut':response.status===404||response.status===405?'unsupported':'unavailable',cookies:[]};
+ return {status:response.status===401?'mismatch':response.status===409?'twoFactor':response.status===403?'notAdministrator':response.status===423?'lockedOut':response.status===404||response.status===405?'unsupported':'unavailable',cookies:[]};
 }
 
 export const openMuSignInMessage:Record<OpenMuSignInStatus,string>={
  connected:'Sesión de OpenMU conectada.',
  mismatch:'OpenMU no aceptó ese usuario y contraseña. Usa un usuario Administrator de OpenMU.',
- twoFactor:'Tu usuario de OpenMU usa doble factor: entra una vez desde la página de OpenMU.',
+ twoFactor:'Tu usuario de OpenMU necesita doble factor: entra o configúralo desde la página de OpenMU.',
+ notAdministrator:'Ese usuario de OpenMU no es Administrator. Studio necesita un Administrator para estas herramientas.',
  lockedOut:'OpenMU bloqueó temporalmente ese usuario por intentos fallidos. Espera unos minutos.',
  unsupported:'Esta versión de OpenMU no permite el acceso único. Entra desde la página de OpenMU.',
  unavailable:'OpenMU no responde en 127.0.0.1:8090. Inícialo y vuelve a intentar.',

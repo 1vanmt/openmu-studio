@@ -30,3 +30,13 @@ describe('OpenMU single sign-in',()=>{
    .toEqual(['OpenMU.AdminPanel.Auth','OpenMU.AdminPanel.AuthC1','OpenMU.AdminPanel.AuthC2']);
  });
 });
+test('reports a non-Administrator OpenMU user',async()=>{
+ expect((await openMuPasswordSignIn('qa','pw',{fetcher:reply(403)})).status).toBe('notAdministrator');
+});
+test('stale chunks are expired when the new cookie uses fewer',()=>{
+ const {staleChunkCookies,hasAdminCookie}=require('./openmu-sign-in');
+ expect(staleChunkCookies('OpenMU.AdminPanel.Auth=chunks-3; OpenMU.AdminPanel.AuthC1=a; OpenMU.AdminPanel.AuthC2=b; OpenMU.AdminPanel.AuthC3=c',['OpenMU.AdminPanel.Auth=chunks-2; path=/','OpenMU.AdminPanel.AuthC1=x; path=/','OpenMU.AdminPanel.AuthC2=y; path=/']).map((c:string)=>c.split('=')[0])).toEqual(['OpenMU.AdminPanel.AuthC3']);
+ expect(staleChunkCookies('OpenMU.AdminPanelXAuthC1=a',[])).toEqual([]);
+ expect(hasAdminCookie('mu_console=1; OpenMU.AdminPanel.Auth=abc')).toBe(true);
+ expect(hasAdminCookie('mu_console=1; OpenMU.AdminPanel.Auth=')).toBe(false);
+});

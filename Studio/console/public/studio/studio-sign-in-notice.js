@@ -42,13 +42,13 @@ if (typeof document !== 'undefined' && !globalThis.__studioOpenMuSignIn) {
     try {
       const response = await fetch('/api/openmu-sign-in', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({username: form.elements.username.value, password: form.elements.password.value})});
       const body = await response.json().catch(() => ({}));
-      form.elements.password.value = '';
       if (!response.ok) { if (result) result.textContent = body.error ?? (english ? 'OpenMU did not accept the sign-in.' : 'OpenMU no aceptó el acceso.'); return; }
       if (result) result.textContent = english ? 'OpenMU connected.' : 'OpenMU conectado.';
       notice.querySelector('[data-studio-recheck]')?.click();
     } catch {
       if (result) result.textContent = english ? 'Studio did not answer. Try again.' : 'Studio no respondió. Vuelve a intentar.';
     } finally {
+      form.elements.password.value = '';
       if (button) button.disabled = false;
     }
   });

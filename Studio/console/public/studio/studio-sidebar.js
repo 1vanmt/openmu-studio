@@ -1,11 +1,11 @@
 import {studioText} from './navigation-state.js';
 
 const groups=[
- ['studioPlay',[['home','/studio/home/'],['accounts','/studio/'],['world','/studio/world/'],['definitions','/studio/definitions/'],['shops','/studio/shops/'],['cashShop','/studio/cash-shop/'],['community','/studio/community/']]],
+ ['studioPlay',[['home','/studio/home/'],['accounts','/studio/'],['world','/studio/world/'],['rules','/studio/rules/'],['definitions','/studio/definitions/'],['shops','/studio/shops/'],['cashShop','/studio/cash-shop/'],['community','/studio/community/']]],
  ['studioAdmin',[['operations','/studio/?section=operations'],['audit','/studio/audit/'],['history','/studio/history/']]],
 ];
 const sectionMarks={
- home:'⌂',accounts:'♙',world:'◎',definitions:'▦',shops:'◇',cashShop:'◈',community:'≋',
+ home:'⌂',rules:'§',accounts:'♙',world:'◎',definitions:'▦',shops:'◇',cashShop:'◈',community:'≋',
  operations:'◉',audit:'☷',history:'◷',openMuPanel:'□',classicPanel:'▤',
 };
 const navAttributes={items:'data-studio-navigation',world:'data-navigation',shops:'data-shop-navigation'};
