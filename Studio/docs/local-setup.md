@@ -46,7 +46,19 @@ MUnique, sven-n y los colaboradores de OpenMU mantienen el servidor, el panel or
 ## Preparar Studio
 
 1. En la carpeta de Studio, crea `state` y `logs`, y copia [local.example.json](../examples/local.example.json) a `state/local.json`. Completa el acceso local, la clave Operator y la ruta de PowerShell en esa copia.
-2. Desde la raíz de Studio ejecuta `bun run console/server.ts`. Abre [Studio](http://127.0.0.1:8091/studio/), entra con el acceso local y abre [OpenMU](http://127.0.0.1:8090/login) para las herramientas que pidan Administrator.
+2. Desde la raíz de Studio ejecuta `bun run console/server.ts`. Abre [Studio](http://127.0.0.1:8091/studio/) y entra con el acceso local. Si ese usuario y contraseña son también los de un Administrator de OpenMU, Studio abre las dos sesiones a la vez. Si no, cuando una herramienta lo pida aparece «Conecta tu sesión de OpenMU»: escribe ahí tu usuario Administrator de OpenMU sin salir de Studio. Los usuarios con doble factor siguen usando la [página de OpenMU](http://127.0.0.1:8090/login).
 3. Ejecuta `bun test ./console` en la carpeta Studio. Comprueba Cuentas, Configuración del mundo y Operación en el navegador. La consulta del catálogo debe listar los Items y mapas de Season 6. **Herramientas de OpenMU** abre Setup, logs y demás utilidades en el panel original.
 
 El ensayo de arranque extrajo Studio desde Git y usó una base creada desde cero por el inicializador de OpenMU. Generó datos y accesos de prueba en su propio directorio y usó puertos de loopback separados de la partida. Comprobó el catálogo, la sesión Administrator y Setup. Los clientes del juego y los recursos de distribución tienen su propio paso de instalación y verificación.
+
+## Consejos y problemas conocidos en Windows
+
+- **Usa una ruta corta**, por ejemplo `C:\src\mu-studio` y `C:\src\openmu`. En carpetas muy profundas Git y el compilador pierden archivos de OpenMU sin avisar.
+- **Bun no tiene que estar en el PATH.** Puedes llamar al ejecutable por su ruta completa, por ejemplo `C:\ruta\a\bun.exe run console/server.ts`.
+- **PowerShell 5.1 sirve para arrancar.** Si no tienes PowerShell 7, pon en `state/local.json` la ruta `C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe`.
+- **Guarda `state/local.json` en UTF-8 sin BOM.** Con BOM, Bun no puede leerlo y Studio no arranca. PowerShell 5.1 añade BOM con `Set-Content` y `Out-File`, así que edita el archivo en un editor de texto o escribe los bytes con `[IO.File]::WriteAllText($ruta, $texto)`.
+- **Base de datos.** Una base nueva se crea con `initdb -D <carpeta> -U postgres -A scram-sha-256 --pwfile <archivo>` y se inicia con `pg_ctl -D <carpeta> -o "-p <puerto> -h 127.0.0.1" start`. Si usas un puerto distinto de 5432, cámbialo en el `ConnectionSettings.xml` de la carpeta publicada de OpenMU (junto a `MUnique.OpenMU.Startup.dll`) y en Studio añade `"ServicePorts": {"database": <puerto>}` a `state/local.json`, para que Operación la muestre en ejecución.
+- **Al volver a publicar OpenMU** se copia de nuevo el `ConnectionSettings.xml` de las fuentes. Guarda una copia del tuyo antes y restáuralo después.
+- **Un solo OpenMU a la vez.** Una copia de prueba usa los mismos puertos que la partida (44405, 44406, 45901, 45902, 45980 y 8090). Detén una antes de iniciar la otra.
+- **Iconos e ilustraciones.** El repositorio no incluye arte del cliente. Copia los iconos y mapas de tu instalación como indica [Recursos del panel](resources.md). Las ilustraciones propias van en `Studio/local-art/` con su `local-art.css`, que Git ignora.
+- **Reglas del juego** y el acceso con una sola contraseña necesitan OpenMU compilado con el parche de esta entrega. Con un OpenMU anterior, Studio sigue funcionando y vuelve a pedir la página de OpenMU.
