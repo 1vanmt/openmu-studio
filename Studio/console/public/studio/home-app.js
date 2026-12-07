@@ -2,7 +2,7 @@ import {renderStudioSidebar} from './studio-sidebar.js';
 import {studioSignInNotice} from './studio-sign-in-notice.js';
 import {bindStudioLanguage,STUDIO_LANGUAGE_EVENT,studioLanguage} from './navigation-state.js';
 import {escapeHistory as esc} from './history-model.js';
-import {worldSummary,pageTotal,recentAccounts,serviceSummary} from './home-model.js';
+import {worldSummary,pageTotal,recentAccounts,serviceSummary,onlineChart,bannedAccounts,channelSummary} from './home-model.js';
 
 const t=(language,es,en)=>language==='en'?en:es;
 const statusText={running:['En ejecución','Running'],stopped:['Detenido','Stopped'],unknown:['Sin confirmar','Unconfirmed']};
@@ -33,7 +33,7 @@ export function mountHome(root,{fetcher=fetch,doc=root.ownerDocument,now=()=>new
  const lang=()=>studioLanguage(doc);
  const hostname=doc.defaultView.location.hostname;
  const original='http://'+(hostname==='localhost'?'localhost':'127.0.0.1')+':8090';
- const state={loading:true,signIn:0,world:null,accounts:null,online:null,maintenance:null,failed:false};
+ const state={loading:true,signIn:0,world:null,accounts:null,online:null,maintenance:null,failed:false,history:null,channels:null,channelsStatus:0,banned:null,temporary:null,ledger:null};
  root.innerHTML=`<div class="history-shell home-shell">${renderStudioSidebar({active:'home',hostname,language:lang()})}
   <main class="history-main"><div class="history-topbar"><span data-home-topbar></span></div><div class="history-content home-content" data-home-content aria-live="polite"></div></main></div>`;
  const content=root.querySelector('[data-home-content]');
@@ -53,6 +53,8 @@ export function mountHome(root,{fetcher=fetch,doc=root.ownerDocument,now=()=>new
   if(state.signIn){content.innerHTML=`<header class="history-heading studio-cover studio-cover-wizard"><div><h1>${title}</h1></div></header>${studioSignInNotice(state.signIn,hostname,l)}`;return;}
   const world=worldSummary(state.world),services=serviceSummary(state.maintenance),recent=recentAccounts(state.accounts?.items,now());
   const accounts=state.accounts?.total??null,online=pageTotal(state.online);
+  const chart=onlineChart(state.history,{now:now()}),channels=channelSummary(state.channels),bans=bannedAccounts(state.banned,state.temporary,state.ledger);
+  const channelState=value=>({Started:l('En marcha','Running'),Stopped:l('Detenido','Stopped'),Starting:l('Iniciando','Starting'),Stopping:l('Deteniendo','Stopping'),Timeout:l('Sin respuesta','Timed out')})[value]??value;
   const time=date=>new Intl.DateTimeFormat(language==='en'?'en-US':'es-PE',{dateStyle:'medium',timeStyle:'short'}).format(date);
   const loading=state.loading?`<p class="muted" role="status">${l('Consultando OpenMU…','Checking OpenMU…')}</p>`:'';
   const failure=!state.loading&&state.failed?`<p class="home-alert" role="alert">${l('OpenMU no respondió a todas las consultas. Comprueba que el servidor está iniciado y pulsa Actualizar.','OpenMU did not answer every request. Make sure the server is running and select Refresh.')}</p>`:'';
@@ -66,6 +68,22 @@ export function mountHome(root,{fetcher=fetch,doc=root.ownerDocument,now=()=>new
     ${tile(l('Party','Party'),world?.party?l('Hasta '+world.party,'Up to '+world.party):'—',l('Jugadores por party','Players per party'))}
     ${tile(l('Servicios','Services'),services.total?services.running+' / '+services.total:'—',services.total&&services.running===services.total?l('Todo en marcha','All running'):l('Revisa Operación','Check Operations'),'/studio/?section=operations')}
    </section>
+   <div class="home-columns home-health">
+    <section class="home-panel" aria-labelledby="home-online-title"><h2 id="home-online-title">${l('Jugadores en línea · 24 h','Players online · 24 h')}</h2>
+     ${chart.samples>1?`<svg class="home-chart" viewBox="0 0 320 72" preserveAspectRatio="none" role="img" aria-label="${l('Pico de '+chart.peak+' jugadores en 24 horas','Peak of '+chart.peak+' players in 24 hours')}"><path d="${chart.path}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>
+      <p class="home-chart-note">${l('Ahora ','Now ')}<strong>${fmt(online)}</strong> · ${l('pico ','peak ')}<strong>${fmt(chart.peak)}</strong></p>`
+      :`<p class="muted">${l('Studio guarda una muestra cada 5 minutos mientras está abierto. La gráfica aparece con la segunda muestra.','Studio records a sample every 5 minutes while it runs. The chart appears after the second sample.')}</p>`}
+    </section>
+    <section class="home-panel" aria-labelledby="home-channels-title"><h2 id="home-channels-title">${l('Canales','Channels')}</h2>
+     ${channels.length?`<ul class="home-list">${channels.map(row=>`<li><span>${esc(row.description)}</span><span><span class="ops-state" data-state="${row.state==='Started'?'running':row.state==='Stopped'?'stopped':'unknown'}">${esc(channelState(row.state))}</span>${row.connections!==null?` <small>${fmt(row.connections)}${row.maximum?' / '+fmt(row.maximum):''}</small>`:''}</span></li>`).join('')}</ul>`
+      :`<p class="muted">${state.loading?'…':state.channelsStatus===428?l('Inicia sesión como Administrator en OpenMU para ver los canales.','Sign in to OpenMU as Administrator to see channels.'):l('Sin lectura de canales.','No channel reading.')}</p>`}
+     <p class="home-backup"><a class="plain-link" href="/studio/?section=operations">${l('Anuncios y mantenimiento','Announcements and maintenance')} →</a></p>
+    </section>
+    <section class="home-panel" aria-labelledby="home-bans-title"><h2 id="home-bans-title">${l('Cuentas bloqueadas','Banned accounts')} <span class="muted">${bans.total?fmt(bans.total):''}</span></h2>
+     ${bans.list.length?`<ol class="home-list">${bans.list.slice(0,6).map(row=>`<li><a href="/studio/?${esc(new URLSearchParams({account:row.loginName,accountId:row.id}).toString())}"><strong>${esc(row.loginName)}</strong></a><small>${row.kind==='temporary'?(row.until?l('vence ','ends ')+esc(time(new Date(row.until))):l('temporal sin fecha','temporary, no end date')):l('sin fecha','indefinite')}</small></li>`).join('')}</ol>`
+      :`<p class="muted">${state.loading?'…':state.banned?l('Ninguna cuenta bloqueada.','No banned accounts.'):l('Sin lectura de bloqueos.','No ban reading.')}</p>`}
+    </section>
+   </div>
    <div class="home-columns">
     <section class="home-panel" aria-labelledby="home-actions-title"><h2 id="home-actions-title">${l('Accesos rápidos','Quick actions')}</h2>
      <div class="home-actions">
@@ -92,9 +110,11 @@ export function mountHome(root,{fetcher=fetch,doc=root.ownerDocument,now=()=>new
   if(disposed)return;
   if(session.status===401){state.signIn=401;state.loading=false;draw();return;}
   state.signIn=0;
-  const [world,accounts,online,maintenance]=await Promise.all([read(fetcher,'/api/world-profile'),readAccounts(fetcher),read(fetcher,'/api/online'),read(fetcher,'/api/maintenance')]);
+  const [world,accounts,online,maintenance,history,channels,banned,temporary,ledger]=await Promise.all([read(fetcher,'/api/world-profile'),readAccounts(fetcher),read(fetcher,'/api/online'),read(fetcher,'/api/maintenance'),
+   read(fetcher,'/api/online-history?hours=24'),read(fetcher,'/api/studio-accounts/channels'),read(fetcher,'/api/accounts?state=Banned'),read(fetcher,'/api/accounts?state=TemporarilyBanned'),read(fetcher,'/api/temporary-bans')]);
   if(disposed)return;
   Object.assign(state,{world:world.value,accounts:accounts.status===200?accounts:null,online:online.value,maintenance:maintenance.value,loading:false,
+   history:history.value,channels:channels.value,channelsStatus:channels.status,banned:banned.value,temporary:temporary.value,ledger:ledger.value,
    failed:[world.status,accounts.status,online.status].some(status=>status!==200)});
   draw();
  }

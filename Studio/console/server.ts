@@ -26,6 +26,7 @@ import {randomBytes,timingSafeEqual,createHash} from 'node:crypto';
 import {call} from './mcp';
 import {catalog,text} from './catalog';
 import {globalSearch} from './global-search';
+import {createOnlineHistory} from './online-history';
 import {spawnTerrainFlags,verifySpawnTerrain} from './public/studio/world-spawn-terrain.js';
 import {createTemporaryBans,liftWithApiKey,type TemporaryBan} from './temporary-bans';
 import {creationOptions,itemCapabilityRequest,prepareItemCreation} from './item-creation';
@@ -50,6 +51,7 @@ const channelActions = ['announce','restart','reload','reload-configuration','st
 const config=JSON.parse(await readFile(new URL('../state/local.json',import.meta.url),'utf8'));
 const previewMode=process.env.MU_CONSOLE_PREVIEW==='1';
 const temporaryBans=createTemporaryBans(new URL('../state/temporary-bans.json',import.meta.url));
+const onlineHistory=createOnlineHistory(new URL('../state/online-history.json',import.meta.url));
 const reviewedBanHours=new Map<string,{hours:number,until:string}>();
 const banLog=async(entry:Record<string,unknown>)=>{await mkdir(new URL('../logs/',import.meta.url),{recursive:true});await appendFile(logFile,JSON.stringify({time:new Date().toISOString(),...entry})+'\n');};
 let adminBanSweepAt=0;
@@ -64,7 +66,7 @@ function sweepBansWithAdministrator(request:Request){
   const review:any=await studioAccountChange(request,{...base,apply:false});
   await accountDispatches.run(base.operationId,()=>studioAccountChange(request,{...base,apply:true,confirmationToken:review.confirmationToken}));
  });
- temporaryBans.expired().then(rows=>rows.length?temporaryBans.sweep(call,lift,banLog):null)
+ temporaryBans.expired().then(async rows=>{if(rows.length&&(await temporaryBans.sweep(call,lift,banLog)).skipped)adminBanSweepAt=0;})
   .catch(error=>console.warn('Bloqueos temporales: '+cleanError(error)));
 }
 const port=previewMode?8093:8091;
@@ -96,12 +98,21 @@ const cleanError=(error:any)=>{
  return dictionary.find(([r])=>r.test(message))?.[1]??message.slice(0,700);
 };
 /** Reads the saved terrain of the one map with this number and refuses blocked tiles. */
+let homeMaps:Promise<Set<string>>|undefined;
 async function requireWalkableTile(request:Request,mapNumber:number,x:number,y:number){
  const maps=(await catalog()).maps.filter((m:any)=>m.number===mapNumber);
  if(maps.length!==1)throw new Error('Ese mapa tiene variantes. Sin conexión elige otro mapa o espera a que el jugador entre.');
+ // Offline, only ordinary town or field maps: their safe zone is the map itself. Event maps (Blood Castle, Devil
+ // Square, Kalima, Doppelganger…) send players elsewhere and would be entered without their event. Illusion Temple
+ // keeps its own safe zone, so it is excluded by number.
+ homeMaps??=call('config_query',{type:'GameMapDefinition',fields:'Number,SafezoneMap',limit:100}).then(page=>new Set<string>(page.items.filter((m:any)=>m.SafezoneMap?.$ref===m.id).map((m:any)=>m.id)));
+ const homes=await homeMaps.catch(error=>{homeMaps=undefined;throw error;});
+ if(!homes.has(maps[0].id)||mapNumber>=45&&mapNumber<=50)throw new Error('Sin conexión solo puedes moverlo a un mapa normal (no de evento). Para este mapa, espera a que el jugador entre.');
  const bridge=createWorldBridge(request),access=await bridge.invoke('world_access',{});
  const scope={configurationId:access?.configurationId,mapDefinitionId:maps[0].id};
  const terrain=verifySpawnTerrain(await readWorld('spawns/terrain',new URLSearchParams(scope),bridge.invoke),scope);
+ if(terrain.mapNumber!==mapNumber||terrain.mapDefinitionId!==maps[0].id)throw new Error('El terreno no corresponde al mapa elegido. Actualiza y vuelve a intentarlo.');
+ if(terrain.availability!=='static')throw new Error('Este mapa cambia de terreno según el estado del juego. Sin conexión elige otro mapa.');
  if(typeof terrain.grid!=='string')throw new Error('OpenMU no tiene el terreno de ese mapa. Sin conexión solo puedes devolverlo a Lorencia (134, 134).');
  const bytes=Uint8Array.from(atob(terrain.grid),character=>character.charCodeAt(0));
  if(!(spawnTerrainFlags(bytes,x,y)&1))throw new Error('Esa casilla no es transitable. Elige otra en el mapa.');
@@ -474,7 +485,13 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
     if(url.pathname==='/api/studio-accounts/channels'||url.pathname==='/api/studio-accounts/connected-sessions')return json(await studioAccountRead(request,url.pathname.endsWith('/channels')?'channels':'connected-sessions',url.searchParams));
     if(url.pathname==='/api/studio-accounts/offline-sessions'||url.pathname==='/api/studio-accounts/audit')return json(await studioAccountRead(request,url.pathname.endsWith('/audit')?'audit':'offline-sessions',url.searchParams));
     if(url.pathname==='/api/search')return json(await globalSearch(url.searchParams.get('q'),call,async()=>(await catalog()).items));
-    if(url.pathname==='/api/accounts')return json(await call('accounts_search',{text:(url.searchParams.get('q')??'').slice(0,60),offset:integer(Number(url.searchParams.get('offset')??0),0,100000),limit:20}));
+    if(url.pathname==='/api/accounts'){
+     const state=url.searchParams.get('state');
+     if(state!==null&&!['Banned','TemporarilyBanned'].includes(state))return json({error:'Estado no permitido.'},400);
+     return json(await call('accounts_search',{text:(url.searchParams.get('q')??'').slice(0,60),offset:integer(Number(url.searchParams.get('offset')??0),0,100000),limit:20,...(state?{state}:{})}));
+    }
+    if(url.pathname==='/api/online-history')return json(await onlineHistory.read(Number(url.searchParams.get('hours')??24)));
+    if(url.pathname==='/api/temporary-bans')return json({items:(await temporaryBans.list()).map(row=>({loginName:row.loginName,accountId:row.accountId,until:row.until,createdAt:row.createdAt,lastError:row.lastError??null}))});
     if(url.pathname==='/api/account'){
      const account=await call('accounts_get',{loginName:safeName(url.searchParams.get('name'))});
      const ban=account?.state==='TemporarilyBanned'?await temporaryBans.forAccount(account.id).catch(()=>null):null;
@@ -621,6 +638,10 @@ if(!previewMode){
   .then(result=>{if(result.lifted)console.info('Bloqueos temporales vencidos levantados: '+result.lifted);})
   .catch(error=>console.warn('Bloqueos temporales: '+cleanError(error)));
  setTimeout(sweepBans,5000);
+ // Counts players online for the Home chart; names are not stored.
+ const sampleOnline=()=>call('players_list',{limit:1}).then(page=>Number.isSafeInteger(page?.total)?onlineHistory.record(page.total):null).catch(()=>{});
+ setTimeout(sampleOnline,3000);
+ setInterval(sampleOnline,5*60_000);
  setInterval(sweepBans,60_000);
 }
 

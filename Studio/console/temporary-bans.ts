@@ -74,6 +74,8 @@ export function createTemporaryBans(file:URL,{now=()=>new Date()}:{now?:()=>Date
       if(String(account?.id).toLowerCase()!==row.accountId)throw new Error('La cuenta ya no coincide.');
       if(account.state==='TemporarilyBanned'){
        if(!expired)continue;
+       // The row may have been dropped (a manual unban) while OpenMU answered.
+       if(!(await serial(load)).some(entry=>entry.operationId===row.operationId))continue;
        await lift(row);
        const after=await call('accounts_get',{loginName:row.loginName});
        if(after?.state!=='Normal')throw new Error('OpenMU no confirmó la reactivación.');
