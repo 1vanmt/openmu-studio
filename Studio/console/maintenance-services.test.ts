@@ -1,7 +1,7 @@
 import {describe,expect,test} from 'bun:test';
 import {createServer} from 'node:net';
 import {win32} from 'node:path';
-import {inspectorScriptPath,normalizeMaintenance,probeLoopbackPort,reconcileServiceStates,servicePorts} from './maintenance';
+import {inspectorScriptPath,normalizeMaintenance,probeLoopbackPort,reconcileServiceStates,servicePorts,visibleServices} from './maintenance';
 
 const defaults=servicePorts({});
 
@@ -50,5 +50,10 @@ describe('Operation service inspection',()=>{
   const port=(server.address() as {port:number}).port;
   try{expect(await probeLoopbackPort(port)).toBe(true);}finally{await new Promise(resolve=>server.close(resolve));}
   expect(await probeLoopbackPort(port,300)).toBe(false);
+ });
+ test('hides the optional browser bridge and web client unless running or configured',()=>{
+  const rows=[{id:'game',status:'stopped'},{id:'proxy',status:'stopped'},{id:'client',status:'running'},{id:'console',status:'running'},{id:'database',status:'unknown'}];
+  expect(visibleServices(rows,{}).map(row=>row.id)).toEqual(['game','client','console','database']);
+  expect(visibleServices(rows,{ServicePorts:{proxy:3000}}).map(row=>row.id)).toEqual(['game','proxy','client','console','database']);
  });
 });

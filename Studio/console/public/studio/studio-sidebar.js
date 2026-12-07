@@ -1,11 +1,11 @@
 import {studioText} from './navigation-state.js';
 
 const groups=[
- ['studioPlay',[['accounts','/studio/'],['world','/studio/world/'],['definitions','/studio/definitions/'],['shops','/studio/shops/'],['cashShop','/studio/cash-shop/'],['community','/studio/community/']]],
+ ['studioPlay',[['home','/studio/home/'],['accounts','/studio/'],['world','/studio/world/'],['definitions','/studio/definitions/'],['shops','/studio/shops/'],['cashShop','/studio/cash-shop/'],['community','/studio/community/']]],
  ['studioAdmin',[['operations','/studio/?section=operations'],['audit','/studio/audit/'],['history','/studio/history/']]],
 ];
 const sectionMarks={
- accounts:'♙',world:'◎',definitions:'▦',shops:'◇',cashShop:'◈',community:'≋',
+ home:'⌂',accounts:'♙',world:'◎',definitions:'▦',shops:'◇',cashShop:'◈',community:'≋',
  operations:'◉',audit:'☷',history:'◷',openMuPanel:'□',classicPanel:'▤',
 };
 const navAttributes={items:'data-studio-navigation',world:'data-navigation',shops:'data-shop-navigation'};
@@ -25,7 +25,7 @@ export function renderStudioSidebar({active,hostname='127.0.0.1',language='es',n
  };
  const group=(name,children)=>'<div class="studio-nav-group"><p class="nav-label" data-studio-i18n="'+name+'">'+text(name)+'</p>'+children+'</div>';
  const brand='<span class="brand-mark" aria-hidden="true">MU</span><span class="studio-brand-name">Mi MU<small>Studio</small></span>';
- const brandMarkup=shopDirectory?'<button type="button" class="brand" data-shop-action="directory-toggle" aria-label="'+text('showShopDirectory')+'" data-studio-aria-label="showShopDirectory">'+brand+'</button>':'<div class="brand">'+brand+'</div>';
+ const brandMarkup=shopDirectory?'<button type="button" class="brand" data-shop-action="directory-toggle" aria-label="'+text('showShopDirectory')+'" data-studio-aria-label="showShopDirectory">'+brand+'</button>':'<a class="brand" href="/studio/home/"'+guard+' aria-label="'+text('home')+'">'+brand+'</a>';
  return '<aside class="studio-navigation sidebar'+(active==='shops'?' shop-sidebar':'')+(['history','audit','cashShop'].includes(active)?' history-sidebar':'')+'"'+(inert?' inert':'')+'>'
   +brandMarkup+'<button class="studio-jump-button button" type="button" data-studio-jump aria-keyshortcuts="Control+k Meta+k">'
   +'<span aria-hidden="true">⌕</span>'+label('jump')+'<kbd aria-hidden="true">Ctrl K</kbd></button>'

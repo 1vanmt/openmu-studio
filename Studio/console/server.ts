@@ -69,7 +69,7 @@ const integer=(v:any,min:number,max:number)=>{if(!Number.isInteger(v)||v<min||v>
 const logFile=new URL('../logs/console-actions.jsonl',import.meta.url);
 const cleanError=(error:any)=>{
  const message=String(error?.message??error);
- const dictionary:[RegExp,string][]=[[/online, reserved|Disconnect it first|account is online/i,'El personaje tiene una sesión activa o usa Offline Helper. Detén el Helper o sal de la cuenta, actualiza y vuelve a intentarlo.'],[/confirmation.*invalid|state changed|expired/i,'La vista previa vencio o el personaje cambio. Revisa de nuevo antes de aplicar.'],[/space|fit|full/i,'No hay espacio suficiente en el Inventory o Vault.'],[/unknown or blocked/i,'Ese destino esta bloqueado. Elige otro punto en el mapa.'],[/privileged|Administrator|Forbidden|403/i,'Esta cuenta tiene privilegios. Usa el panel avanzado para administrarla.'],[/outcome is unknown|uncertain/i,'El resultado no se pudo confirmar. Revisa el Inventory antes de repetir para evitar duplicados.'],[/ECONNREFUSED|fetch failed/i,'OpenMU esta apagado. Abre Iniciar MU y actualiza esta pagina.']];
+ const dictionary:[RegExp,string][]=[[/online, reserved|Disconnect it first|account is online/i,'El personaje tiene una sesión activa o usa Offline Helper. Detén el Helper o sal de la cuenta, actualiza y vuelve a intentarlo.'],[/confirmation.*invalid|state changed|expired/i,'La vista previa vencio o el personaje cambio. Revisa de nuevo antes de aplicar.'],[/space|fit|full/i,'No hay espacio suficiente en el Inventory o Vault.'],[/unknown or blocked/i,'Ese destino esta bloqueado. Elige otro punto en el mapa.'],[/privileged|Administrator|Forbidden|403/i,'Esta cuenta tiene privilegios. Usa el panel avanzado para administrarla.'],[/outcome is unknown|uncertain/i,'El resultado no se pudo confirmar. Revisa el Inventory antes de repetir para evitar duplicados.'],[/ECONNREFUSED|fetch failed|Unable to connect|ConnectionRefused|ConnectionClosed/i,'OpenMU no responde en 127.0.0.1:8090. Inícialo y pulsa Actualizar.'],[/TimeoutError|timed out|The operation timed out/i,'OpenMU tardó demasiado en responder. Comprueba que el servidor está iniciado y vuelve a intentarlo.']];
  return dictionary.find(([r])=>r.test(message))?.[1]??message.slice(0,700);
 };
 async function character(name:string){
@@ -483,6 +483,7 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
   if(Object.hasOwn(recoveryPaths,url.pathname))return new Response(Bun.file(new URL('./public/'+recoveryPaths[url.pathname],import.meta.url)),{headers});
   const catalogPaths:Record<string,string>={
    '/studio/community':'studio/community.html','/studio/community/':'studio/community.html',
+   '/studio/home':'studio/home.html','/studio/home/':'studio/home.html','/studio/home-app.js':'studio/home-app.js','/studio/home-model.js':'studio/home-model.js','/studio/home.css':'studio/home.css',
    '/studio/community-app.js':'studio/community-app.js','/studio/community-model.js':'studio/community-model.js','/studio/community.css':'studio/community.css',
    '/studio/guild-notice-model.js':'studio/guild-notice-model.js','/studio/guild-notice-editor.js':'studio/guild-notice-editor.js',
    '/studio/guild-rank-model.js':'studio/guild-rank-model.js','/studio/guild-rank-editor.js':'studio/guild-rank-editor.js',

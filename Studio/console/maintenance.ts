@@ -99,5 +99,14 @@ export async function maintenance(){
  const integrity=await restoreBackupIntegrity(new URL('state/backups/',root),report);
  const ports=servicePorts(config);
  const states=await reconcileServiceStates(result[0].status==='fulfilled'?result[0].value:[],ports);
- return normalizeMaintenance(states,backups,report,integrity,ports);
+ const result2=normalizeMaintenance(states,backups,report,integrity,ports);
+ return {...result2,services:visibleServices(result2.services,config)};
+}
+
+// Browser bridge and web client belong to installations that run them. Show them only when
+// they answer or the installation lists them in ServicePorts.
+const optionalServices=new Set(['proxy','client']);
+export function visibleServices<T extends {id:string;status:string}>(services:T[],config:any):T[] {
+ const configured=config?.ServicePorts&&typeof config.ServicePorts==='object'?config.ServicePorts:{};
+ return services.filter(service=>!optionalServices.has(service.id)||service.status==='running'||Object.hasOwn(configured,service.id));
 }
