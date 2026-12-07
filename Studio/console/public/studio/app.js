@@ -818,6 +818,7 @@ function selectionHeadingHTML(locked){
   <div class="profile-actions">
    ${data?`<button id="account-toggle" type="button" class="button ghost" data-action="account-toggle" aria-controls="account-picker-details" aria-expanded="${state.accountsExpanded}" ${locked?'disabled':''}>${state.accountsExpanded?uiText('Ocultar selector','Hide picker'):uiText('Cambiar cuenta o personaje','Change account or character')}</button>`:''}
    <button id="refresh-selection" type="button" class="button" data-action="refresh" ${disabled?'disabled':''}>${uiText('Actualizar','Refresh')}</button>
+   ${data&&!state.previewMode?`<button type="button" class="button" data-action="rescue" title="${uiText('Mueve al personaje a Lorencia (134, 134), por ejemplo si quedó atascado.','Moves the character to Lorencia (134, 134), e.g. when stuck.')}" ${disabled||!writable()?'disabled':''}>${uiText('Rescatar a Lorencia','Rescue to Lorencia')}</button>`:''}
    <a class="button" data-studio-navigation href="${esc('/studio/character/?'+new URLSearchParams({account:state.accountName,name:state.characterName,view:state.view}))}" aria-disabled="${locked||state.busy}">${uiText('Ficha del personaje','Character profile')} ↗</a>
    <button id="catalog-trigger-global" class="button primary" type="button" data-action="catalog" aria-controls="catalog-panel" aria-expanded="${state.catalogOpen}" ${catalogAvailable()?'':'disabled'}>+ ${uiText('Agregar Item','Add Item')}</button>
   </div>
@@ -999,6 +1000,7 @@ root.addEventListener('click',event=>{const button=event.target.closest('[data-a
  if(name==='quick-move'){const destination=button.dataset.destination,slots=validDestinations(state.data,state.selected,destination);await prepare(moveRequest(state.data,state.selected,destination,slots[0]),'[data-action="quick-move"][data-destination="'+destination+'"]');return;}
  if(name==='prepare-removal'){await prepare(removeItemRequest(state.data,state.selected),itemSelectionFocus(state.selected));return;}
  if(name==='prepare-move'){const slot=destinationSlot(state.data,state.selected,state.destination,state.slot);await prepare(moveRequest(state.data,state.selected,state.destination,slot));return;}
+ if(name==='rescue'){await prepare({action:'teleport',characterName:state.characterName,mapNumber:0,x:134,y:134},'[data-action="rescue"]');return;}
  if(name==='prepare-options'){await prepare(optionsRequest(state.data,state.selected,optionDraft()));return;}
  if(name==='prepare-ancient'||name==='clear-ancient'){await prepare(ancientRequest(state.data,state.selected,name==='clear-ancient'?{setId:null,bonusLevel:0}:ancientDraft()));return;}
  if(name==='discard-options'||name==='discard-ancient'){const entry=selected();if(entry){invalidate();itemDrafts.discard(identity(),entry,name==='discard-options'?'options':'ancient');message('Borrador descartado. No se guardó ningún cambio.');render();root.querySelector('.item-inspector-body')?.focus({preventScroll:true});}return;}

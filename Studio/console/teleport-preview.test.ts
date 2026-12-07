@@ -1,0 +1,18 @@
+import {expect,test} from 'bun:test';
+import {previewFields} from './public/studio/model.js';
+
+const data={identity:{accountName:'qaacc',accountId:'a1',characterName:'qaChar',characterId:'c1'},character:{name:'qaChar',id:'c1'},online:false,accountOnline:false};
+const body={action:'teleport',characterName:'qaChar',mapNumber:0,x:134,y:134};
+const result=(want:any=body)=>({id:'a'.repeat(48),title:'Mover',before:{id:'c1',x:141,y:123},after:{id:'c1',x:141,y:123,requestedValues:{mapNumber:want.mapNumber,x:want.x,y:want.y}}});
+
+test('rescue preview shows the current position and destination',()=>{
+ const fields=previewFields(result(),body,data,'es');
+ expect(fields['Personaje']).toBe('qaChar');
+ expect(fields['Posición actual']).toBe('(141, 123)');
+ expect(fields['Destino']).toBe('Lorencia (134, 134)');
+});
+test('rescue preview refuses a different destination or character',()=>{
+ expect(()=>previewFields(result({...body,x:140}),body,data,'es')).toThrow();
+ const other=result();other.after.id='c2';
+ expect(()=>previewFields(other,body,data,'es')).toThrow();
+});

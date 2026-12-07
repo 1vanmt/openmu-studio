@@ -264,6 +264,12 @@ export function previewFields(result,body,data,language){
    throw new Error('La revisión no confirma la retirada del Item, la posición y el dueño elegidos.');
   return {...recipient,'Item':itemCaption(entry.item),'Ubicación':target.storage==='vault'?'Vault · '+target.slot:target.storage==='equipment'?'Equipment · '+(gearNames[target.slot]??target.slot):'Inventory · '+target.slot};
  }
+ if(body.action==='teleport'){
+  // Rescue: move a stuck character to the safe Lorencia spot. The server re-checks map and coordinates.
+  const want=result.after?.requestedValues;
+  if(!want||want.mapNumber!==body.mapNumber||want.x!==body.x||want.y!==body.y||!Number.isInteger(result.before?.x)||!Number.isInteger(result.before?.y))throw new Error(t('La revisión no confirma el destino elegido.','The review does not confirm the chosen destination.'));
+  return {...recipient,[t('Posición actual','Current position')]:'('+result.before.x+', '+result.before.y+')',[t('Destino','Destination')]:'Lorencia ('+want.x+', '+want.y+')',[t('Conexión','Connection')]:data.online?t('En el juego: se mueve al instante','In game: moves instantly'):t('Desconectado: aparece ahí al entrar','Offline: appears there on next login')};
+ }
  if(body.action==='equipmentSockets')return socketPreviewFields(result,body,data,language);
  if(body.action==='equipmentHarmony')return harmonyPreviewFields(result,body,data,language);
  const key=body.action==='equipment'?'equipment':body.action==='equipmentAncient'?'equipmentAncient':body.action==='inventoryMove'?'inventoryMove':null,before=result.before?.[key],after=result.after?.[key];
