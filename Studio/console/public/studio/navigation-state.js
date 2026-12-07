@@ -62,7 +62,7 @@ const languageLabels={
  worldAdminSession:['Usa tu sesión Administrator de OpenMU.','Uses your OpenMU Administrator session.'],
  openMuSignIn:['Abrir acceso de OpenMU ↗','Open OpenMU sign-in ↗'],
  openMuAudit:['Auditoría de OpenMU ↗','OpenMU audit ↗'],
- home:['Inicio','Home'],activity:['Actividad','Activity'],rules:['Reglas del juego','Game rules'],operations:['Operación','Operations'],accounts:['Cuentas y personajes','Accounts and characters'],
+ home:['Inicio','Home'],activity:['Actividad','Activity'],compensation:['Compensación','Compensation'],rules:['Reglas del juego','Game rules'],operations:['Operación','Operations'],accounts:['Cuentas y personajes','Accounts and characters'],
  jump:['Buscar en Studio','Search Studio'],
  world:['Configuración del mundo','World settings'],shops:['Tiendas NPC','NPC Shops'],
  definitions:['Catálogo del juego','Game catalog'],community:['Guilds y Rankings','Guilds and Rankings'],
