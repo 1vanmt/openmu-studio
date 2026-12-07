@@ -1,0 +1,64 @@
+import {expect,test} from 'bun:test';
+import {globalSearch,searchQuery} from './global-search';
+import {searchEntries} from './public/studio/global-search-model.js';
+
+const accounts:Record<string,any>={
+ qaone:{loginName:'qaone',online:true,characters:[
+  {name:'BladeQa',characterClass:{valueInNeutralLanguage:'Blade Knight'},attributes:[{name:'Level',value:220}]},
+  {name:'Other',characterClass:'Dark Wizard||de=x',attributes:[]},
+ ]},
+ qablade:{loginName:'qablade',online:false,characters:[{name:'QaBladeElf',characterClass:'Fairy Elf',attributes:[{name:'Level',value:5}]}]},
+};
+function fakeCall(log:string[]){
+ return async(tool:string,args:any)=>{
+  log.push(tool+':'+JSON.stringify(args));
+  if(tool==='accounts_search')return {items:[{id:'a1',loginName:'qaone',state:'Normal'},{id:'a2',loginName:'qablade',state:'TemporarilyBanned'}],total:2};
+  if(tool==='accounts_get')return accounts[args.loginName];
+  throw new Error('unexpected '+tool);
+ };
+}
+const items=async()=>[{name:'Blade',group:0,number:2},{name:'Lighting Sword',group:0,number:3},{name:'Sword of Destruction',group:0,number:31},{name:'Bládé Guard',group:5,number:9}];
+
+test('short queries do not reach OpenMU',async()=>{
+ const log:string[]=[];
+ expect(searchQuery(' a ')).toBe('');
+ expect(searchQuery('x'.repeat(80)).length).toBe(60);
+ const result=await globalSearch('b',fakeCall(log),items);
+ expect(result.accounts).toEqual([]);
+ expect(log).toEqual([]);
+});
+
+test('finds characters by name, accounts and Items, ranking prefix matches first',async()=>{
+ const log:string[]=[];
+ const result=await globalSearch('blade',fakeCall(log),items);
+ expect(log[0]).toBe('accounts_search:{"text":"blade","offset":0,"limit":8}');
+ expect(log.filter(entry=>entry.startsWith('accounts_get')).length).toBe(2);
+ expect(result.characters.map(c=>c.name)).toEqual(['BladeQa','QaBladeElf']);
+ expect(result.characters[0]).toEqual({name:'BladeQa',accountName:'qaone',className:'Blade Knight',level:220,online:true});
+ expect(result.items.map(i=>i.code)).toEqual(['0/2','5/9']);
+ expect(result.accounts.map(a=>a.loginName)).toEqual(['qaone','qablade']);
+});
+
+test('a failing account read or catalog does not break the rest',async()=>{
+ const call=async(tool:string,args:any)=>{
+  if(tool==='accounts_search')return {items:[{id:'a1',loginName:'qaone',state:'Normal'},{id:'a2',loginName:'qablade',state:'Normal'}],total:2};
+  if(args.loginName==='qaone')throw new Error('gone');
+  return accounts[args.loginName];
+ };
+ const result=await globalSearch('qa',call,async()=>{throw new Error('catalog down');});
+ expect(result.characters.map(c=>c.name)).toEqual(['QaBladeElf']);
+ expect(result.items).toEqual([]);
+});
+
+test('rows link to Studio pages with encoded parameters',async()=>{
+ const result=await globalSearch('blade',fakeCall([]),items);
+ const rows=searchEntries(result,'es');
+ expect(rows.map(r=>r.kind)).toEqual(['character','character','account','account','item','item']);
+ expect(rows[0].href).toBe('/studio/character/?account=qaone&name=BladeQa');
+ expect(rows[0].detail).toBe('Blade Knight · Level 220 · cuenta qaone · en línea');
+ expect(rows[3].href).toBe('/studio/?account=qablade&accountId=a2');
+ expect(rows[3].detail).toBe('Cuenta · Bloqueo temporal');
+ expect(rows[4].href).toBe('/studio/definitions/?item=0%2F2');
+ expect(searchEntries({characters:[{name:'x'}],items:[{name:'bad',code:'../x'}]})).toEqual([]);
+ expect(searchEntries(null)).toEqual([]);
+});

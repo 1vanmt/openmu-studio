@@ -574,7 +574,10 @@
   border:1px solid var(--line);border-radius:7px;
 }
 .studio-jump-count{color:var(--muted);font-size:12px;margin:9px 2px 5px}
-.studio-jump-results{display:grid;gap:4px}
+.studio-jump-results{display:grid;gap:4px;max-height:min(60vh,520px);overflow-y:auto}
+.studio-jump-group{color:var(--muted);font-size:11px;font-weight:650;letter-spacing:.04em;text-transform:uppercase;margin:8px 2px 2px}
+.studio-jump-caption strong{display:block;font-weight:600}
+.studio-jump-detail{display:block;color:var(--muted);font-size:12px}
 .studio-jump-result{
   width:100%;border:1px solid transparent;border-radius:7px;background:var(--bg);
   color:var(--text);display:flex;text-align:left;align-items:center;gap:9px;padding:8px 9px;
