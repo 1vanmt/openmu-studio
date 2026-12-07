@@ -26,6 +26,7 @@ import {randomBytes,timingSafeEqual,createHash} from 'node:crypto';
 import {call} from './mcp';
 import {catalog,text} from './catalog';
 import {globalSearch} from './global-search';
+import {spawnTerrainFlags,verifySpawnTerrain} from './public/studio/world-spawn-terrain.js';
 import {createTemporaryBans,liftWithApiKey,type TemporaryBan} from './temporary-bans';
 import {creationOptions,itemCapabilityRequest,prepareItemCreation} from './item-creation';
 import {prepareKundunBatch,validateKundunBatchRequest,verifyKundunBatchPreview} from './kundun-batch';
@@ -49,7 +50,7 @@ const channelActions = ['announce','restart','reload','reload-configuration','st
 const config=JSON.parse(await readFile(new URL('../state/local.json',import.meta.url),'utf8'));
 const previewMode=process.env.MU_CONSOLE_PREVIEW==='1';
 const temporaryBans=createTemporaryBans(new URL('../state/temporary-bans.json',import.meta.url));
-const reviewedBanHours=new Map<string,number>();
+const reviewedBanHours=new Map<string,{hours:number,until:string}>();
 const banLog=async(entry:Record<string,unknown>)=>{await mkdir(new URL('../logs/',import.meta.url),{recursive:true});await appendFile(logFile,JSON.stringify({time:new Date().toISOString(),...entry})+'\n');};
 let adminBanSweepAt=0;
 /** Without the API key permission, the next Administrator session lifts expired bans through the same reviewed change as the button. */
@@ -94,6 +95,17 @@ const cleanError=(error:any)=>{
  const dictionary:[RegExp,string][]=[[/online, reserved|Disconnect it first|account is online/i,'El personaje tiene una sesión activa o usa Offline Helper. Detén el Helper o sal de la cuenta, actualiza y vuelve a intentarlo.'],[/confirmation.*invalid|state changed|expired/i,'La vista previa vencio o el personaje cambio. Revisa de nuevo antes de aplicar.'],[/space|fit|full/i,'No hay espacio suficiente en el Inventory o Vault.'],[/unknown or blocked/i,'Ese destino esta bloqueado. Elige otro punto en el mapa.'],[/privileged|Administrator|Forbidden|403/i,'Esta cuenta tiene privilegios. Usa el panel avanzado para administrarla.'],[/outcome is unknown|uncertain/i,'El resultado no se pudo confirmar. Revisa el Inventory antes de repetir para evitar duplicados.'],[/ECONNREFUSED|fetch failed|Unable to connect|ConnectionRefused|ConnectionClosed/i,'OpenMU no responde en 127.0.0.1:8090. Inícialo y pulsa Actualizar.'],[/TimeoutError|timed out|The operation timed out/i,'OpenMU tardó demasiado en responder. Comprueba que el servidor está iniciado y vuelve a intentarlo.']];
  return dictionary.find(([r])=>r.test(message))?.[1]??message.slice(0,700);
 };
+/** Reads the saved terrain of the one map with this number and refuses blocked tiles. */
+async function requireWalkableTile(request:Request,mapNumber:number,x:number,y:number){
+ const maps=(await catalog()).maps.filter((m:any)=>m.number===mapNumber);
+ if(maps.length!==1)throw new Error('Ese mapa tiene variantes. Sin conexión elige otro mapa o espera a que el jugador entre.');
+ const bridge=createWorldBridge(request),access=await bridge.invoke('world_access',{});
+ const scope={configurationId:access?.configurationId,mapDefinitionId:maps[0].id};
+ const terrain=verifySpawnTerrain(await readWorld('spawns/terrain',new URLSearchParams(scope),bridge.invoke),scope);
+ if(typeof terrain.grid!=='string')throw new Error('OpenMU no tiene el terreno de ese mapa. Sin conexión solo puedes devolverlo a Lorencia (134, 134).');
+ const bytes=Uint8Array.from(atob(terrain.grid),character=>character.charCodeAt(0));
+ if(!(spawnTerrainFlags(bytes,x,y)&1))throw new Error('Esa casilla no es transitable. Elige otra en el mapa.');
+}
 async function character(name:string){
  const saved=await call('characters_get',{characterName:name});
  let live=null;
@@ -230,8 +242,8 @@ async function preview(body:any,session:string,request:Request){
  }else if(body.action==='teleport'){
   const mapNumber=integer(body.mapNumber,0,65535),x=integer(body.x,0,255),y=integer(body.y,0,255);
   if(!(await catalog()).maps.some((m:any)=>m.number===mapNumber))throw new Error('Mapa no disponible.');
-  // Offline destinations are a proven safe home coordinate, not arbitrary terrain.
-  if(!live&&(mapNumber!==0||x!==134||y!==134))throw new Error('Sin conexion puedes devolverlo a Lorencia (134, 134). Para elegir cualquier destino, entra al juego.');
+  // Offline destinations must be the proven Lorencia spot or a walkable tile of the saved terrain.
+  if(!live&&(mapNumber!==0||x!==134||y!==134))await requireWalkableTile(request,mapNumber,x,y);
   tool=live?'players_teleport':'characters_update';args=live?{characterName:name,mapNumber,x,y}:{characterName:name,patch:JSON.stringify({mapNumber,x,y})};
   title=`Mover a ${name} a ${(await catalog()).maps.find((m:any)=>m.number===mapNumber).name} (${x}, ${y})`;
  }else if(body.action==='stats'){
@@ -359,9 +371,10 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
     return await operationJournal.transaction(async tx=>{
      tx.assertClear();
      if(command.apply){
-      if(temporary&&reviewedBanHours.get(command.operationId)!==command.banHours)throw new WorldAccessError('La duración no coincide con la revisión. Cierra y vuelve a revisar el bloqueo.',409);
+      const reviewed=reviewedBanHours.get(command.operationId);
+      if(temporary&&reviewed?.hours!==command.banHours)throw new WorldAccessError('La duración no coincide con la revisión. Cierra y vuelve a revisar el bloqueo.',409);
       // The end time is stored before OpenMU applies the ban, so Studio can always lift it later.
-      if(temporary)await temporaryBans.reserve({loginName:command.loginName,accountId:command.accountId!,operationId:command.operationId,hours:command.banHours!});
+      if(temporary)await temporaryBans.reserve({loginName:command.loginName,accountId:command.accountId!,operationId:command.operationId,hours:command.banHours!,until:reviewed?.until});
       let result:any;
       try{result=await accountDispatches.run(command.operationId,()=>studioAccountChange(request,command));}
       catch(error){if(temporary&&error instanceof WorldAccessError&&[400,409,428].includes(error.status))await temporaryBans.drop({operationId:command.operationId});throw error;}
@@ -375,8 +388,9 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
      const review=await studioAccountChange(request,command);
      if(temporary){
       if(reviewedBanHours.size>=50)reviewedBanHours.delete(reviewedBanHours.keys().next().value!);
-      reviewedBanHours.set(command.operationId,command.banHours!);
-      return json({...review,banHours:command.banHours,until:new Date(Date.now()+command.banHours!*3600_000).toISOString()});
+      const until=new Date(Date.now()+command.banHours!*3600_000).toISOString();
+      reviewedBanHours.set(command.operationId,{hours:command.banHours!,until});
+      return json({...review,banHours:command.banHours,until});
      }
      return json(review);
     });
@@ -588,7 +602,7 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
   }
   const paths:Record<string,string>={'/studio/account-actions.js':'studio/account-actions.js','/studio/channel-operations.js':'studio/channel-operations.js','/studio/socket-model.js':'studio/socket-model.js','/studio/socket-panel.js':'studio/socket-panel.js','/studio/socket-preview.js':'studio/socket-preview.js','/studio/socket-panel.css':'studio/socket-panel.css','/studio/harmony-model.js':'studio/harmony-model.js','/studio/harmony-panel.js':'studio/harmony-panel.js','/studio/harmony-preview.js':'studio/harmony-preview.js','/studio/harmony-panel.css':'studio/harmony-panel.css','/studio/operation-recovery.js':'studio/operation-recovery.js','/studio/navigation-state.js':'studio/navigation-state.js','/studio/world-navigation.js':'studio/world-navigation.js','/studio/items-navigation.js':'studio/items-navigation.js','/studio/shop-navigation.js':'studio/shop-navigation.js','/studio/map-identity-model.js':'studio/map-identity-model.js','/studio':'studio/index.html','/studio/world':'studio/management.html','/studio/world/':'studio/management.html','/studio/character':'studio/management.html','/studio/character/':'studio/management.html','/studio/':'studio/index.html','/studio/app.js':'studio/app.js','/studio/model.js':'studio/model.js','/studio/style.css':'studio/style.css','/studio/world-panel.css':'studio/world-panel.css','/studio/character-panel.css':'studio/character-panel.css','/studio/management.css':'studio/management.css','/studio/management-model.js':'studio/management-model.js','/studio/management-app.js':'studio/management-app.js','/studio/world-model.js':'studio/world-model.js','/studio/world-panel.js':'studio/world-panel.js','/studio/world-spawn-terrain.js':'studio/world-spawn-terrain.js','/studio/character-model.js':'studio/character-model.js','/studio/character-panel.js':'studio/character-panel.js','/guide':'guide/index.html','/guide/':'guide/index.html','/guide/guide.js':'guide/guide.js','/guide/guide.css':'guide/guide.css','/guide/tokens.css':'guide/tokens.css','/':'index.html','/app.js':'app.js','/dashboard.js':'dashboard.js','/navigation.js':'navigation.js','/item-icons.js':'item-icons.js','/style.css':'style.css','/map-math.js':'map-math.js','/item-variants.js':'item-variants.js','/atlas.html':'atlas.html','/atlas.js':'atlas.js','/atlas.css':'atlas.css','/equipment-editor.js':'equipment-editor.js','/equipment-editor.css':'equipment-editor.css','/atlas-acquisition.js':'atlas-acquisition.js','/atlas-acquisition.css':'atlas-acquisition.css','/help.html':'help.html','/help.css':'help.css'};
   if(paths[url.pathname])return new Response(Bun.file(new URL('./public/'+paths[url.pathname],import.meta.url)),{headers});
-  if(['/studio/contemporary.css','/studio/contemporary.js','/studio/studio-sign-in-notice.js','/studio/studio-jump.js','/studio/global-search-model.js'].includes(url.pathname)){
+  if(['/studio/contemporary.css','/studio/contemporary.js','/studio/studio-sign-in-notice.js','/studio/studio-jump.js','/studio/global-search-model.js','/studio/move-character.js'].includes(url.pathname)){
    return new Response(Bun.file(new URL('./public'+url.pathname,import.meta.url)),{headers});
   }
   // Optional local artwork stays outside Git: Studio/local-art/ holds images the installer has rights to use.

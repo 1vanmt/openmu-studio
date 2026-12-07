@@ -1,6 +1,7 @@
 import {renderStudioSidebar} from './studio-sidebar.js';
 import {renderMaintenanceDetails} from './maintenance-details.js';
 import {openAccountAction} from './account-actions.js';
+import {openMoveCharacter} from './move-character.js';
 import {openChannelAnnouncement,openChannelRestart,renderChannels} from './channel-operations.js';
 import {bindStudioLanguage,createNavigationState,renderStudioLanguage,sameNavigationIdentity,studioLanguage,STUDIO_LANGUAGE_EVENT} from './navigation-state.js';
 import {itemsInitialTarget,rememberItemsContext,restoreItemsContext,savedItemsContext,legacyItemsContext,discardLegacyItemsContext} from './items-navigation.js';
@@ -567,7 +568,7 @@ async function prepare(body,focus=null){
  state.busy=true;message(uiText('OpenMU está comprobando la operación…','OpenMU is verifying the operation…'));render();
  try{
   const result=await api('preview',body);if(!current())return;
-  const fields=previewFields(result,body,data,uiText('es','en'));
+  const fields=previewFields(result,body,data,uiText('es','en'),{mapNames:{0:'Lorencia',...state.moveMapNames}});
   if(!gate.accept(ticket,result,body,snapshotKey(state.data),context(),fields)){message('La selección o el destino cambió durante la consulta. Prepara una nueva revisión.',true);return;}
   message(uiText('Vista previa del servidor preparada. Todavía no se guardó ningún cambio.','Review ready. Confirm to save the change.'));
  }catch(error){if(current()){invalidate();message(error.message,true);}}
@@ -833,7 +834,7 @@ function selectionHeadingHTML(locked){
   <div class="profile-actions">
    ${data?`<button id="account-toggle" type="button" class="button ghost" data-action="account-toggle" aria-controls="account-picker-details" aria-expanded="${state.accountsExpanded}" ${locked?'disabled':''}>${state.accountsExpanded?uiText('Ocultar selector','Hide picker'):uiText('Cambiar cuenta o personaje','Change account or character')}</button>`:''}
    <button id="refresh-selection" type="button" class="button" data-action="refresh" ${disabled?'disabled':''}>${uiText('Actualizar','Refresh')}</button>
-   ${data&&!state.previewMode?`<button type="button" class="button" data-action="rescue" title="${uiText('Mueve al personaje a Lorencia (134, 134), por ejemplo si quedó atascado.','Moves the character to Lorencia (134, 134), e.g. when stuck.')}" ${disabled||!writable()?'disabled':''}>${uiText('Rescatar a Lorencia','Rescue to Lorencia')}</button>`:''}
+   ${data&&!state.previewMode?`<button type="button" class="button" data-action="rescue" title="${uiText('Mueve al personaje a Lorencia (134, 134), por ejemplo si quedó atascado.','Moves the character to Lorencia (134, 134), e.g. when stuck.')}" ${disabled||!writable()?'disabled':''}>${uiText('Rescatar a Lorencia','Rescue to Lorencia')}</button><button type="button" class="button" data-action="move" title="${uiText('Elige cualquier mapa y casilla en su terreno guardado.','Pick any map and tile on its saved terrain.')}" ${disabled||!writable()?'disabled':''}>${uiText('Mover…','Move…')}</button>`:''}
    <a class="button" data-studio-navigation href="${esc('/studio/character/?'+new URLSearchParams({account:state.accountName,name:state.characterName,view:state.view}))}" aria-disabled="${locked||state.busy}">${uiText('Ficha del personaje','Character profile')} ↗</a>
    <button id="catalog-trigger-global" class="button primary" type="button" data-action="catalog" aria-controls="catalog-panel" aria-expanded="${state.catalogOpen}" ${catalogAvailable()?'':'disabled'}>+ ${uiText('Agregar Item','Add Item')}</button>
   </div>
@@ -1025,6 +1026,16 @@ root.addEventListener('click',event=>{const button=event.target.closest('[data-a
  if(name==='prepare-removal'){await prepare(removeItemRequest(state.data,state.selected),itemSelectionFocus(state.selected));return;}
  if(name==='prepare-move'){const slot=destinationSlot(state.data,state.selected,state.destination,state.slot);await prepare(moveRequest(state.data,state.selected,state.destination,slot));return;}
  if(name==='rescue'){await prepare({action:'teleport',characterName:state.characterName,mapNumber:0,x:134,y:134},'[data-action="rescue"]');return;}
+ if(name==='move'){
+  const data=state.data,characterName=state.characterName,live=data?.live,saved=data?.character;
+  const current=live&&Number.isInteger(live.mapId)?{map:live.mapId,x:live.x,y:live.y}:{map:saved?.map,x:saved?.positionX,y:saved?.positionY};
+  openMoveCharacter({document,api,language:uiText('es','en'),opener:button,current,online:!!data?.online,characterName,onChoose:destination=>{
+   if(state.characterName!==characterName||state.data!==data){message(uiText('El personaje cambió. Vuelve a elegir el destino.','The character changed. Pick the destination again.'),true);render();return;}
+   state.moveMapNames={[destination.mapNumber]:destination.mapName};
+   action(()=>prepare({action:'teleport',characterName,mapNumber:destination.mapNumber,x:destination.x,y:destination.y},'[data-action="move"]'));
+  }});
+  return;
+ }
  if(name==='prepare-options'){await prepare(optionsRequest(state.data,state.selected,optionDraft()));return;}
  if(name==='prepare-ancient'||name==='clear-ancient'){await prepare(ancientRequest(state.data,state.selected,name==='clear-ancient'?{setId:null,bonusLevel:0}:ancientDraft()));return;}
  if(name==='discard-options'||name==='discard-ancient'){const entry=selected();if(entry){invalidate();itemDrafts.discard(identity(),entry,name==='discard-options'?'options':'ancient');message('Borrador descartado. No se guardó ningún cambio.');render();root.querySelector('.item-inspector-body')?.focus({preventScroll:true});}return;}

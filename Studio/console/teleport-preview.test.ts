@@ -1,5 +1,6 @@
 import {expect,test} from 'bun:test';
 import {previewFields} from './public/studio/model.js';
+import {moveDestinations} from './public/studio/move-character.js';
 
 const data={identity:{accountName:'qaacc',accountId:'a1',characterName:'qaChar',characterId:'c1'},character:{name:'qaChar',id:'c1'},online:false,accountOnline:false};
 const body={action:'teleport',characterName:'qaChar',mapNumber:0,x:134,y:134};
@@ -15,4 +16,14 @@ test('rescue preview refuses a different destination or character',()=>{
  expect(()=>previewFields(result({...body,x:140}),body,data,'es')).toThrow();
  const other=result();other.after.id='c2';
  expect(()=>previewFields(other,body,data,'es')).toThrow();
+});
+test('move preview names the chosen map',()=>{
+ const move={...body,mapNumber:3,x:102,y:40};
+ expect(previewFields(result(move),move,data,'es',{mapNames:{0:'Lorencia',3:'Noria'}})['Destino']).toBe('Noria (102, 40)');
+ expect(previewFields(result(move),move,data,'en')['Destination']).toBe('Map 3 (102, 40)');
+});
+test('move destinations skip maps whose number is shared by variants',()=>{
+ const id=(n:number)=>'aaaaaaaa-0000-0000-0000-'+String(n).padStart(12,'0');
+ const maps=[{id:id(3),name:'Noria',number:3},{id:id(0),name:'Lorencia',number:0},{id:id(9),name:'Event',number:9},{id:id(10),name:'Event 2',number:9},{id:'bad',name:'X',number:4}];
+ expect(moveDestinations(maps).map(m=>m.name)).toEqual(['Lorencia','Noria']);
 });

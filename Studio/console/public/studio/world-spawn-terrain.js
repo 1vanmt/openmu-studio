@@ -63,21 +63,21 @@ export function renderSpawnTerrainLauncher(language,blocked){
  return `<button type="button" class="button ghost world-terrain-launch" data-world-spawn-terrain ${blocked?'disabled':''}>${name}</button>`;
 }
 
-export function openSpawnTerrain({document,api,scope,rows,initial,pointOnly=false,language,opener,onAdopt}){
+export function openSpawnTerrain({document,api,scope,rows,initial,pointOnly=false,language,opener,onAdopt,title=null,adoptLabel=null}){
  const t=(es,en)=>language==='en'?en:es;
  const dialog=document.createElement('dialog');
  const heading='spawn-terrain-title';
  dialog.className='world-terrain-dialog';
  dialog.setAttribute('aria-labelledby',heading);
- dialog.innerHTML=`<header class="world-terrain-header"><div><h2 id="${heading}">${t('Elegir coordenadas','Choose coordinates')}</h2><p data-map-name></p></div><button type="button" class="button" data-close>${t('Cerrar','Close')}</button></header>
+ dialog.innerHTML=`<header class="world-terrain-header"><div><h2 id="${heading}">${title??t('Elegir coordenadas','Choose coordinates')}</h2><p data-map-name></p></div><button type="button" class="button" data-close>${t('Cerrar','Close')}</button></header>
  <p class="world-terrain-status" role="status" data-status>${t('Leyendo el terreno guardado…','Loading saved terrain…')}</p>
  <div hidden data-picker>
   <div class="world-terrain-tools"><div class="world-terrain-modes" role="group" aria-label="${t('Tipo de selección','Selection mode')}"><button type="button" class="button" data-point aria-pressed="true">${t('Punto','Point')}</button>${pointOnly?'':`<button type="button" class="button" data-area aria-pressed="false">${t('Área','Area')}</button>`}</div><label>Zoom <select data-zoom><option value="1">1×</option><option value="2" selected>2×</option><option value="3">3×</option><option value="4">4×</option></select></label><div class="world-terrain-key"><span class="walkable">${t('Transitable','Walkable')}</span><span class="safe">${t('Zona segura','Safe zone')}</span><span class="blocked">${t('No transitable','Blocked')}</span><span class="saved">${t('Spawn guardado','Saved Spawn')}</span></div></div>
-  <p class="world-terrain-help" id="spawn-terrain-instructions">${t('Para un punto, haz clic una vez. Para un área, elige dos esquinas. Con teclado usa flechas y Enter. Eje horizontal Y, vertical X.','Click once for a point. Choose two corners for an area. Use arrow keys and Enter with the keyboard. Y is horizontal and X is vertical.')}</p>
+  <p class="world-terrain-help" id="spawn-terrain-instructions">${pointOnly?t('Haz clic en una casilla transitable. Con teclado usa flechas y Enter. Eje horizontal Y, vertical X.','Click a walkable tile. Use arrow keys and Enter with the keyboard. Y is horizontal and X is vertical.'):t('Para un punto, haz clic una vez. Para un área, elige dos esquinas. Con teclado usa flechas y Enter. Eje horizontal Y, vertical X.','Click once for a point. Choose two corners for an area. Use arrow keys and Enter with the keyboard. Y is horizontal and X is vertical.')}</p>
   <div class="world-terrain-viewport" data-viewport><div class="world-terrain-canvas" data-stage><canvas width="256" height="256" aria-hidden="true" data-base></canvas><canvas width="256" height="256" tabindex="0" data-overlay aria-label="${t('Mapa de coordenadas de OpenMU','OpenMU coordinate map')}" aria-describedby="spawn-terrain-instructions"></canvas></div></div>
   <div class="world-terrain-readout" aria-live="polite"><span data-cursor></span><strong data-selection></strong></div>
  </div>
- <footer class="world-terrain-footer"><button class="button primary" type="button" data-adopt disabled>${t('Usar en el borrador','Use in draft')}</button></footer>`;
+ <footer class="world-terrain-footer"><button class="button primary" type="button" data-adopt disabled>${adoptLabel??t('Usar en el borrador','Use in draft')}</button></footer>`;
  const field=selector=>dialog.querySelector(selector);
  const status=field('[data-status]'),adopt=field('[data-adopt]'),picker=field('[data-picker]');
  const stage=field('[data-stage]'),viewport=field('[data-viewport]'),overlay=field('[data-overlay]');
@@ -194,7 +194,7 @@ export function openSpawnTerrain({document,api,scope,rows,initial,pointOnly=fals
    }
    context.putImageData(image,0,0);
    canAdopt=terrain.availability==='static';
-   status.textContent=canAdopt?t('Terreno guardado. Los Spawns marcados corresponden a esta página.','Saved terrain. Markers cover this page’s Spawns.')
+   status.textContent=canAdopt?(saved.length?t('Terreno guardado. Los Spawns marcados corresponden a esta página.','Saved terrain. Markers cover this page’s Spawns.'):t('Terreno guardado.','Saved terrain.'))
     :t('Vista del terreno base. Este mapa usa variantes de evento que pueden cambiar su terreno.','Base terrain preview. Event variants can change this map’s terrain.');
    field('[data-point]').disabled=!canAdopt;
    if(field('[data-area]'))field('[data-area]').disabled=!canAdopt;
