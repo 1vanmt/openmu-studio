@@ -25184,6 +25184,26 @@ index 0000000000000000000000000000000000000000..f1c51350998ce1e6e3a898d461761c30
 +    /// <param name="ConfirmationToken">The preview token.</param>
 +    public sealed record ShopPriceRequest(Guid ConfigurationId, short NpcNumber, Guid ItemId, Guid PriceId, long Price, bool Apply = false, string? ConfirmationToken = null) : ChangeRequest(ConfigurationId, Apply, ConfirmationToken);
 +}
+diff --git a/src/Web/AdminPanel/Auth/AdminAuthenticationDefaults.cs b/src/Web/AdminPanel/Auth/AdminAuthenticationDefaults.cs
+index 95b5eec74c5a14b8aaee403aec36302a9856ec86..8e28e01a4165f750a8457bee5965d3edfa23017c 100644
+--- a/src/Web/AdminPanel/Auth/AdminAuthenticationDefaults.cs
++++ b/src/Web/AdminPanel/Auth/AdminAuthenticationDefaults.cs
+@@ -39,6 +39,15 @@ public static class AdminAuthenticationDefaults
+     /// </summary>
+     public static string SignOutEndpointPath => "/auth/logout";
+ 
++    /// <summary>
++    /// Gets the loopback-only endpoint which checks a password and sets the authentication cookie.
++    /// </summary>
++    /// <remarks>
++    /// It lets a local companion tool (e.g. OpenMU Studio) sign in its user once for both panels.
++    /// The same checks as the login page apply: disabled users, lockout and the second factor.
++    /// </remarks>
++    public static string LocalPasswordSignInEndpointPath => "/auth/local-password";
++
+     /// <summary>
+     /// Gets the endpoint which answers the authentication requests of a reverse proxy.
+     /// </summary>
 diff --git a/src/Web/AdminPanel/Auth/AdminPanelAuthExtensions.cs b/src/Web/AdminPanel/Auth/AdminPanelAuthExtensions.cs
 index 65233712a5e6c4eba0aa2d6ef0ba78d9db65baf0..bb50fcfd03b3b355f4b14b1bf10346133a25969a 100644
 --- a/src/Web/AdminPanel/Auth/AdminPanelAuthExtensions.cs
@@ -25227,6 +25247,86 @@ index 65233712a5e6c4eba0aa2d6ef0ba78d9db65baf0..bb50fcfd03b3b355f4b14b1bf1034613
      private static void ApplyEnvironmentVariables(AdminPanelAuthOptions options)
      {
          var loginName = Environment.GetEnvironmentVariable(BootstrapUserVariableName);
+diff --git a/src/Web/AdminPanel/Auth/AuthEndpoints.cs b/src/Web/AdminPanel/Auth/AuthEndpoints.cs
+index 398ff0c1be0b86d2e5eb682ee554dc7aec134ebf..d0f03b02bc1cd2b4b0041148cc8224b950e6a3c9 100644
+--- a/src/Web/AdminPanel/Auth/AuthEndpoints.cs
++++ b/src/Web/AdminPanel/Auth/AuthEndpoints.cs
+@@ -58,6 +58,48 @@ public static class AuthEndpoints
+             .AllowAnonymous()
+             .DisableAntiforgery();
+ 
++        endpoints.MapPost(
++                AdminAuthenticationDefaults.LocalPasswordSignInEndpointPath,
++                async (PasswordSignInRequest request, HttpContext httpContext, AdminLoginService loginService, SignInTicketService ticketService) =>
++                {
++                    if (!IsDirectLoopbackRequest(httpContext))
++                    {
++                        return Results.NotFound();
++                    }
++
++                    if (string.IsNullOrEmpty(request.LoginName) || string.IsNullOrEmpty(request.Password)
++                        || request.LoginName.Length > 100 || request.Password.Length > 512)
++                    {
++                        return Results.Unauthorized();
++                    }
++
++                    var result = await loginService.CheckPasswordAsync(request.LoginName, request.Password, isPersistent: false).ConfigureAwait(false);
++                    switch (result.Status)
++                    {
++                        case AdminLoginStatus.TwoFactorRequired:
++                            // The second factor needs the interactive login page.
++                            return Results.StatusCode(StatusCodes.Status409Conflict);
++                        case AdminLoginStatus.LockedOut:
++                            return Results.StatusCode(StatusCodes.Status423Locked);
++                        case AdminLoginStatus.Succeeded when ticketService.TryRedeem(result.Ticket, out var ticket) && ticket is not null:
++                            var identity = new ClaimsIdentity(
++                                ticket.Claims,
++                                CookieAuthenticationDefaults.AuthenticationScheme,
++                                ClaimTypes.Name,
++                                ClaimTypes.Role);
++                            await httpContext.SignInAsync(
++                                    CookieAuthenticationDefaults.AuthenticationScheme,
++                                    new ClaimsPrincipal(identity),
++                                    new AuthenticationProperties { IsPersistent = false })
++                                .ConfigureAwait(false);
++                            return Results.NoContent();
++                        default:
++                            return Results.Unauthorized();
++                    }
++                })
++            .AllowAnonymous()
++            .DisableAntiforgery();
++
+         endpoints.MapPost(
+                 AdminAuthenticationDefaults.SignOutEndpointPath,
+                 async (HttpContext httpContext) =>
+@@ -109,4 +151,26 @@ public static class AuthEndpoints
+     /// </summary>
+     /// <param name="Ticket">The single use ticket which was issued by the circuit.</param>
+     public record SignInRequest(string Ticket);
++
++    /// <summary>
++    /// The request body of the loopback-only password sign in endpoint.
++    /// </summary>
++    /// <param name="LoginName">The login name of the admin panel user.</param>
++    /// <param name="Password">The password of the admin panel user.</param>
++    public record PasswordSignInRequest(string? LoginName, string? Password);
++
++    /// <summary>
++    /// Accepts only requests which come straight from this machine, not through a reverse proxy
++    /// and not from a web page (which would send an Origin header).
++    /// </summary>
++    private static bool IsDirectLoopbackRequest(HttpContext httpContext)
++    {
++        var headers = httpContext.Request.Headers;
++        return httpContext.Connection.RemoteIpAddress is { } address
++            && System.Net.IPAddress.IsLoopback(address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address)
++            && !headers.ContainsKey("X-Forwarded-For")
++            && !headers.ContainsKey("X-Forwarded-Host")
++            && !headers.ContainsKey("Forwarded")
++            && !headers.ContainsKey("Origin");
++    }
+ }
 diff --git a/src/Web/AdminPanel/Pages/WorldRates.es.resx b/src/Web/AdminPanel/Pages/WorldRates.es.resx
 new file mode 100644
 index 0000000000000000000000000000000000000000..f8de57faa877e4a1bdbbc7678248acb25bfb9212

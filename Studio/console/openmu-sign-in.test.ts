@@ -1,0 +1,32 @@
+import {describe,expect,test} from 'bun:test';
+import {adminSetCookies,clearAdminCookies,openMuPasswordSignIn} from './openmu-sign-in';
+
+const reply=(status:number,cookies:string[]=[])=>(async()=>{const headers=new Headers();for(const c of cookies)headers.append('Set-Cookie',c);return new Response(null,{status,headers});}) as unknown as typeof fetch;
+
+describe('OpenMU single sign-in',()=>{
+ test('passes on only the admin cookie and its chunks, host-only',()=>{
+  expect(adminSetCookies(['OpenMU.AdminPanel.Auth=chunks-2; path=/; domain=127.0.0.1; samesite=lax; httponly','OpenMU.AdminPanel.AuthC1=abc; path=/','OpenMU.AdminPanel.AuthC2=def; path=/','.AspNetCore.Antiforgery=x; path=/','mu_console=steal; path=/'],'OpenMU.AdminPanel.Auth'))
+   .toEqual(['OpenMU.AdminPanel.Auth=chunks-2; path=/; samesite=lax; httponly','OpenMU.AdminPanel.AuthC1=abc; path=/','OpenMU.AdminPanel.AuthC2=def; path=/']);
+ });
+ test('maps OpenMU answers to clear states',async()=>{
+  expect((await openMuPasswordSignIn('qa','pw',{fetcher:reply(204,['OpenMU.AdminPanel.Auth=v; path=/; httponly'])})).status).toBe('connected');
+  expect((await openMuPasswordSignIn('qa','pw',{fetcher:reply(401)})).status).toBe('mismatch');
+  expect((await openMuPasswordSignIn('qa','pw',{fetcher:reply(409)})).status).toBe('twoFactor');
+  expect((await openMuPasswordSignIn('qa','pw',{fetcher:reply(423)})).status).toBe('lockedOut');
+  expect((await openMuPasswordSignIn('qa','pw',{fetcher:reply(404)})).status).toBe('unsupported');
+  expect((await openMuPasswordSignIn('qa','pw',{fetcher:(async()=>{throw new Error('ECONNREFUSED');}) as unknown as typeof fetch})).status).toBe('unavailable');
+ });
+ test('a 204 without the admin cookie is not a session',async()=>{
+  expect(await openMuPasswordSignIn('qa','pw',{fetcher:reply(204,['other=1'])})).toEqual({status:'unavailable',cookies:[]});
+ });
+ test('does not call OpenMU with empty or oversized credentials',async()=>{
+  let called=false;const fetcher=(async()=>{called=true;return new Response(null,{status:204});}) as unknown as typeof fetch;
+  expect((await openMuPasswordSignIn('','pw',{fetcher})).status).toBe('mismatch');
+  expect((await openMuPasswordSignIn('qa','x'.repeat(513),{fetcher})).status).toBe('mismatch');
+  expect(called).toBe(false);
+ });
+ test('logout expires the admin cookie and every chunk the browser holds',()=>{
+  expect(clearAdminCookies('mu_console=a; OpenMU.AdminPanel.Auth=chunks-2; OpenMU.AdminPanel.AuthC1=x; OpenMU.AdminPanel.AuthC2=y','OpenMU.AdminPanel.Auth').map(c=>c.split('=')[0]))
+   .toEqual(['OpenMU.AdminPanel.Auth','OpenMU.AdminPanel.AuthC1','OpenMU.AdminPanel.AuthC2']);
+ });
+});

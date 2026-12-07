@@ -20,6 +20,7 @@ import {prepareShop,readShop,shopHistoryBinding,verifyShopApplied,shopPreviewCap
 import {verifyShopChange} from './public/studio/shop-review.js';
 import {layoutStatus as shopLayoutStatus} from './public/studio/shop-model.js';
 import {mutationPolicy} from './request-policy';
+import {clearAdminCookies,openMuPasswordSignIn,openMuSignInMessage} from './openmu-sign-in';
 import {readFile,appendFile,mkdir} from 'node:fs/promises';
 import {randomBytes,timingSafeEqual,createHash} from 'node:crypto';
 import {call} from './mcp';
@@ -50,6 +51,7 @@ const origin=`http://127.0.0.1:${port}`;
 const alternateOrigin=`http://localhost:${port}`;
 const allowedHosts=[`127.0.0.1:${port}`,`localhost:${port}`];
 const cookieName=previewMode?'mu_console_preview':'mu_console';
+const openMuMismatches=new Set<string>();
 const cookiePattern=new RegExp('(?:^|;\\s*)'+cookieName+'=([a-f0-9]{64})');
 const ownerId=createHash('sha256').update('openmu-studio-owner-v1\0'+config.AdminUser).digest('hex');
 const operationJournal=createOperationJournal(new URL(previewMode?'../state/console-operations-preview/':'../state/console-operations/',import.meta.url));
@@ -242,11 +244,26 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
     const ip=server.requestIP(request)?.address??'local',attempt=failures.get(ip);if(attempt&&attempt.until>Date.now()&&attempt.count>=8)return json({error:'Espera un minuto antes de volver a intentar.'},429);
     const body=await request.json() as any;
     if(!equal(String(body.username??''),config.AdminUser)||!equal(String(body.password??''),config.AdminPassword)){failures.set(ip,{count:attempt&&attempt.until>Date.now()?attempt.count+1:1,until:Date.now()+60000});return json({error:'Usuario o contraseña incorrectos. Usa los del panel administrador.'},401);}
-    failures.delete(ip);const id=randomBytes(32).toString('hex');sessions.set(id,{expires:Date.now()+8*3600000});return json({ok:true},200,{'Set-Cookie':`${cookieName}=${id}; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800`});
+    failures.delete(ip);const id=randomBytes(32).toString('hex');sessions.set(id,{expires:Date.now()+8*3600000});
+    // One password for both panels: when OpenMU accepts the same credentials, pass its admin cookie on.
+    // A pair OpenMU already rejected is not retried on every login: each try counts toward OpenMU's lockout.
+    const ssoKey=createHash('sha256').update('openmu-sso\0'+String(body.username)+'\0'+String(body.password)).digest('hex');
+    const openMu=previewMode?{status:'unsupported' as const,cookies:[]}:openMuMismatches.has(ssoKey)?{status:'mismatch' as const,cookies:[]}:await openMuPasswordSignIn(String(body.username),String(body.password));
+    if(openMu.status==='mismatch')openMuMismatches.add(ssoKey);
+    const loginHeaders=new Headers(headers);loginHeaders.append('Set-Cookie',`${cookieName}=${id}; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800`);for(const cookie of openMu.cookies)loginHeaders.append('Set-Cookie',cookie);
+    return Response.json({ok:true,openMu:openMu.status},{status:200,headers:loginHeaders});
    }
    const session=request.headers.get('cookie')?.match(cookiePattern)?.[1]??'';
    if(!sessions.has(session)||sessions.get(session)!.expires<Date.now()){sessions.delete(session);return json({error:'Inicia sesion para administrar tu MU.'},401);}
-   if(url.pathname==='/api/logout'&&request.method==='POST'){sessions.delete(session);return json({ok:true},200,{'Set-Cookie':cookieName+'=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'});}
+   if(url.pathname==='/api/logout'&&request.method==='POST'){sessions.delete(session);const logoutHeaders=new Headers(headers);logoutHeaders.append('Set-Cookie',cookieName+'=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');for(const cookie of clearAdminCookies(request.headers.get('cookie')))logoutHeaders.append('Set-Cookie',cookie);return Response.json({ok:true},{status:200,headers:logoutHeaders});}
+   if(url.pathname==='/api/openmu-sign-in'&&request.method==='POST'){
+    const ip=server.requestIP(request)?.address??'local',attempt=failures.get(ip);if(attempt&&attempt.until>Date.now()&&attempt.count>=8)return json({error:'Espera un minuto antes de volver a intentar.'},429);
+    const body=await request.json().catch(()=>({})) as any,result=await openMuPasswordSignIn(String(body.username??''),String(body.password??''));
+    if(result.status==='connected')openMuMismatches.clear();
+    if(result.status==='mismatch')failures.set(ip,{count:attempt&&attempt.until>Date.now()?attempt.count+1:1,until:Date.now()+60000});
+    if(result.status!=='connected')return json({error:openMuSignInMessage[result.status],status:result.status},result.status==='mismatch'?401:result.status==='unavailable'?503:409);
+    const signInHeaders=new Headers(headers);for(const cookie of result.cookies)signInHeaders.append('Set-Cookie',cookie);return Response.json({ok:true,openMu:'connected'},{status:200,headers:signInHeaders});
+   }
    if(url.pathname==='/api/session')return json({user:config.AdminUser,ownerId,preview:previewMode});
    if(previewMode&&request.method!=='GET'&&['/api/preview','/api/apply','/api/studio-accounts/change','/api/studio-accounts/status','/api/studio-accounts/announce','/api/studio-accounts/restart','/api/studio-accounts/reload','/api/studio-accounts/start','/api/studio-accounts/stop','/api/world/events/schedule','/api/studio-cash-shop/edit'].includes(url.pathname))return json({error:'Esta versión de prueba permite consultar. Los cambios se hacen en el panel principal.'},403);
    if(url.pathname.startsWith('/api/operations/')){

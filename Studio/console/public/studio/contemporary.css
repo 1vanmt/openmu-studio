@@ -140,3 +140,4 @@ a.brand:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-
 .excellent-options label{flex-direction:row;align-items:flex-start;gap:8px;margin:7px 0;font-size:12px;line-height:1.35}.excellent-options label input{width:auto;margin:2px 0 0;flex:none}
 .mu-option-skill{color:#e7eaf0}
 .item-inspector .option-fields{grid-template-columns:1fr!important;display:grid;gap:0}.option-checkboxes{display:flex;gap:18px;flex-wrap:wrap}.option-checkboxes label{flex-direction:row;align-items:center;gap:7px;font-size:12px;color:var(--text)}.option-checkboxes label input{width:auto;margin:0}
+.studio-openmu-form{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-top:12px}.studio-openmu-form label{margin:0;min-width:170px;flex:1}.studio-openmu-form .button{flex:none}.studio-openmu-result{margin-top:8px;font-size:12px;color:var(--muted)}.studio-openmu-result:empty{display:none}
