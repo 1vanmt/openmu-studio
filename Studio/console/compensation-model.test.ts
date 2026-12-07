@@ -6,7 +6,7 @@ const offline=(name:string,money:number)=>({character:{name},online:false,canUse
 
 describe('compensation recipients',()=>{
  test('splits, dedupes case-insensitively and reports invalid names',()=>{
-  expect(parseRecipients('Alpha, beta\nALPHA;  gamma x bad-name')).toEqual({names:['Alpha','beta','gamma'],invalid:['x','bad-name'],overLimit:false});
+  expect(parseRecipients('Alpha, beta\nALPHA;  gamma x bad-name')).toEqual({names:['Alpha','beta','gamma'],invalid:['x','bad-name'],duplicates:['ALPHA'],overLimit:false});
  });
  test('caps the list and says so',()=>{
   const many=Array.from({length:MAX_RECIPIENTS+1},(_,i)=>'char'+i).join(' ');
@@ -29,6 +29,7 @@ describe('compensation reward',()=>{
   expect(readReward({kind:'item',itemId:'bless',level:''},catalog).level).toBe(0);
   expect(()=>readReward({kind:'item',itemId:'bless',level:'1'},catalog)).toThrow();
   expect(()=>readReward({kind:'item',itemId:'missing'},catalog)).toThrow();
+  expect(()=>readReward({kind:'item',itemId:'odd',level:'3'},[{id:'odd',name:'Odd',group:1,number:1}])).toThrow();
  });
 });
 

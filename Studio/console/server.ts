@@ -528,8 +528,8 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
    if(url.pathname==='/api/apply'&&request.method==='POST'){
     const body=await request.json() as any,id=body?.id;
     if(!operationId(id))throw new Error('La operación no tiene una identidad válida.');
-    if(busy)return json({error:'Hay un cambio en curso. Espera a que termine.'},409);
-    busy=true;
+    if(busy)return json({error:'Hay un cambio en curso. Espera a que termine.',notSent:true},409);
+    busy=true;let sent=false;
     try{return await operationJournal.transaction(async tx=>{
      tx.assertClear();const p=pending.get(id),receipt=tx.get(id,ownerId);
      if(!p||p.session!==session||p.expires<=Date.now()||!receipt||receipt.status!=='prepared'||receipt.resolution)throw new Error('La vista previa venció o ya se consumió. Revisa el resultado antes de preparar otra.');
@@ -542,7 +542,7 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
      }
      await verifyPreparedOperationSource(receipt,call,bridge?.invoke);
      }catch(error){await tx.transition(id,'prepared','not_submitted');throw error;}
-     await tx.transition(id,'dispatched');
+     await tx.transition(id,'dispatched');sent=true;
      try{
       await appendHistory(p,id,'iniciado');
       const result=bridge?await bridge.invoke(p.tool,{...p.args,apply:true,confirmationToken:p.result.confirmationToken}):await call(p.tool,{...p.args,apply:true,confirmationToken:p.result.confirmationToken});
@@ -561,7 +561,10 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
       try{const resolution=await verifyOperationSaved(completed,call,bridge?.invoke);completed=await tx.transition(id,'resolved',resolution);}catch{}
       return json({ok:true,title:p.title,result,operation:publicOperation(completed)});
      }catch(error){if(tx.get(id,ownerId)?.status==='dispatched')await tx.transition(id,'uncertain');try{await appendHistory(p,id,'revisar',cleanError(error));}catch{};throw error;}
-    });}finally{busy=false;}
+    });}
+    // Tell the page when nothing reached OpenMU, so a batch can keep that character for a later try.
+    catch(error){if(sent)throw error;return json({error:error instanceof WorldAccessError?error.message:cleanError(error),notSent:true},error instanceof WorldAccessError?error.status:400);}
+    finally{busy=false;}
    }
    return json({error:'Ruta no disponible.'},404);
   }

@@ -5,14 +5,14 @@ const NAME=/^[A-Za-z0-9]{3,10}$/;
 
 /** Unique character names from free text (commas, spaces or lines). Invalid names are reported, never guessed. */
 export function parseRecipients(text){
- const names=[],invalid=[],seen=new Set();
+ const names=[],invalid=[],duplicates=[],seen=new Set();
  for(const raw of String(text??'').split(/[\s,;]+/)){
   const name=raw.trim();if(!name)continue;
   if(!NAME.test(name)){if(!invalid.includes(name))invalid.push(name);continue;}
-  const key=name.toLowerCase();if(seen.has(key))continue;
+  const key=name.toLowerCase();if(seen.has(key)){if(!duplicates.includes(name))duplicates.push(name);continue;}
   seen.add(key);names.push(name);
  }
- return {names:names.slice(0,MAX_RECIPIENTS),invalid,overLimit:names.length>MAX_RECIPIENTS};
+ return {names:names.slice(0,MAX_RECIPIENTS),invalid,duplicates,overLimit:names.length>MAX_RECIPIENTS};
 }
 
 /** Character names of the online page (rows without live data have no character and are skipped). */
@@ -30,7 +30,7 @@ export function readReward({kind,amount,itemId,level},catalogItems=[]){
  }
  if(kind==='item'){
   const item=catalogItems.find(entry=>entry?.id===itemId);
-  if(!item)throw new Error('Elige un Item del catálogo.');
+  if(!item||!Number.isInteger(item.maxLevel)||item.maxLevel<0)throw new Error('Elige un Item del catálogo.');
   const plus=level===''||level===undefined||level===null?0:Number(level);
   if(!Number.isInteger(plus)||plus<0||plus>item.maxLevel)throw new Error(`El Level de ${item.name} va de 0 a ${item.maxLevel}.`);
   return {kind:'item',itemId:item.id,itemName:item.name,level:plus};
