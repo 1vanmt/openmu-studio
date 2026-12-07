@@ -102,6 +102,9 @@ const labels={
  characters_upgrade_master_skill:['Mejorar Master Skill','Upgrade Master Skill'],characters_cancel_quest:['Cancelar Quest','Cancel Quest']
 };
 const operations=Object.keys(labels).filter(key=>key.includes('_'));
+/** Friendly name of an OpenMU audit operation, shared with the Activity page. */
+export function auditOperationName(name,language='es'){const row=Object.hasOwn(labels,name)&&name.includes('_')?labels[name]:labels.unknownAction;return row[language==='en'?1:0];}
+export function auditOutcomeName(outcome,language='es'){const row=['Pending','Succeeded','Failed','Refused','Recorded'].includes(outcome)?labels[outcome]:labels.unknownAction;return row[language==='en'?1:0];}
 
 const fieldNames={
  money:['Zen','Zen'],successPercent:['Probabilidad base (%)','Base chance (%)'],price:['Precio','Price'],
