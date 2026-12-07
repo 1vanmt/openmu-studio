@@ -1,5 +1,7 @@
 import {readdir,lstat,readFile,open} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
+import {fileURLToPath} from 'node:url';
+import {connect} from 'node:net';
 
 type Backup = {name:string;createdAt:string;sizeBytes:number};
 type BackupIntegrity = {backupName:string;sha256:string;sizeBytes?:number};
@@ -24,10 +26,48 @@ export async function restoreBackupIntegrity(directory: URL, report: any): Promi
  }catch{return null;}
 }
 
-export function normalizeMaintenance(rows: unknown, backups: Backup[], report: any, integrity: BackupIntegrity|null = null) {
- const known=[['game','Servidor del juego',8090],['proxy','Conexión del navegador',3000],['client','Cliente web',5173],['console','Panel de administración',8091],['database','Base de datos PostgreSQL',55432]] as const;
+const knownServices=[['game','Servidor del juego',8090],['proxy','Conexión del navegador',3000],['client','Cliente web',5173],['console','Panel de administración',8091],['database','Base de datos PostgreSQL',55432]] as const;
+type ServiceId=typeof knownServices[number][0];
+export type ServicePorts=Partial<Record<ServiceId,number>>;
+const serviceStates=['running','stopped','unknown'];
+
+// Optional `ServicePorts` in state/local.json overrides the launcher's default loopback ports.
+export function servicePorts(config: any): Record<ServiceId,number> {
+ const overrides=config?.ServicePorts&&typeof config.ServicePorts==='object'?config.ServicePorts:{};
+ return Object.fromEntries(knownServices.map(([id,,port])=>{const value=overrides[id];return [id,Number.isInteger(value)&&value>0&&value<65536?value:port];})) as Record<ServiceId,number>;
+}
+
+export function probeLoopbackPort(port: number, timeoutMs = 750): Promise<boolean> {
+ return new Promise(resolve=>{
+  const socket=connect({host:'127.0.0.1',port});
+  const finish=(open:boolean)=>{clearTimeout(timer);socket.destroy();resolve(open);};
+  const timer=setTimeout(()=>finish(false),timeoutMs);
+  socket.once('connect',()=>finish(true));
+  socket.once('error',()=>finish(false));
+ });
+}
+
+// The PID inspector only knows services started by the local launcher. A manually started
+// service has no PID file, so a listener on its loopback port also counts as running.
+export async function reconcileServiceStates(rows: unknown, ports: Record<ServiceId,number>, probe: (port:number)=>Promise<boolean> = probeLoopbackPort) {
  const states=Array.isArray(rows)?rows:[];
- const services=known.map(([id,label,port])=>({id,label,port,status:states.find(row=>row?.id===id&&['running','stopped','unknown'].includes(row.status))?.status??'unknown'}));
+ return Promise.all(knownServices.map(async ([id])=>{
+  const status=states.find(row=>row?.id===id&&serviceStates.includes(row.status))?.status??'unknown';
+  if(status==='running')return {id,status,detectedBy:'pid'};
+  return await probe(ports[id]).catch(()=>false)?{id,status:'running',detectedBy:'port'}:{id,status};
+ }));
+}
+
+export function inspectorScriptPath(root: URL): string {
+ return fileURLToPath(new URL('inspect-services.ps1',root));
+}
+
+export function normalizeMaintenance(rows: unknown, backups: Backup[], report: any, integrity: BackupIntegrity|null = null, ports: ServicePorts = {}) {
+ const states=Array.isArray(rows)?rows:[];
+ const services=knownServices.map(([id,label,port])=>{
+  const row=states.find(row=>row?.id===id&&serviceStates.includes(row.status));
+  return {id,label,port:ports[id]??port,status:row?.status??'unknown',...(row?.detectedBy==='pid'||row?.detectedBy==='port'?{detectedBy:row.detectedBy}:{})};
+ });
  const verified=report?.status==='verified'&&report.cleanupComplete===true&&Number.isInteger(report.tableCount)&&report.tableCount>0&&typeof report.backupName==='string'&&backupNamePattern.test(report.backupName)&&typeof report.backupSha256==='string'&&sha256Pattern.test(report.backupSha256)&&integrity!==null&&integrity.backupName===report.backupName&&sha256Pattern.test(integrity.sha256)&&integrity.sha256.toLowerCase()===report.backupSha256.toLowerCase();
  const status=verified?'verified':report?.status==='failed'?'failed':'not_tested';
  const reason=verified?null:report?.status==='verified'?'unconfirmed_file':status==='failed'?'restore_failed':'no_report';
@@ -50,12 +90,14 @@ export async function maintenance(){
  const root=new URL('../',import.meta.url);
  const config=JSON.parse(await readFile(new URL('state/local.json',root),'utf8'));
  const result=await Promise.allSettled([
-  (async()=>{const worker=Bun.spawn([config.PowerShell,'-NoProfile','-File',new URL('inspect-services.ps1',root).pathname.replace(/^\/([A-Za-z]:)/,'$1')],{stdout:'pipe',stderr:'pipe',windowsHide:true});const output=await new Response(worker.stdout).text();if(await worker.exited!==0)throw new Error('Estado no disponible');return JSON.parse(output);})(),
+  (async()=>{const worker=Bun.spawn([config.PowerShell,'-NoProfile','-File',inspectorScriptPath(root)],{stdout:'pipe',stderr:'pipe',windowsHide:true});const output=await new Response(worker.stdout).text();if(await worker.exited!==0)throw new Error('Estado no disponible');return JSON.parse(output);})(),
   listBackups(new URL('state/backups/',root)),
   readFile(new URL('state/restore-verification.json',root),'utf8').then(JSON.parse),
  ]);
  const report=result[2].status==='fulfilled'?result[2].value:null;
  const backups=result[1].status==='fulfilled'?result[1].value:[];
  const integrity=await restoreBackupIntegrity(new URL('state/backups/',root),report);
- return normalizeMaintenance(result[0].status==='fulfilled'?result[0].value:[],backups,report,integrity);
+ const ports=servicePorts(config);
+ const states=await reconcileServiceStates(result[0].status==='fulfilled'?result[0].value:[],ports);
+ return normalizeMaintenance(states,backups,report,integrity,ports);
 }
