@@ -72,7 +72,7 @@ export async function runCensus(rawCall:Call,{now=()=>Date.now(),sleep=(ms:numbe
   seenCharacters.add(c.name.toLowerCase());pairs.push([accounts[i],c.name]);
  }});
  if(capped)partial.push(`Solo se leyeron los primeros ${CENSUS_LIMITS.characters} personajes.`);
- const holdings:Holding[]=[],vaults=new Set<string>();let zen=0,characters=0;
+ const holdings:Holding[]=[],vaults=new Set<string>(),unknownVaults=new Set<string>();let zen=0,characters=0;
  await pool(pairs,CENSUS_LIMITS.concurrency,async([accountName,characterName])=>{
   let saved:any;
   try{saved=await call('characters_get',{characterName});}catch(error:any){partial.push(`Personaje ${characterName}: no se pudo leer (${String(error?.message??error).slice(0,120)}).`);return;}
@@ -81,7 +81,7 @@ export async function runCensus(rawCall:Call,{now=()=>Date.now(),sleep=(ms:numbe
   for(const item of list(saved?.inventory)){const row=holding(item,accountName,characterName,item?.equipped===true?'Equipment':'Inventory');if(row)holdings.push(row);}
   // The Vault belongs to the account: count it once, from the first character that shows it.
   const vaultId=saved?.storageIdentity?.vaultId;
-  if(Array.isArray(saved?.vault)&&typeof vaultId!=='string')partial.push(`Vault de ${accountName}: OpenMU no indicó su identidad; no se contó.`);
+  if(Array.isArray(saved?.vault)&&typeof vaultId!=='string'&&!unknownVaults.has(accountName)&&unknownVaults.add(accountName))partial.push(`Vault de ${accountName}: OpenMU no indicó su identidad; no se contó.`);
   if(Array.isArray(saved?.vault)&&typeof vaultId==='string'&&!vaults.has(vaultId)){
    vaults.add(vaultId);
    for(const item of saved.vault){const row=holding(item,accountName,null,'Vault');if(row)holdings.push(row);}

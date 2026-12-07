@@ -57,6 +57,7 @@ const onlineHistory=createOnlineHistory(new URL('../state/online-history.json',i
 const economyHistory=createEconomyHistory(fileURLToPath(new URL('../state/economy-history.json',import.meta.url)));
 // The latest read-only census of saved characters; one run at a time, at most one per minute on request.
 let census:Census|null=null,censusRun:Promise<Census>|null=null,censusError='';
+const holderChecks=new Map<string,Promise<any>>();
 function refreshCensus(){
  if(censusRun)return censusRun;
  censusRun=runCensus(call).then(async result=>{census=result;censusError='';try{await economyHistory.append(economySample(result));}catch{}return result;})
@@ -521,7 +522,10 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
      const id=url.searchParams.get('id')??'';
      if(!/^[0-9a-fA-F-]{36}$/.test(id))return json({error:'Elige un Item del catálogo.'},400);
      if(!census)return json({...censusStatus(),error:'Todavía no hay censo. Pulsa Actualizar censo.'},409);
-     return json(await recheckSameId(itemHolders(census,id.toLowerCase()),call));
+     // One recheck per Item and census: repeated searches must not spend the shared request budget.
+     const key=census.at+'|'+id.toLowerCase();
+     if(!holderChecks.has(key)){if(holderChecks.size>=200)holderChecks.clear();holderChecks.set(key,recheckSameId(itemHolders(census,id.toLowerCase()),call).catch(error=>{holderChecks.delete(key);throw error;}));}
+     return json(await holderChecks.get(key));
     }
     if(url.pathname==='/api/economy'&&request.method==='GET')return json({status:censusStatus(),samples:await economyHistory.read()});
     if(url.pathname==='/api/online-history')return json(await onlineHistory.read(Number(url.searchParams.get('hours')??24)));
