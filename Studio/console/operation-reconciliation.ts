@@ -26,7 +26,7 @@ const requestKeys:Record<string,string[]>={
  itemBatch:['itemId','level','quantity','vault'],
  equipment:['payload'],equipmentAncient:['payload'],equipmentHarmony:['payload'],equipmentSockets:['payload'],inventoryMove:['payload'],progression:['payload','level','masterLevel','levelUpPoints','masterLevelUpPoints'],
  stats:['changes'],teleport:['mapNumber','x','y'],level:['level'],
- characterStats:['changes','managementFingerprint'],characterProgression:['payload','managementFingerprint'],characterSkill:['payload','managementFingerprint'],
+ characterStats:['changes','managementFingerprint'],characterStatsReset:['payload','managementFingerprint'],characterProgression:['payload','managementFingerprint'],characterSkill:['payload','managementFingerprint'],
  characterMasterSkill:['payload','managementFingerprint'],characterQuestCancel:['payload','managementFingerprint'],characterEvolution:['payload','managementFingerprint'],
  worldRate:['configurationId','rate','value','serverId'],worldDrop:['configurationId','groupId','chance','addItemId','removeItemId'],
  worldSpawn:['configurationId','mapDefinitionId','mapNumber','spawnId','x1','y1','x2','y2','quantity'],worldRespawn:['configurationId','monsterNumber','seconds'],

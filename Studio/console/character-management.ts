@@ -1,9 +1,9 @@
 import {prepareProgression} from './progression';
-import {masterSkillRequest,questCancelRequest,evolutionRequest} from './public/studio/character-model.js';
+import {masterSkillRequest,questCancelRequest,evolutionRequest,statsResetPlan} from './public/studio/character-model.js';
 
 export const advancedCharacterAction=(action:unknown)=>action==='characterMasterSkill'||action==='characterQuestCancel'||action==='characterEvolution';
 
-const actions = new Set(['characterStats','characterProgression','characterSkill']);
+const actions = new Set(['characterStats','characterStatsReset','characterProgression','characterSkill']);
 const keys = ['strength','agility','vitality','energy','leadership'];
 const name = (value:any) => { if(typeof value !== 'string' || !/^[a-zA-Z0-9]{3,10}$/.test(value)) throw new Error('Elige un personaje válido.'); return value; };
 const integer = (value:any,min:number,max:number) => { if(!Number.isInteger(value)||value<min||value>max) throw new Error(`Introduce un entero entre ${min} y ${max}.`); return value; };
@@ -73,6 +73,11 @@ export function prepareCharacterManagement(body:any,state:any) {
     }
     if(Object.entries(patch).every(([key,value])=>value===(key==='money'?state.snapshot.money:state.snapshot.stats.find((s:any)=>s.key===key).value))) throw new Error('Los valores ya coinciden con la ficha guardada.');
     management={stats:patch};title=`Ajustar Stats y Zen de ${characterName}`;
+  } else if(body.action==='characterStatsReset') {
+    // OpenMU computes the start values and Points itself, in one change; the browser sends no numbers.
+    if(!object(body.payload)||Object.keys(body.payload).length!==0) throw new Error('El reinicio de Stats no lleva valores.');
+    const plan=statsResetPlan(state);
+    management={statsReset:{}};title=`Reiniciar Stats de ${characterName} (+${plan.returned} Points)`;
   } else if(body.action==='characterProgression') {
     if(!object(body.payload)||Object.keys(body.payload).length!==4||!['level','masterLevel','levelUpPoints','masterLevelUpPoints'].every(k=>Object.hasOwn(body.payload,k))) throw new Error('Progreso requiere Level, Master Level, Points y Master Points.');
     const plan=prepareProgression({characterName,payload:body.payload},{online:false,progression:state.snapshot.progression,progressionRules:state.rules?.progression});

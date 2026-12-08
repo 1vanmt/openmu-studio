@@ -142,7 +142,7 @@ async function loadCharacter(offsets={}){
 }
 async function prepare(body){
  if(!state.authenticated||state.previewMode||state.loading||locked())throw new Error('Actualiza el estado y resuelve la operación pendiente antes de preparar otro cambio.');
- if(scope==='characterManagement'&&(!sameIdentity(state.identity,state.data?.identity)||(!['characterStats','characterProgression','characterSkill'].includes(body.action)&&!advancedCharacterAction(body.action))||body.characterName!==state.identity.characterName||!characterManagementStatus(state.data).ready))throw new Error('El personaje cambió o no está disponible para editar.');
+ if(scope==='characterManagement'&&(!sameIdentity(state.identity,state.data?.identity)||(!['characterStats','characterStatsReset','characterProgression','characterSkill'].includes(body.action)&&!advancedCharacterAction(body.action))||body.characterName!==state.identity.characterName||!characterManagementStatus(state.data).ready))throw new Error('El personaje cambió o no está disponible para editar.');
  if(scope==='world'&&!worldAction(body.action))throw new Error('Operación de mundo no disponible.');
  const active=root.ownerDocument?.activeElement;
  reviewOrigin=active&&root.contains(active)?active:null;

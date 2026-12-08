@@ -240,7 +240,7 @@ async function preview(body:any,session:string,request:Request){
   return rememberPreview(prepared,result,session,{scope:'items',name:body.characterName,target:prepared.target,requestBody:body,identity:captured.identity,proof:captured.proof,
    configurationId:access.configurationId,principalId:access.principalId,cookieKey:bridge.cookieKey,publicExtensions:{configurationId:access.configurationId,action:result.action,targetId:result.targetId,restartRequired:false}});
  }
- if(['characterStats','characterProgression','characterSkill'].includes(body?.action)||advancedCharacterAction(body?.action)){
+ if(['characterStats','characterStatsReset','characterProgression','characterSkill'].includes(body?.action)||advancedCharacterAction(body?.action)){
   const name=safeName(body.characterName),offset=(v:any)=>integer(v??0,0,100000);
   const state=await readCharacterManagement(name,call,{skillOffset:offset(body.skillOffset),questOffset:offset(body.questOffset)});
   const proof=await captureCharacterOperation(name,call);if(JSON.stringify(proof.identity)!==JSON.stringify(state.identity)||JSON.stringify(proof.management.snapshot)!==JSON.stringify(state.snapshot))throw new Error('La ficha cambió durante la revisión. Actualiza.');

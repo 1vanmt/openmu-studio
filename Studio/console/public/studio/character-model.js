@@ -32,6 +32,22 @@ export function statsRequest(data,values){
  if(!Object.keys(changes).length)throw new Error('Los valores ya coinciden con la ficha guardada.');
  return {...body,changes};
 }
+/** What a Stats reset does: every raised Stat back to the class start value, the difference to Points. */
+export function statsResetPlan(data){
+ const stats={},changes=[];let returned=0;
+ for(const key of CHARACTER_STAT_KEYS){
+  const stat=data.snapshot.stats.find(s=>s.key===key),start=data.rules?.stats?.find(s=>s.key===key)?.baseValue;
+  if(!Number.isInteger(stat?.value)||start===null||start===undefined)continue;
+  if(!Number.isInteger(start)||start<0||start>65535)throw new Error('OpenMU no ofrece el valor inicial de '+CHARACTER_STAT_LABELS[key]+'. Actualiza OpenMU.');
+  if(stat.value>start){stats[key]=start;returned+=stat.value-start;changes.push([key,stat.value,start]);}
+ }
+ if(!data.rules?.stats?.some(s=>Number.isInteger(s.baseValue)))throw new Error('Esta versión de OpenMU no ofrece los valores iniciales de la clase. Actualiza OpenMU.');
+ if(!returned)throw new Error('Los Stats ya están en los valores iniciales de la clase.');
+ const points=data.snapshot.progression.levelUpPoints+returned;
+ if(points>65535)throw new Error('Los Points devueltos superarían 65535.');
+ return {stats,changes,returned,points};
+}
+export function statsResetRequest(data){statsResetPlan(data);return {...base(data,'characterStatsReset'),payload:{}};}
 export function progressionRequest(data,values){
  const body=base(data,'characterProgression'),rules=data.rules?.progression,old=data.snapshot.progression;
  if(!rules||rules.allowDecrease!==false||!Number.isInteger(rules.maximumLevel)||!Number.isInteger(rules.maximumMasterLevel)||rules.maximumPoints!==65535)throw new Error('OpenMU no ofrece Progreso coherente.');
@@ -82,7 +98,7 @@ const clone=value=>JSON.parse(JSON.stringify(value));
 export function verifyCharacterPreview(result,body,data,language='es'){
  const status=characterManagementStatus(data);if(!status.ready)throw new Error(status.message);
  if(!result||typeof result.id!=='string'||!/^[a-f0-9]{48}$/.test(result.id)||typeof result.title!=='string'||!result.title||body.characterName!==data.identity.characterName||body.managementFingerprint!==data.fingerprint)throw new Error('La vista previa no ofrece una confirmación válida para esta ficha.');
- const before=result.before,after=result.after,action={characterStats:'stats',characterProgression:'progression',characterSkill:'skill',characterMasterSkill:'masterSkill',characterQuestCancel:'questCancel',characterEvolution:'classEvolution'}[body.action];
+ const before=result.before,after=result.after,action={characterStats:'stats',characterStatsReset:'statsReset',characterProgression:'progression',characterSkill:'skill',characterMasterSkill:'masterSkill',characterQuestCancel:'questCancel',characterEvolution:'classEvolution'}[body.action];
  if(!action||before?.id!==data.identity.characterId||after?.id!==data.identity.characterId||!same(before.identity,data.identity)||!same(after.identity,data.identity)||before.managementAction!==action||after.managementAction!==action||before.managementDependenciesFingerprint!==data.fingerprint||after.managementDependenciesFingerprint!==data.fingerprint||!same(before.management,data.snapshot))throw new Error('El estado o destinatario de la vista previa no coincide con la ficha leída. Actualiza.');
  const t=(es,en)=>language==='en'&&advancedCharacterAction(body.action)?en:es;
  const expected=clone(data.snapshot),fields={[t('Cuenta','Account')]:data.identity.accountName,[t('Personaje','Character')]:data.identity.characterName};
@@ -93,6 +109,13 @@ export function verifyCharacterPreview(result,body,data,language='es'){
    if(key==='money')expected.money=value;else{const stat=expected.stats.find(s=>s.key===key);stat.value=value;expected.attributes.find(a=>a.id===stat.attributeId).value=value;}
    fields[CHARACTER_STAT_LABELS[key]]=`${old} → ${value}`;
   }
+ }else if(action==='statsReset'){
+  if(!same(body.payload,{}))throw new Error('El reinicio de Stats no lleva valores del navegador.');
+  const plan=statsResetPlan(data),p=after.management?.progression;
+  for(const [key,old,value]of plan.changes){const stat=expected.stats.find(s=>s.key===key);stat.value=value;expected.attributes.find(a=>a.id===stat.attributeId).value=value;fields[CHARACTER_STAT_LABELS[key]]=`${old} → ${value}`;}
+  if(!p||p.levelUpPoints!==plan.points)throw new Error('OpenMU no devolvió los Points esperados.');
+  fields['Points']=`${expected.progression.levelUpPoints} → ${plan.points}`;
+  expected.progression.levelUpPoints=plan.points;
  }else if(action==='progression'){
   progressionRequest(data,body.payload);const p=after.management?.progression;
   if(!p||Object.keys(p).length!==6||!['experience','masterExperience'].every(k=>typeof p[k]==='string'&&/^\d+$/.test(p[k])))throw new Error('La vista previa no incluye EXP exacta calculada por OpenMU.');
@@ -143,9 +166,9 @@ export function verifyCharacterPreview(result,body,data,language='es'){
  // Check the duplicated legacy projection too: no preview may contradict the management snapshot.
  const legacyStats=snapshot=>snapshot.attributes.map(a=>({id:a.id,Value:a.value})).sort((a,b)=>a.id.localeCompare(b.id)),sortedStats=stats=>Array.isArray(stats)?[...stats].sort((a,b)=>String(a?.id).localeCompare(String(b?.id))):null;
  if(!same(after.progression,expected.progression)||after.money!==expected.money||!same(before.progression,data.snapshot.progression)||before.money!==data.snapshot.money||!same(sortedStats(before.stats),legacyStats(data.snapshot))||!same(sortedStats(after.stats),legacyStats(expected)))throw new Error('Las proyecciones de Stats, Zen o Progreso de la vista previa se contradicen.');
- const common=['id','stats','money','mapId','x','y','progression','accountState','characterStatus','identity','management','managementAction','managementDependenciesFingerprint'],beforeKeys=[...common,...(action==='progression'?['progressionDependenciesFingerprint']:[])],afterKeys=[...beforeKeys,'requestedValues',...(action==='progression'?['progressionPolicy']:[]),...(action==='classEvolution'?['classEvolution']:[])];
- if(!same(Object.keys(before).sort(),beforeKeys.sort())||!same(Object.keys(after).sort(),afterKeys.sort())||!same(after.requestedValues,action==='stats'?body.changes:{}))throw new Error('La vista previa contiene operaciones o campos adicionales.');
- if(action==='progression'&&(typeof before.progressionDependenciesFingerprint!=='string'||!/^[a-f0-9]{64}$/i.test(before.progressionDependenciesFingerprint)||after.progressionDependenciesFingerprint!==before.progressionDependenciesFingerprint||typeof after.progressionPolicy!=='string'))throw new Error('La vista previa no conserva las dependencias de Progreso.');
+ const common=['id','stats','money','mapId','x','y','progression','accountState','characterStatus','identity','management','managementAction','managementDependenciesFingerprint'],usesProgression=action==='progression'||action==='statsReset',beforeKeys=[...common,...(usesProgression?['progressionDependenciesFingerprint']:[])],afterKeys=[...beforeKeys,'requestedValues',...(usesProgression?['progressionPolicy']:[]),...(action==='classEvolution'?['classEvolution']:[])];
+ if(!same(Object.keys(before).sort(),beforeKeys.sort())||!same(Object.keys(after).sort(),afterKeys.sort())||!same(after.requestedValues,action==='stats'?body.changes:action==='statsReset'?statsResetPlan(data).stats:{}))throw new Error('La vista previa contiene operaciones o campos adicionales.');
+ if(usesProgression&&(typeof before.progressionDependenciesFingerprint!=='string'||!/^[a-f0-9]{64}$/i.test(before.progressionDependenciesFingerprint)||after.progressionDependenciesFingerprint!==before.progressionDependenciesFingerprint||typeof after.progressionPolicy!=='string'))throw new Error('La vista previa no conserva las dependencias de Progreso.');
  const preserved=['mapId','x','y','accountState','characterStatus'];if(preserved.some(k=>!same(before[k],after[k])))throw new Error('La vista previa alteró posición, cuenta o estado del personaje.');
  if(!advancedCharacterAction(body.action))fields['Operación del servidor']=result.title;
  return fields;
