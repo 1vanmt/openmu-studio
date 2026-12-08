@@ -124,7 +124,7 @@ $studioFiles = @('README.md', 'docs/local-setup.md', 'docs/local-setup.en.md', '
     @($consoleFiles) + @($portableTests) + $testFixtures
 foreach ($row in (Invoke-Git $studio (@('ls-tree', '-r', $studioCommit, '--') + $studioFiles))) {
     if (!$row.StartsWith('100644 blob ') -or
-        ($row -match '\tconsole/public/' -and $row -notmatch '\.(css|html|js)$')) {
+        ($row -match '\tconsole/public/' -and $row -notmatch '\.(css|html|js)$' -and $row -notmatch '\tconsole/public/studio/fonts/[a-z0-9-]+\.ttf$')) {
         throw "Review the Studio archive entry: $row"
     }
 }
