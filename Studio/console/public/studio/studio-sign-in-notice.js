@@ -1,9 +1,9 @@
 // Studio sign-in uses its own page; OpenMU can be connected inline or from its page.
-export function studioSignInNotice(status, hostname, t) {
+export function studioSignInNotice(status, hostname, t, port = globalThis.studioOpenMu?.port ?? 8090) {
   if (status !== 401 && status !== 428) return '';
   const openMu = status === 428;
   const host = hostname === 'localhost' ? 'localhost' : '127.0.0.1';
-  const url = openMu ? 'http://' + host + ':8090/login?returnUrl=servers' : '/studio/';
+  const url = openMu ? 'http://' + host + ':' + port + '/login?returnUrl=servers' : '/studio/';
   const title = openMu ? t('Conecta tu sesión de OpenMU', 'Connect your OpenMU session') : t('Inicia sesión en Studio', 'Sign in to Studio');
   const instructions = openMu
     ? t('Entra como Administrator en la otra pestaña. Luego vuelve aquí y pulsa Comprobar acceso.', 'Sign in as Administrator in the other tab. Then return here and select Check access.')
@@ -44,7 +44,8 @@ if (typeof document !== 'undefined' && !globalThis.__studioOpenMuSignIn) {
       const body = await response.json().catch(() => ({}));
       if (!response.ok) { if (result) result.textContent = body.error ?? (english ? 'OpenMU did not accept the sign-in.' : 'OpenMU no aceptó el acceso.'); return; }
       if (result) result.textContent = english ? 'OpenMU connected.' : 'OpenMU conectado.';
-      notice.querySelector('[data-studio-recheck]')?.click();
+      if (notice.closest('.studio-openmu-card')) openMuConnected();
+      else { openMuState.connected = true; hideOpenMuCard(); notice.querySelector('[data-studio-recheck]')?.click(); }
     } catch {
       if (result) result.textContent = english ? 'Studio did not answer. Try again.' : 'Studio no respondió. Vuelve a intentar.';
     } finally {
@@ -52,4 +53,79 @@ if (typeof document !== 'undefined' && !globalThis.__studioOpenMuSignIn) {
       if (button) button.disabled = false;
     }
   });
+}
+
+// One OpenMU prompt for the whole app. Each page re-renders its own area, so the card lives on
+// <body>, outside it, and stays while the admin works. Links that would send the admin to the
+// OpenMU sign-in page open this card instead, and actions that need OpenMU ask before the form.
+const openMuState = globalThis.studioOpenMu ??= {connected: null, port: 8090, prompt() {}};
+let openMuCard = null, openMuWatching = false;
+const cardText = (es, en) => document.documentElement.lang === 'en' ? en : es;
+function hideOpenMuCard() { openMuCard?.remove(); openMuCard = null; }
+function showOpenMuCard({expanded = true, focus = false, reason = ''} = {}) {
+  if (typeof document === 'undefined' || !document.body) return;
+  if (!openMuCard) {
+    openMuCard = document.createElement('aside');
+    openMuCard.className = 'studio-openmu-card';
+    document.body.append(openMuCard);
+  }
+  openMuCard.setAttribute('aria-label', cardText('Sesión de OpenMU', 'OpenMU session'));
+  openMuCard.dataset.expanded = String(expanded);
+  openMuCard.innerHTML = expanded
+    ? '<button type="button" class="studio-openmu-card-close" data-openmu-card-collapse aria-label="' + cardText('Más tarde', 'Later') + '" title="' + cardText('Más tarde', 'Later') + '">×</button>'
+      + (reason ? '<p class="studio-openmu-card-reason" role="alert">' + reason.replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]) + '</p>' : '')
+      + studioSignInNotice(428, location.hostname, cardText, openMuState.port)
+    : '<button type="button" class="studio-openmu-pill" data-openmu-card-expand><span aria-hidden="true"></span>' + cardText('OpenMU sin conectar · Conectar', 'OpenMU not connected · Connect') + '</button>';
+  if (focus) openMuCard.querySelector('input[name=username]')?.focus();
+}
+openMuState.prompt = reason => showOpenMuCard({focus: true, reason: typeof reason === 'string' ? reason : ''});
+
+/** Asks Studio once per page load whether the OpenMU Administrator session is open. */
+export function watchOpenMuSession(port = 8090) {
+  if (Number.isInteger(port) && port > 0 && port < 65536) openMuState.port = port;
+  if (typeof document === 'undefined' || openMuWatching) return;
+  openMuWatching = true;
+  // A small pill first, so the card never covers the page; it opens when the admin needs OpenMU.
+  checkOpenMu().then(connected => { if (connected === false) showOpenMuCard({expanded: false}); });
+}
+async function checkOpenMu() {
+  try {
+    const response = await fetch('/api/openmu-status', {cache: 'no-store'});
+    const body = response.ok ? await response.json() : null;
+    openMuState.connected = typeof body?.connected === 'boolean' ? body.connected : null;
+  } catch { openMuState.connected = null; }
+  return openMuState.connected;
+}
+function openMuConnected() {
+  openMuState.connected = true;
+  hideOpenMuCard();
+  document.dispatchEvent(new CustomEvent('studio-openmu-connected'));
+  // Let the page read again with the new session: its own "Check access" buttons when it has them,
+  // otherwise a reload when the page is still showing an OpenMU sign-in prompt.
+  const rechecks = [...document.querySelectorAll('[data-studio-recheck]')];
+  if (rechecks.length) { for (const button of rechecks) button.click(); return; }
+  if ([...document.querySelectorAll('a[href]')].some(isOpenMuSignInLink)) location.reload();
+}
+function isOpenMuSignInLink(link) {
+  try { const url = new URL(link.href); return url.port === String(openMuState.port) && url.pathname === '/login' && ['127.0.0.1', 'localhost'].includes(url.hostname); }
+  catch { return false; }
+}
+if (typeof document !== 'undefined' && !globalThis.__studioOpenMuCard) {
+  globalThis.__studioOpenMuCard = true;
+  document.addEventListener('click', async event => {
+    const target = event.target;
+    if (target.closest?.('[data-openmu-card-collapse]')) { showOpenMuCard({expanded: false}); return; }
+    if (target.closest?.('[data-openmu-card-expand]')) { showOpenMuCard({focus: true}); return; }
+    const recheck = target.closest?.('.studio-openmu-card [data-studio-recheck]');
+    if (recheck) {
+      recheck.disabled = true;
+      if (await checkOpenMu()) openMuConnected();
+      else if (openMuCard) { recheck.disabled = false; const result = openMuCard.querySelector('[data-openmu-result]'); if (result) result.textContent = cardText('OpenMU todavía no ve tu sesión.', 'OpenMU does not see your session yet.'); }
+      return;
+    }
+    // Links to the OpenMU sign-in page open the card instead, so the admin never leaves Studio.
+    const link = target.closest?.('a[href]');
+    // Only when OpenMU is known to be disconnected, and never for "open in a new tab" clicks.
+    if (link && openMuState.connected === false && event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && isOpenMuSignInLink(link) && !link.closest('.studio-openmu-card')) { event.preventDefault(); showOpenMuCard({focus: true}); }
+  }, true);
 }

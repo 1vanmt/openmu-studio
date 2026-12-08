@@ -1,4 +1,5 @@
 import {studioText} from './navigation-state.js';
+import {watchOpenMuSession} from './studio-sign-in-notice.js';
 
 // Ordered by urgency: what an admin needs when something breaks comes first.
 const groups=[
@@ -39,6 +40,7 @@ function refreshBrand(){
   const brand={name:session.serverName.slice(0,32)||'OpenMU',port:Number.isInteger(session.openMuPort)?session.openMuPort:8090};
   try{globalThis.localStorage?.setItem(brandKey,JSON.stringify(brand));}catch{}
   applyBrand(brand);
+  if(!session.preview)watchOpenMuSession(brand.port);
  }).catch(()=>{});
 }
 

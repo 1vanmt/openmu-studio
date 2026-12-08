@@ -225,3 +225,17 @@ a.home-tile:hover,.home-action:hover{box-shadow:0 14px 34px rgba(0,0,0,.5),0 0 0
 /* Checkbox and radio follow the accent. */
 input[type=checkbox],input[type=radio]{accent-color:var(--accent);min-height:0}
 @media(prefers-reduced-motion:reduce){.ops-state[data-state=running]::before,.boot::after{animation:none}}
+/* One OpenMU session card for the whole app, outside each page's re-rendered area. */
+.studio-openmu-card{position:fixed;right:20px;bottom:20px;z-index:80;width:min(400px,calc(100vw - 40px));font-family:var(--body,inherit)}
+.studio-openmu-card[data-expanded=true]{background:#0c0e13;border:1px solid var(--line-strong);border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.6);padding:4px}
+.studio-openmu-card .studio-sign-in-notice{margin:0;border:0;background:transparent;display:block;padding:14px 16px}
+.studio-openmu-card .studio-sign-in-notice h2{font-size:16px;margin:0 28px 6px 0}
+.studio-openmu-card .studio-openmu-form{display:grid;gap:8px;margin:10px 0 4px}
+.studio-openmu-card .studio-sign-in-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.studio-openmu-card-close{position:absolute;top:10px;right:12px;background:transparent;border:0;color:var(--muted);font-size:20px;line-height:1;cursor:pointer;padding:4px 6px}
+.studio-openmu-card-close:hover{color:#fff}
+.studio-openmu-card-reason{margin:12px 44px 0 16px;padding:8px 10px;border-radius:8px;background:rgba(255,196,92,.08);border:1px solid rgba(255,196,92,.28);color:#ffd99a;font-size:13px}
+.studio-openmu-card[data-expanded=false]{width:auto}
+.studio-openmu-pill{display:inline-flex;align-items:center;gap:8px;padding:9px 14px;border-radius:999px;border:1px solid rgba(255,196,92,.35);background:#0c0e13;color:#ffd99a;font-size:12px;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.studio-openmu-pill span{width:8px;height:8px;border-radius:50%;background:#ffb547;box-shadow:0 0 8px #ffb547}
+.studio-openmu-pill:hover{border-color:rgba(255,196,92,.6)}

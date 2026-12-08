@@ -23,6 +23,7 @@ import {mutationPolicy} from './request-policy';
 import {clearAdminCookies,hasAdminCookie,openMuPasswordSignIn,openMuSignInMessage,staleChunkCookies,type OpenMuSignIn} from './openmu-sign-in';
 import {readFile,appendFile,mkdir} from 'node:fs/promises';
 import {randomBytes,timingSafeEqual,createHash} from 'node:crypto';
+import {createSessionStore,SESSION_HOURS} from './session-store';
 import {call,callWithStatus} from './mcp';
 import {catalog,text} from './catalog';
 import {globalSearch} from './global-search';
@@ -96,7 +97,9 @@ const serverName=typeof config.ServerName==='string'&&config.ServerName.trim()?c
 const ownerId=createHash('sha256').update('openmu-studio-owner-v1\0'+config.AdminUser).digest('hex');
 const operationJournal=createOperationJournal(new URL(previewMode?'../state/console-operations-preview/':'../state/console-operations/',import.meta.url));
 const accountDispatches=accountDispatch(new URL('../state/studio-account-dispatch.id',import.meta.url));
-const sessions=new Map<string,{expires:number}>();
+// Preview keeps its sessions in memory; the real Studio keeps them across restarts.
+// Changing the local access in state/local.json ends every saved session; deleting the file does the same.
+const sessions=createSessionStore(previewMode?null:new URL('../state/studio-sessions.json',import.meta.url),{generation:createHash('sha256').update('studio-sessions-v1\0'+config.AdminUser+'\0'+config.AdminPassword).digest('hex')});
 const pending=new Map<string,any>();
 const previewLifetimeMs=240_000;
 const maintenanceReviews:MaintenanceReviews=new Map();
@@ -306,20 +309,35 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
    const policy=mutationPolicy(request,{previewMode,port});if(!policy.allowed)return json({error:policy.error},policy.status);
    if(url.pathname==='/api/login'&&request.method==='POST'){
     const ip=server.requestIP(request)?.address??'local',attempt=failures.get(ip);if(attempt&&attempt.until>Date.now()&&attempt.count>=8)return json({error:'Espera un minuto antes de volver a intentar.'},429);
-    const body=await request.json() as any;
-    if(!equal(String(body.username??''),config.AdminUser)||!equal(String(body.password??''),config.AdminPassword)){failures.set(ip,{count:attempt&&attempt.until>Date.now()?attempt.count+1:1,until:Date.now()+60000});return json({error:'Usuario o contraseña incorrectos. Usa los del panel administrador.'},401);}
-    failures.delete(ip);const id=randomBytes(32).toString('hex');sessions.set(id,{expires:Date.now()+8*3600000});
-    // One password for both panels: when OpenMU accepts the same credentials, pass its admin cookie on.
-    // Only Studio's own verified credentials reach this point. After OpenMU rejects them, wait 15 minutes
-    // before trying again (each try counts toward OpenMU's lockout). An existing OpenMU session is kept.
+    // Count the attempt before any wait for OpenMU, so parallel guesses cannot share one slot; success clears it.
+    failures.set(ip,{count:attempt&&attempt.until>Date.now()?attempt.count+1:1,until:Date.now()+60000});
+    const body=(await request.json().catch(()=>null) as any)??{},username=String(body.username??''),password=String(body.password??'');
+    const refuse=(error:string,status=401)=>json({error},status);
     const browserCookies=request.headers.get('cookie');
-    const openMu:OpenMuSignIn=previewMode||hasAdminCookie(browserCookies)?{status:'unsupported',cookies:[]}:openMuSsoPausedUntil>Date.now()?{status:'mismatch',cookies:[]}:await openMuPasswordSignIn(String(body.username),String(body.password));
-    if(openMu.status==='mismatch'&&openMuSsoPausedUntil<=Date.now())openMuSsoPausedUntil=Date.now()+15*60000;
-    const loginHeaders=new Headers(headers);loginHeaders.append('Set-Cookie',`${cookieName}=${id}; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800`);for(const cookie of [...openMu.cookies,...staleChunkCookies(browserCookies,openMu.cookies)])loginHeaders.append('Set-Cookie',cookie);
-    return Response.json({ok:true,openMu:openMu.status},{status:200,headers:loginHeaders});
+    // Two ways in. The local key in state/local.json is the emergency access that works with OpenMU down.
+    // Otherwise an OpenMU Administrator signs in with their own OpenMU user and password, and Studio
+    // opens both sessions at once. Studio never stores that password.
+    const local=equal(username,config.AdminUser)&&equal(password,config.AdminPassword);
+    let openMu:OpenMuSignIn;
+    if(local){
+     // Only Studio's own verified credentials reach this point. After OpenMU rejects them, wait 15 minutes
+     // before trying again (each try counts toward OpenMU's lockout). An existing OpenMU session is kept.
+     openMu=previewMode||hasAdminCookie(browserCookies)?{status:'unsupported',cookies:[]}:openMuSsoPausedUntil>Date.now()?{status:'mismatch',cookies:[]}:await openMuPasswordSignIn(username,password);
+     if(openMu.status==='mismatch'&&openMuSsoPausedUntil<=Date.now())openMuSsoPausedUntil=Date.now()+15*60000;
+    }else{
+     if(previewMode||!username||!password)return refuse('Usuario o contraseña incorrectos.');
+     openMu=await openMuPasswordSignIn(username,password);
+     if(openMu.status==='unavailable')return refuse(`OpenMU no responde en 127.0.0.1:${openMuPort}, así que no puede comprobar tu usuario. Entra con el acceso local de emergencia (state/local.json) para revisarlo desde Operación.`,503);
+     if(openMu.status==='unsupported')return refuse('Usuario o contraseña incorrectos. Esta versión de OpenMU no permite entrar con su usuario Administrator: usa el acceso local de Studio.');
+     if(openMu.status!=='connected')return refuse(openMu.status==='mismatch'?'Usuario o contraseña incorrectos. Usa tu usuario Administrator de OpenMU.':openMuSignInMessage[openMu.status],openMu.status==='mismatch'?401:403);
+     openMuSsoPausedUntil=0;
+    }
+    failures.delete(ip);const id=sessions.create(local?config.AdminUser:username);
+    const loginHeaders=new Headers(headers);loginHeaders.append('Set-Cookie',`${cookieName}=${id}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_HOURS*3600}`);for(const cookie of [...openMu.cookies,...staleChunkCookies(browserCookies,openMu.cookies)])loginHeaders.append('Set-Cookie',cookie);
+    return Response.json({ok:true,openMu:openMu.status,via:local?'local':'openmu'},{status:200,headers:loginHeaders});
    }
-   const session=request.headers.get('cookie')?.match(cookiePattern)?.[1]??'';
-   if(!sessions.has(session)||sessions.get(session)!.expires<Date.now()){sessions.delete(session);return json({error:'Inicia sesion para administrar tu MU.'},401);}
+   const session=request.headers.get('cookie')?.match(cookiePattern)?.[1]??'',current=sessions.get(session);
+   if(!current)return json({error:'Inicia sesion para administrar tu MU.'},401);
    if(url.pathname==='/api/logout'&&request.method==='POST'){sessions.delete(session);const logoutHeaders=new Headers(headers);logoutHeaders.append('Set-Cookie',cookieName+'=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');for(const cookie of previewMode?[]:clearAdminCookies(request.headers.get('cookie')))logoutHeaders.append('Set-Cookie',cookie);return Response.json({ok:true},{status:200,headers:logoutHeaders});}
    if(url.pathname==='/api/openmu-sign-in'&&request.method==='POST'){
     const ip=server.requestIP(request)?.address??'local',attempt=failures.get(ip);if(attempt&&attempt.until>Date.now()&&attempt.count>=8)return json({error:'Espera un minuto antes de volver a intentar.'},429);
@@ -330,7 +348,14 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
     const signInHeaders=new Headers(headers);for(const cookie of [...result.cookies,...staleChunkCookies(request.headers.get('cookie'),result.cookies)])signInHeaders.append('Set-Cookie',cookie);return Response.json({ok:true,openMu:'connected'},{status:200,headers:signInHeaders});
    }
    sweepBansWithAdministrator(request);
-   if(url.pathname==='/api/session')return json({user:config.AdminUser,ownerId,preview:previewMode,serverName,openMuPort});
+   // One cheap read tells every page whether the OpenMU Administrator session is open, so Studio can ask once.
+   if(url.pathname==='/api/openmu-status'&&request.method==='GET'){
+    if(previewMode)return json({connected:null});
+    if(!hasAdminCookie(request.headers.get('cookie')))return json({connected:false});
+    try{await studioAccountRead(request,'channels',new URLSearchParams());return json({connected:true});}
+    catch(error){return json({connected:error instanceof WorldAccessError&&error.status===428?false:null});}
+   }
+   if(url.pathname==='/api/session')return json({user:current.user,ownerId,preview:previewMode,serverName,openMuPort});
    if(previewMode&&request.method!=='GET'&&['/api/preview','/api/apply','/api/studio-accounts/change','/api/studio-accounts/status','/api/studio-accounts/announce','/api/studio-accounts/restart','/api/studio-accounts/reload','/api/studio-accounts/start','/api/studio-accounts/stop','/api/world/events/schedule','/api/studio-cash-shop/edit'].includes(url.pathname))return json({error:'Esta versión de prueba permite consultar. Los cambios se hacen en el panel principal.'},403);
    if(url.pathname.startsWith('/api/operations/')){
     const operationPath=url.pathname.slice('/api/operations/'.length);
