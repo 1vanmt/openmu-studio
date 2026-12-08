@@ -6,6 +6,7 @@ import {guildLeadershipCommand} from './public/studio/guild-leadership-model.js'
 import {readDefinitions,editRecipeSettings} from './studio-definitions';
 import {recipeSettingsCommand} from './public/studio/recipe-settings-model.js';
 import {cashShopEditCommand,studioCashShopEdit} from './studio-cash-shop-edit';
+import {cashShopCoinCommand,studioCashShopCoins} from './studio-cash-shop-coins';
 import {accountChange,accountDispatch,studioAccountChange,studioAccountRead,studioAuditDetail,channelAnnouncement,studioChannelAnnouncement,channelRestart,studioChannelRestart,studioChannelReload,studioChannelReloadConfiguration,studioChannelStart,studioChannelStop} from './studio-accounts';
 import {handleJournalMaintenance,type MaintenanceReviews} from './operation-maintenance';
 import {boundedSaved,handleManualResolution,type ManualReviews} from './operation-manual';
@@ -334,6 +335,11 @@ async function preview(body:any,session:string,request:Request){
   if(!Object.keys(changes).length)throw new Error('Indica un valor para cambiar.');
   if(state.online)throw new Error('Para editar Zen o Stats, primero sal de la cuenta.');
   tool='characters_update';args={characterName:name,patch:JSON.stringify(changes)};title=`Ajustar ${name}: `+Object.entries(changes).map(([k,v])=>`${({money:'zen',strength:'Strength',agility:'Agility',vitality:'Vitality',energy:'Energy',leadership:'Leadership'} as any)[k]} = ${v}`).join(', ');
+ }else if(body.action==='zen'){
+  // Online characters: OpenMU changes the live Zen through the game's own path and binds the review to that balance.
+  if(!live)throw new Error('Este ajuste es para personajes dentro del juego. Sin conexión, el Zen se ajusta con el valor guardado.');
+  const amount=integer(body.amount,1,2000000000);
+  tool='players_add_money';args={characterName:name,amount};title=`Dar ${amount.toLocaleString('es')} Zen a ${name} (en el juego)`;
  }else if(body.action==='level'){
   if(!live)throw new Error('Para cambiar Level de forma coherente con la experiencia, el personaje debe estar dentro del juego.');
   const level=integer(body.level,1,400);tool='players_set_level';args={characterName:name,level,master:false};title=`Cambiar el Level de ${name} a ${level}`;
@@ -342,7 +348,7 @@ async function preview(body:any,session:string,request:Request){
  const result=await call(tool,{...args,apply:false});
  if(body.action==='equipmentSockets')socketPreviewFields(result.change,body,{...state,identity:proof.identity,accountOnline:proof.management.accountOnline});
  const factoryProof=proof.management.online?{}:await captureItemFactoryProof(body.action,result,call);
- return rememberPreview({tool,args,title},result,session,{scope:'items',name,requestBody:body,identity:proof.identity,proof:{...proof.proof,...factoryProof,legacyLive:['players_give_item','players_teleport','players_set_level'].includes(tool)}});
+ return rememberPreview({tool,args,title},result,session,{scope:'items',name,requestBody:body,identity:proof.identity,proof:{...proof.proof,...factoryProof,legacyLive:['players_give_item','players_teleport','players_set_level','players_add_money'].includes(tool)}});
 }
 await mkdir(new URL('../logs',import.meta.url),{recursive:true});
 const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodySize:20000,async fetch(request){
@@ -448,7 +454,7 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
     catch(error){return json({connected:error instanceof WorldAccessError&&error.status===428?false:null});}
    }
    if(url.pathname==='/api/session')return json({user:current.user,ownerId,preview:previewMode,serverName,openMuPort});
-   if(previewMode&&request.method!=='GET'&&['/api/preview','/api/apply','/api/studio-accounts/change','/api/studio-accounts/status','/api/studio-accounts/announce','/api/studio-accounts/restart','/api/studio-accounts/reload','/api/studio-accounts/start','/api/studio-accounts/stop','/api/world/events/schedule','/api/studio-cash-shop/edit','/api/studio-accounts/close-pending','/api/studio-accounts/dispatch/clear'].includes(url.pathname))return json({error:'Esta versión de prueba permite consultar. Los cambios se hacen en el panel principal.'},403);
+   if(previewMode&&request.method!=='GET'&&['/api/preview','/api/apply','/api/studio-accounts/change','/api/studio-accounts/status','/api/studio-accounts/announce','/api/studio-accounts/restart','/api/studio-accounts/reload','/api/studio-accounts/start','/api/studio-accounts/stop','/api/world/events/schedule','/api/studio-cash-shop/edit','/api/studio-accounts/close-pending','/api/studio-accounts/dispatch/clear','/api/studio-cash-shop/coins'].includes(url.pathname))return json({error:'Esta versión de prueba permite consultar. Los cambios se hacen en el panel principal.'},403);
    {const adminsResponse=await handleStudioAdmins(request,url,{json,onApplied:(path,result)=>{
     // OpenMU ended that user's sessions; end the Studio ones at once instead of at the next check.
     if(path==='users/change'&&result.action==='create')return null;
@@ -635,6 +641,15 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
      return json(await studioCashShopEdit(request,command));
     });
    }
+   if(url.pathname==='/api/studio-cash-shop/coins'&&request.method==='POST'){
+    const command=cashShopCoinCommand(await request.json());
+    return await operationJournal.transaction(async tx=>{
+     tx.assertClear();
+     await accountDispatches.assertClear();
+     if(command.apply)return json(await accountDispatches.run(command.operationId,()=>studioCashShopCoins(request,command)));
+     return json(await studioCashShopCoins(request,command));
+    });
+   }
    if(url.pathname==='/api/census/refresh'&&request.method==='POST'){
     if(previewMode)return json({error:'La vista previa de Studio no lanza censos.'},403);
     if(!censusRun&&census&&Date.now()-(Date.parse(census.at)+(census.durationMs??0))<60_000)return json({...censusStatus(),error:'El censo se actualizó hace menos de un minuto.'},429);
@@ -777,7 +792,7 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
    '/studio/recipe-attempt-planner.js':'studio/recipe-attempt-planner.js',
   };
   if(Object.hasOwn(catalogPaths,url.pathname))return new Response(Bun.file(new URL('./public/'+catalogPaths[url.pathname],import.meta.url)),{headers});
-  const cashShopPaths:Record<string,string>={'/studio/cash-shop':'studio/cash-shop.html','/studio/cash-shop/':'studio/cash-shop.html','/studio/cash-shop-app.js':'studio/cash-shop-app.js','/studio/cash-shop-editor.js':'studio/cash-shop-editor.js','/studio/cash-shop.css':'studio/cash-shop.css'};
+  const cashShopPaths:Record<string,string>={'/studio/cash-shop':'studio/cash-shop.html','/studio/cash-shop/':'studio/cash-shop.html','/studio/cash-shop-app.js':'studio/cash-shop-app.js','/studio/cash-shop-editor.js':'studio/cash-shop-editor.js','/studio/cash-shop-coins-model.js':'studio/cash-shop-coins-model.js','/studio/cash-shop.css':'studio/cash-shop.css'};
   if(Object.hasOwn(cashShopPaths,url.pathname))return new Response(Bun.file(new URL('./public/'+cashShopPaths[url.pathname],import.meta.url)),{headers});
   const pluginsPaths:Record<string,string>={'/studio/plugins':'studio/plugins.html','/studio/plugins/':'studio/plugins.html','/studio/plugins-app.js':'studio/plugins-app.js','/studio/plugins-model.js':'studio/plugins-model.js','/studio/plugins.css':'studio/plugins.css'};
   if(Object.hasOwn(pluginsPaths,url.pathname))return new Response(Bun.file(new URL('./public/'+pluginsPaths[url.pathname],import.meta.url)),{headers});

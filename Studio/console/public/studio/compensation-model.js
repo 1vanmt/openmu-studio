@@ -1,6 +1,8 @@
 // Pure helpers for the Compensación page: who receives, what each preview asks OpenMU, and the per-row outcome.
 export const MAX_RECIPIENTS=50;
 export const MAX_ZEN=2000000000;
+export const MAX_COINS=2147483647;
+export const COIN_TYPES={WCoinC:'WCoin (C)',WCoinP:'WCoin (P)',GoblinPoints:'Goblin Points'};
 const NAME=/^[A-Za-z0-9]{3,10}$/;
 
 /** Unique character names from free text (commas, spaces or lines). Invalid names are reported, never guessed. */
@@ -21,8 +23,14 @@ export function onlineCharacters(page){
  return rows.map(row=>row?.character).filter(name=>typeof name==='string'&&NAME.test(name));
 }
 
-/** Reads the reward form. Amount is Zen to add; Items are plain catalog Items with an optional Level. */
-export function readReward({kind,amount,itemId,level},catalogItems=[]){
+/** Reads the reward form. Amount is Zen or coins to add; Items are plain catalog Items with an optional Level. */
+export function readReward({kind,amount,itemId,level,coinType},catalogItems=[]){
+ if(kind==='coins'){
+  if(!Object.hasOwn(COIN_TYPES,coinType))throw new Error('Elige WCoin (C), WCoin (P) o Goblin Points.');
+  const value=Number(amount);
+  if(!Number.isSafeInteger(value)||value<1||value>MAX_COINS)throw new Error(`Indica una cantidad entre 1 y ${MAX_COINS.toLocaleString('es')}.`);
+  return {kind:'coins',coinType,amount:value};
+ }
  if(kind==='zen'){
   const value=Number(amount);
   if(!Number.isSafeInteger(value)||value<1||value>MAX_ZEN)throw new Error('Indica una cantidad de Zen entre 1 y 2.000.000.000.');
@@ -39,15 +47,18 @@ export function readReward({kind,amount,itemId,level},catalogItems=[]){
 }
 
 /**
- * The /api/preview body for one character, or the reason it is skipped. Zen is written as an absolute
- * value (current + amount), so it needs the saved state of an offline character; OpenMU refuses the
- * apply if the character changed after the review.
+ * The /api/preview body for one character, or the reason it is skipped. Offline, Zen is written as an
+ * absolute value (current + amount) from the saved state. In the game, OpenMU adds it to the live Zen
+ * and binds the review to that balance. Either way OpenMU refuses the apply if the Zen changed after the review.
  */
 export function compensationRequest(reward,state){
  const name=state?.character?.name;
  if(typeof name!=='string'||!NAME.test(name))return {skip:'No se pudo leer el personaje.'};
  if(reward.kind==='zen'){
-  if(state.online!==false)return {skip:'Conectado: el Zen solo se ajusta con la cuenta desconectada.'};
+  if(state.online!==false){
+   if(state.canUseLive!==true)return {skip:'En selección de personaje: espera a que entre al mapa o salga.'};
+   return {body:{action:'zen',characterName:name,amount:reward.amount},live:true};
+  }
   if(!Number.isSafeInteger(state.money)||state.money<0)return {skip:'OpenMU no devolvió el Zen guardado.'};
   const total=state.money+reward.amount;
   if(total>MAX_ZEN)return {skip:`Superaría el máximo de Zen (${state.money.toLocaleString('es')} + ${reward.amount.toLocaleString('es')}).`};
@@ -58,7 +69,52 @@ export function compensationRequest(reward,state){
 }
 
 export function rewardLabel(reward){
+ if(reward.kind==='coins')return `${reward.amount.toLocaleString('es')} ${COIN_TYPES[reward.coinType]}`;
  return reward.kind==='zen'?`${reward.amount.toLocaleString('es')} Zen`:`${reward.itemName}${reward.level?` +${reward.level}`:''}`;
+}
+
+/** Zen before and after from an OpenMU review of a live character (players_add_money). */
+export function liveZenChange(review,amount){
+ const before=review?.before?.money,after=review?.after?.money;
+ if(!Number.isSafeInteger(before)||!Number.isSafeInteger(after)||after!==before+amount)throw new Error('OpenMU no devolvió el Zen en el juego antes y después.');
+ return {before,after};
+}
+
+/** Online account names (WCoin and Goblin Points belong to the account). */
+export function onlineAccounts(page){
+ const rows=Array.isArray(page?.items)?page.items:[];
+ return rows.map(row=>row?.account).filter(name=>typeof name==='string'&&NAME.test(name));
+}
+
+/**
+ * Coins are per account: each entry is an account, or a character whose account receives them.
+ * resolved rows are {entry, account:{id,loginName}|null, via:'account'|'character', error?}.
+ * Accounts reached twice (two characters, or a character and its account) are reviewed once.
+ */
+export function coinRecipients(resolved){
+ const accounts=[],skipped=[],byId=new Map();
+ for(const row of resolved){
+  const id=row?.account?.id,login=row?.account?.loginName;
+  if(typeof id!=='string'||typeof login!=='string'){skipped.push({name:row?.entry??'',message:row?.error??'No existe una cuenta ni un personaje con ese nombre.'});continue;}
+  const key=id.toLowerCase();
+  if(byId.has(key)){const existing=byId.get(key);if(!existing.from.includes(row.entry))existing.from.push(row.entry);continue;}
+  const entry={accountId:key,loginName:login,from:[row.entry]};
+  byId.set(key,entry);accounts.push(entry);
+ }
+ return {accounts,skipped};
+}
+
+/** The /api/studio-cash-shop/coins body for one account; operationId binds review and apply. */
+export function coinRequest(reward,account,operationId,{apply=false,confirmationToken=null,reason='Compensación Studio'}={}){
+ return {loginName:account.loginName,accountId:account.accountId,coinType:reward.coinType,amount:reward.amount,operationId,reason,apply,confirmationToken:apply?confirmationToken:null};
+}
+
+/** Before and after balances from the Studio coin review; the change must be exactly the amount. */
+export function coinChange(review,reward,account){
+ const before=review?.before,after=review?.after;
+ if(before?.accountId!==account.accountId||after?.accountId!==account.accountId||before?.coinType!==reward.coinType||after?.coinType!==reward.coinType
+  ||!Number.isSafeInteger(before?.balance)||!Number.isSafeInteger(after?.balance)||after.balance!==before.balance+reward.amount)throw new Error('OpenMU no devolvió el saldo exacto de la cuenta.');
+ return {before:before.balance,after:after.balance,online:before.online===true};
 }
 
 /** Counts per row status for the summary line. */

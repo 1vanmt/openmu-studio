@@ -2,7 +2,7 @@ import {renderStudioSidebar} from './studio-sidebar.js';
 import {studioSignInNotice} from './studio-sign-in-notice.js';
 import {bindStudioLanguage,STUDIO_LANGUAGE_EVENT,studioLanguage} from './navigation-state.js';
 import {escapeHistory as esc} from './history-model.js';
-import {JEWELS,trend,seriesChart,holderRows,formatAmount,formatChange} from './economy-model.js';
+import {JEWELS,trend,seriesChart,holderRows,formatAmount,formatChange,totalZenReader,vaultZen} from './economy-model.js';
 
 export function mountEconomy(root,{fetcher=fetch,doc=root.ownerDocument,now=()=>new Date()}={}){
  const lang=()=>studioLanguage(doc),win=doc.defaultView,hostname=win.location.hostname;
@@ -26,12 +26,13 @@ export function mountEconomy(root,{fetcher=fetch,doc=root.ownerDocument,now=()=>
    +(s?.error?`<p class="home-alert" role="alert">${l('El último censo falló: ','The last census failed: ')}${esc(s.error)}</p>`:'')
    +(s?.partial?.length?`<p class="home-alert">${l(`Censo incompleto (${s.partialCount??s.partial.length} avisos): `,`Incomplete census (${s.partialCount??s.partial.length} notes): `)}${esc(s.partial.slice(0,3).join(' · '))}${s.partial.length>3?' …':''}</p>`:'');
   if(state.loading){content.innerHTML=head+notes+`<p class="muted" role="status">${l('Consultando…','Loading…')}</p>`;return;}
-  const zen=trend(state.samples,row=>row.zen,{now:now()}),chart=seriesChart(state.samples,row=>row.zen,{now:now()});
+  const totalZen=totalZenReader(state.samples),zen=trend(state.samples,totalZen,{now:now()}),vault=trend(state.samples,vaultZen,{now:now()}),chart=seriesChart(state.samples,totalZen,{now:now()});
   const tile=(label,value)=>`<div class="home-tile"><span class="home-tile-label">${esc(label)}</span><strong class="home-tile-value">${fmt(value.latest)}</strong><span class="home-tile-note">${value.change===null?l('Sin comparación todavía','No comparison yet'):esc(formatChange(value.change,language))+l(' en 7 días',' in 7 days')}</span></div>`;
-  const tiles=`<div class="home-tiles">${tile(l('Zen total','Total Zen'),zen)}${JEWELS.map(name=>tile(name,trend(state.samples,row=>row.jewels?.[name],{now:now()}))).join('')}</div>`;
+  const tiles=`<div class="home-tiles">${tile(l('Zen total (personajes + Vault)','Total Zen (characters + Vault)'),zen)}${tile(l('Zen en Vault','Zen in Vaults'),vault)}${JEWELS.map(name=>tile(name,trend(state.samples,row=>row.jewels?.[name],{now:now()}))).join('')}</div>`;
   const zenPanel=`<section class="home-panel"><h2>${l('Zen total · 30 días','Total Zen · 30 days')}</h2>${chart.samples>1
    ?`<svg class="home-chart" viewBox="0 0 320 72" preserveAspectRatio="none" role="img" aria-label="${l('Zen entre ','Zen between ')}${fmt(chart.min)} ${l('y','and')} ${fmt(chart.max)}"><polyline points="${chart.points}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg><p class="home-chart-note">${l('Mín. ','Min ')}<strong>${fmt(chart.min)}</strong> · ${l('máx. ','max ')}<strong>${fmt(chart.max)}</strong> · ${chart.samples} ${l('censos','censuses')}</p>`
    :`<p class="muted">${l('La gráfica aparece desde el segundo censo (una muestra por hora como máximo).','The chart appears from the second census (at most one sample per hour).')}</p>`}
+   <p class="muted small">${l('El Zen total suma el Inventory de cada personaje y el Vault de cada cuenta una sola vez.','Total Zen adds every character’s Inventory and each account’s Vault once.')}</p>
    <p class="muted small">${l('Jewels cuenta Items sueltos en Equipment, Inventory y Vault; los paquetes de Jewels cuentan como uno.','Jewels count single Items in Equipment, Inventory and Vault; Jewel bundles count as one.')}</p></section>`;
   content.innerHTML=head+notes+tiles+zenPanel+holdersSection(l,language);
  }

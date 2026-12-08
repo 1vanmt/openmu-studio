@@ -13,9 +13,9 @@ function fakeOpenMu(){
  const data:any={
   accounts:[{loginName:'one'},{loginName:'two'}],
   one:{characters:[{name:'Alpha'},{name:'Beta'}]},two:{characters:[{name:'Gamma'}]},
-  Alpha:{money:100,storageIdentity:{vaultId:'v1'},inventory:[item('i1',sword,{...exc,equipped:true}),item('j1',bless)],vault:[item('j2',bless)]},
-  Beta:{money:50,storageIdentity:{vaultId:'v1'},inventory:[item('j3',bless)],vault:[item('j2',bless)]},
-  Gamma:{money:7,storageIdentity:{vaultId:'v2'},inventory:[item('i2',sword,exc),item('i1',sword,exc)],vault:[]},
+  Alpha:{money:100,vaultMoney:1000,storageIdentity:{vaultId:'v1'},inventory:[item('i1',sword,{...exc,equipped:true}),item('j1',bless)],vault:[item('j2',bless)]},
+  Beta:{money:50,vaultMoney:1000,storageIdentity:{vaultId:'v1'},inventory:[item('j3',bless)],vault:[item('j2',bless)]},
+  Gamma:{money:7,vaultMoney:20,storageIdentity:{vaultId:'v2'},inventory:[item('i2',sword,exc),item('i1',sword,exc)],vault:[]},
  };
  const call=async(tool:string,args:any)=>{calls.push(tool);
   if(tool==='accounts_search')return {items:data.accounts,total:2};
@@ -28,7 +28,7 @@ function fakeOpenMu(){
 test('reads every character once, counts each Vault once and sums Zen',async()=>{
  const {call}=fakeOpenMu();
  const census=await runCensus(call,{sleep:async()=>{}});
- expect([census.accounts,census.characters,census.zen,census.partial]).toEqual([2,3,157,[]]);
+ expect([census.accounts,census.characters,census.zen,census.characterZen,census.vaultZen,census.partial]).toEqual([2,3,1177,157,1020,[]]);
  // j2 sits in the shared Vault of account one and is counted once.
  expect(census.holdings.filter(row=>row.id==='j2').length).toBe(1);
  expect(economySample(census).jewels['Jewel of Bless']).toBe(3);
@@ -77,7 +77,7 @@ test('accounts repeated across shifting pages and repeated characters are read o
  data.accounts=[{loginName:'one'},{loginName:'one'},{loginName:'two'}];
  data.two.characters.push({name:'alpha'});
  const census=await runCensus(call,{sleep:async()=>{}});
- expect([census.accounts,census.characters,census.zen]).toEqual([2,3,157]);
+ expect([census.accounts,census.characters,census.zen]).toEqual([2,3,1177]);
 });
 
 test('waits and retries when OpenMU answers 429',async()=>{
@@ -98,4 +98,19 @@ test('economy history keeps one sample per hour',async()=>{
   await history.append(sample('2026-12-07T12:00:00Z',3));
   expect((await history.read()).map((row:any)=>row.zen)).toEqual([2,3]);
  }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('Vault Zen is counted once per account and kept in the economy sample',async()=>{
+ const {call}=fakeOpenMu();
+ const sample=economySample(await runCensus(call,{sleep:async()=>{}}));
+ expect([sample.zen,sample.characterZen,sample.vaultZen]).toEqual([1177,157,1020]);
+});
+
+test('an OpenMU without Vault Zen marks the census partial instead of guessing',async()=>{
+ const {call,data}=fakeOpenMu();
+ delete data.Alpha.vaultMoney;delete data.Beta.vaultMoney;
+ const census=await runCensus(call,{sleep:async()=>{}});
+ expect([census.zen,census.vaultZen]).toEqual([177,20]);
+ expect(census.partial).toEqual(['OpenMU no devolvió el Zen de algún Vault; el total no lo incluye. Actualiza OpenMU.']);
+ expect(economySample(census).partial).toBe(true);
 });

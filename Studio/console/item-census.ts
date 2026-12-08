@@ -15,7 +15,8 @@ export const ECONOMY_JEWELS:[string,number,number][]=[
 
 export type Holding={id:string,definitionId:string,group:number,number:number,name:string,accountName:string,characterName:string|null,
  place:'Equipment'|'Inventory'|'Vault',slot:number,level:number,excellentOptions:number,ancient:boolean,sockets:number,harmony:boolean,fingerprint:string};
-export type Census={at:string,durationMs:number,accounts:number,characters:number,zen:number,partial:string[],holdings:Holding[]};
+/** zen is the total: characterZen (Inventory of every character) plus vaultZen (each account Vault once). */
+export type Census={at:string,durationMs:number,accounts:number,characters:number,zen:number,characterZen:number,vaultZen:number,partial:string[],holdings:Holding[]};
 
 const neutral=(value:any)=>typeof value==='string'?value.split('||')[0]:value?.valueInNeutralLanguage??String(value?.value??'').split('||')[0];
 const list=(value:any)=>Array.isArray(value)?value:[];
@@ -72,22 +73,26 @@ export async function runCensus(rawCall:Call,{now=()=>Date.now(),sleep=(ms:numbe
   seenCharacters.add(c.name.toLowerCase());pairs.push([accounts[i],c.name]);
  }});
  if(capped)partial.push(`Solo se leyeron los primeros ${CENSUS_LIMITS.characters} personajes.`);
- const holdings:Holding[]=[],vaults=new Set<string>(),unknownVaults=new Set<string>();let zen=0,characters=0;
+ const holdings:Holding[]=[],vaults=new Set<string>(),unknownVaults=new Set<string>();let characterZen=0,vaultZen=0,characters=0,vaultMoneyMissing=false;
  await pool(pairs,CENSUS_LIMITS.concurrency,async([accountName,characterName])=>{
   let saved:any;
   try{saved=await call('characters_get',{characterName});}catch(error:any){partial.push(`Personaje ${characterName}: no se pudo leer (${String(error?.message??error).slice(0,120)}).`);return;}
   characters++;
-  if(Number.isSafeInteger(saved?.money)&&saved.money>0)zen+=saved.money;
+  if(Number.isSafeInteger(saved?.money)&&saved.money>0)characterZen+=saved.money;
   for(const item of list(saved?.inventory)){const row=holding(item,accountName,characterName,item?.equipped===true?'Equipment':'Inventory');if(row)holdings.push(row);}
   // The Vault belongs to the account: count it once, from the first character that shows it.
   const vaultId=saved?.storageIdentity?.vaultId;
   if(Array.isArray(saved?.vault)&&typeof vaultId!=='string'&&!unknownVaults.has(accountName)&&unknownVaults.add(accountName))partial.push(`Vault de ${accountName}: OpenMU no indicó su identidad; no se contó.`);
   if(Array.isArray(saved?.vault)&&typeof vaultId==='string'&&!vaults.has(vaultId)){
    vaults.add(vaultId);
+   // Vault Zen belongs to the account as well: counted with its Items, once per Vault.
+   if(Number.isSafeInteger(saved?.vaultMoney)&&saved.vaultMoney>=0)vaultZen+=saved.vaultMoney;
+   else if(saved?.vaultMoney!==null)vaultMoneyMissing=true;
    for(const item of saved.vault){const row=holding(item,accountName,null,'Vault');if(row)holdings.push(row);}
   }
  });
- return {at:new Date(started).toISOString(),durationMs:now()-started,accounts:accounts.length,characters,zen,partial,holdings};
+ if(vaultMoneyMissing)partial.push('OpenMU no devolvió el Zen de algún Vault; el total no lo incluye. Actualiza OpenMU.');
+ return {at:new Date(started).toISOString(),durationMs:now()-started,accounts:accounts.length,characters,zen:characterZen+vaultZen,characterZen,vaultZen,partial,holdings};
 }
 
 /** Holders of one Item definition, with exact-copy (same id) and identical rare Item warnings. */
@@ -142,7 +147,7 @@ export async function recheckSameId(result:ReturnType<typeof itemHolders>,call:C
 export function economySample(census:Census){
  const jewels:Record<string,number>={};
  for(const [name,group,number] of ECONOMY_JEWELS)jewels[name]=census.holdings.filter(row=>row.group===group&&row.number===number).length;
- return {at:census.at,accounts:census.accounts,characters:census.characters,zen:census.zen,jewels,partial:census.partial.length>0};
+ return {at:census.at,accounts:census.accounts,characters:census.characters,zen:census.zen,characterZen:census.characterZen,vaultZen:census.vaultZen,jewels,partial:census.partial.length>0};
 }
 
 /** Economy samples kept on disk; at most one per hour and 90 days. */

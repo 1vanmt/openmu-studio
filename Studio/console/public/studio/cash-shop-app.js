@@ -3,6 +3,7 @@ import {studioSignInNotice} from './studio-sign-in-notice.js';
 import {bindStudioLanguage,renderStudioLanguage,studioLanguage,STUDIO_LANGUAGE_EVENT} from './navigation-state.js';
 import {escapeHistory as esc} from './history-model.js';
 import {openCashShopEditor} from './cash-shop-editor.js';
+import {readCoinAdjustment,coinAdjustmentRequest} from './cash-shop-coins-model.js';
 
 const root=document.querySelector('#cash-shop-root');
 const params=new URLSearchParams(location.search);
@@ -17,7 +18,8 @@ const coins={WCoinC:'WCoin (C)',WCoinP:'WCoin (P)',GoblinPoints:'Goblin Points'}
 const coin=type=>esc(Object.hasOwn(coins,type)?coins[type]:type);
 const amount=value=>esc(new Intl.NumberFormat(locale()).format(value));
 const when=value=>esc(new Intl.DateTimeFormat(locale(),{dateStyle:'medium',timeStyle:'short'}).format(new Date(value)));
-const state={result:null,failure:0,loading:false,query:'',draft:'',sale:'',offset:0,selected:0,preview:true};
+const state={result:null,failure:0,loading:false,query:'',draft:'',sale:'',offset:0,selected:0,preview:true,
+ adjust:{coinType:'WCoinC',amount:'',reason:'',request:null,review:null,busy:false,error:'',done:''}};
 let readGeneration=0;
 
 function pill(onSale){
@@ -96,12 +98,67 @@ function balances(){
   +(grant.appliedAt?'<time datetime="'+esc(grant.appliedAt)+'">'+when(grant.appliedAt)+'</time>':'—')+'</td></tr>').join('');
  return '<section class="history-card cash-shop-card"><header class="history-heading"><div><h2>'+esc(data.loginName)+'</h2><p>'
   +t('Saldos guardados por OpenMU','Balances saved by OpenMU')+'</p></div>'+choose+'</header><dl class="cash-shop-summary">'+cards+'</dl>'
+  +adjustPanel()
   +'<p>'+t('OpenMU consulta los saldos y movimientos por separado. Si se aplica un movimiento durante la consulta, actualiza para ver el saldo más reciente.','OpenMU reads balances and movements separately. If a movement is applied during the lookup, refresh to see the latest balance.')+'</p></section>'
   +'<section class="history-card history-ledger cash-shop-card cash-shop-movements"><div class="history-section-heading"><div><h2>'
   +t('Movimientos recientes','Recent movements')+'</h2><p>'+t('Hasta los últimos','Up to the latest')+' '+amount(data.grantLimit)+' '
   +t('ajustes registrados por OpenMU.','balance adjustments recorded by OpenMU.')+'</p></div></div>'
   +(rows?'<div class="cash-shop-scroll"><table>'+heading([t('Registrado','Created'),t('Moneda','Currency'),t('Cantidad','Amount'),t('Estado','Status'),t('Aplicado el','Applied at')])
    +'<tbody>'+rows+'</tbody></table></div>':'<div class="history-empty">'+t('No hay movimientos registrados.','No movements have been recorded.')+'</div>')+'</section>';
+}
+
+function adjustPanel(){
+ if(state.preview)return '';
+ const a=state.adjust,options=['WCoinC','WCoinP','GoblinPoints'].map(type=>'<option value="'+type+'"'+(a.coinType===type?' selected':'')+'>'+coin(type)+'</option>').join('');
+ const messages={coin:t('Elige la moneda.','Choose the currency.'),amount:t('Escribe una cantidad entera distinta de 0 (negativa para quitar).','Type a whole amount other than 0 (negative to take).'),
+  reason:t('El motivo admite hasta 200 caracteres.','The reason allows up to 200 characters.'),range:t('El saldo quedaría por debajo de 0 o por encima del máximo.','The balance would go below 0 or above the maximum.')};
+ const error=a.error?'<p class="history-feedback error" role="alert">'+esc(messages[a.error]??a.error)+'</p>':'';
+ const done=a.done?'<p class="history-feedback" role="status">'+esc(a.done)+'</p>':'';
+ const review=a.review?'<div class="cash-shop-coin-review" role="group" aria-label="'+t('Revisión','Review')+'"><p><strong>'+coin(a.review.before.coinType)+'</strong>: '
+  +amount(a.review.before.balance)+' → <strong>'+amount(a.review.after.balance)+'</strong> ('+(a.review.before.online?t('cuenta conectada: se cambia en el juego','account online: changed in the game'):t('cuenta desconectada: se cambia el saldo guardado','account offline: the saved balance changes'))+')</p>'
+  +'<p class="history-section-heading">'+t('Si el saldo cambia antes de confirmar, OpenMU rechaza el cambio.','If the balance changes before you confirm, OpenMU refuses the change.')+'</p>'
+  +'<button type="button" class="button primary" data-cash-coin-apply'+(a.busy?' disabled':'')+'>'+t('Confirmar','Confirm')+'</button> <button type="button" class="button" data-cash-coin-cancel'+(a.busy?' disabled':'')+'>'+t('Cancelar','Cancel')+'</button></div>':'';
+ return '<form class="cash-shop-coin-form" data-cash-coin-form><fieldset'+(a.busy||a.review?' disabled':'')+'><legend>'+t('Ajustar saldo','Adjust balance')+'</legend>'
+  +'<label>'+t('Moneda','Currency')+'<select name="coinType">'+options+'</select></label>'
+  +'<label>'+t('Cantidad (+ suma, − quita)','Amount (+ adds, − takes)')+'<input name="amount" inputmode="numeric" maxlength="16" value="'+esc(a.amount)+'"></label>'
+  +'<label>'+t('Motivo (opcional)','Reason (optional)')+'<input name="reason" maxlength="200" value="'+esc(a.reason)+'"></label>'
+  +'<button class="button primary" type="submit">'+t('Revisar','Review')+'</button></fieldset></form>'+error+review+done;
+}
+
+async function coinPost(body){
+ const response=await fetch('/api/studio-cash-shop/coins',{method:'POST',credentials:'same-origin',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+ const data=await response.json().catch(()=>null);
+ if(response.status===401||response.status===428)state.failure=response.status;
+ if(!response.ok)throw new Error(data?.error||'HTTP '+response.status);
+ return data;
+}
+
+async function reviewAdjustment(form){
+ const a=state.adjust,data=new FormData(form);
+ a.coinType=String(data.get('coinType')??'');a.amount=String(data.get('amount')??'');a.reason=String(data.get('reason')??'');a.error='';a.done='';
+ let adjustment;
+ try{adjustment=readCoinAdjustment(a,state.result);}catch(error){a.error=error.message;render('[data-cash-coin-form] input[name="amount"]');return;}
+ a.busy=true;render();
+ try{
+  a.request=coinAdjustmentRequest({loginName:state.result.loginName,accountId:state.result.accountId},adjustment,crypto.randomUUID());
+  const review=await coinPost(a.request);
+  if(review?.before?.coinType!==adjustment.coinType||review?.after?.balance!==review.before.balance+adjustment.amount)throw new Error(t('OpenMU no devolvió el saldo exacto.','OpenMU did not return the exact balance.'));
+  a.review={...review};
+ }catch(error){a.error=error.message;a.request=null;}
+ a.busy=false;render('[data-cash-coin-apply]');
+}
+
+async function applyAdjustment(){
+ const a=state.adjust;if(!a.request||!a.review)return;
+ a.busy=true;render();
+ try{
+  const done=await coinPost({...a.request,apply:true,confirmationToken:a.review.confirmationToken});
+  if(done?.status!=='applied')throw new Error(t('OpenMU no confirmó el cambio. Revisa Auditoría antes de repetir.','OpenMU did not confirm the change. Check Audit before repeating.'));
+  a.done=t('Aplicado: ','Applied: ')+coins[done.after.coinType]+' '+done.before.balance.toLocaleString(locale())+' → '+done.after.balance.toLocaleString(locale())+'.';
+  a.amount='';a.reason='';a.review=null;a.request=null;a.busy=false;
+  await read();return;
+ }catch(error){a.error=error.message;a.review=null;a.request=null;}
+ a.busy=false;render();
 }
 
 function render(focus=''){
@@ -140,7 +197,7 @@ async function read(focus='',selectedId=null){
   const query=isBalances?new URLSearchParams({loginName:account,accountId}):new URLSearchParams({offset:String(state.offset),...(state.query?{text:state.query}:{}),...(state.sale?{onSale:state.sale}:{})});
   const [response,session]=await Promise.all([
    fetch('/api/studio-cash-shop/'+(isBalances?'balances':'catalog')+'?'+query,{cache:'no-store'}),
-   isBalances?null:fetch('/api/session',{cache:'no-store'}),
+   fetch('/api/session',{cache:'no-store'}),
   ]);
   const permissions=session?.ok?await session.json():null;
   if(generation===readGeneration)state.preview=permissions?.preview!==false;
@@ -155,6 +212,7 @@ async function read(focus='',selectedId=null){
 }
 
 root.addEventListener('submit',event=>{
+ if(event.target instanceof HTMLFormElement&&event.target.matches('[data-cash-coin-form]')){event.preventDefault();void reviewAdjustment(event.target);return;}
  if(!(event.target instanceof HTMLFormElement)||!event.target.matches('.cash-shop-filters'))return;
  event.preventDefault();
  const data=new FormData(event.target);
@@ -166,6 +224,8 @@ root.addEventListener('change',event=>{if(event.target.matches('.cash-shop-filte
 root.addEventListener('click',event=>{
  const button=event.target.closest('button');if(!button)return;
  if(button.hasAttribute('data-studio-recheck')){void read('[data-cash-refresh]',preferredPackage);return;}
+ if(button.hasAttribute('data-cash-coin-apply')){void applyAdjustment();return;}
+ if(button.hasAttribute('data-cash-coin-cancel')){state.adjust.review=null;state.adjust.request=null;render('[data-cash-coin-form] input[name="amount"]');return;}
  if(button.hasAttribute('data-cash-refresh'))void read('[data-cash-refresh]',state.result?.packages?.[state.selected]?.id??preferredPackage);
  if(button.hasAttribute('data-cash-page')){state.offset=Number(button.dataset.cashPage);void read('[data-cash-package="0"]');}
  if(button.hasAttribute('data-cash-package')){state.selected=Number(button.dataset.cashPackage);render('[data-cash-package="'+state.selected+'"]');}

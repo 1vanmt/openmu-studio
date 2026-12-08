@@ -25,7 +25,7 @@ const requestKeys:Record<string,string[]>={
  itemRemove:['payload'],item:['itemId','level','vault','fenrirVariant','skill','luck','optionLevel','excellentOptions','ancientSetId','ancientBonusLevel'],
  itemBatch:['itemId','level','quantity','vault'],
  equipment:['payload'],equipmentAncient:['payload'],equipmentHarmony:['payload'],equipmentSockets:['payload'],inventoryMove:['payload'],progression:['payload','level','masterLevel','levelUpPoints','masterLevelUpPoints'],
- stats:['changes'],teleport:['mapNumber','x','y'],level:['level'],
+ stats:['changes'],teleport:['mapNumber','x','y'],level:['level'],zen:['amount'],
  characterStats:['changes','managementFingerprint'],characterStatsReset:['payload','managementFingerprint'],characterProgression:['payload','managementFingerprint'],characterSkill:['payload','managementFingerprint'],
  characterMasterSkill:['payload','managementFingerprint'],characterQuestCancel:['payload','managementFingerprint'],characterEvolution:['payload','managementFingerprint'],
  worldRate:['configurationId','rate','value','serverId'],worldDrop:['configurationId','groupId','chance','addItemId','removeItemId'],
@@ -304,7 +304,7 @@ export async function verifyOperationSaved(receipt:OperationReceipt,call:Call,wo
  if(!sameIdentity(saved.identity,receipt.identity))throw new Error('La cuenta o el personaje guardados ya no corresponden al destinatario original.');
  const proof=(receipt as any).proof;
  if(proof?.legacyLive===true) {
-  if(!['item','teleport','level'].includes(request.action))throw new Error('Clasificación live no válida.');
+  if(!['item','teleport','level','zen'].includes(request.action))throw new Error('Clasificación live no válida.');
   if(saved.management.online) {const response=await call('players_get',{characterName:receipt.identity!.characterName}),player=response?.player;if(player?.characterId!==receipt.identity!.characterId||player?.account!==receipt.identity!.accountName||player?.character!==receipt.identity!.characterName)throw new Error('La sesión live no corresponde a la identidad original.');}
   // The established live API has no Inventory read; preserve its successful-receipt
   // semantics explicitly, never use this exception for modern offline Studio.

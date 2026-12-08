@@ -1,5 +1,5 @@
 import {expect,test} from 'bun:test';
-import {trend,seriesChart,holderRows,formatChange} from './public/studio/economy-model.js';
+import {trend,seriesChart,holderRows,formatChange,totalZenReader,vaultZen} from './public/studio/economy-model.js';
 import {OPENMU_TASKS,openMuTasksPanel} from './public/studio/openmu-tasks.js';
 
 const now=new Date('2026-12-10T00:00:00Z');
@@ -31,4 +31,15 @@ test('OpenMU task links stay on the local panel and escape their text',()=>{
  const html=openMuTasksPanel('es','http://127.0.0.1:8090',(v:string)=>String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;'));
  expect(OPENMU_TASKS.every(([path])=>/^\/[a-z-]+$/.test(path))).toBe(true);
  expect((html.match(/href="http:\/\/127\.0\.0\.1:8090\//g)??[]).length).toBe(OPENMU_TASKS.length);
+});
+
+test('total Zen includes the Vault and leaves out older samples without it',()=>{
+ const mixed=[...samples.slice(0,3),{at:'2026-12-09T06:00:00Z',zen:125,characterZen:25,vaultZen:100,jewels:{}},{at:'2026-12-09T12:00:00Z',zen:140,characterZen:30,vaultZen:110,jewels:{}}];
+ const total=totalZenReader(mixed);
+ expect(trend(mixed,total,{now})).toEqual({latest:140,change:15,since:'2026-12-09T06:00:00Z'});
+ expect(seriesChart(mixed,total,{now}).samples).toBe(2);
+ expect(trend(mixed,vaultZen,{now})).toMatchObject({latest:110,change:10});
+ // Before any Vault sample, the old character totals still show.
+ expect(trend(samples,totalZenReader(samples),{now}).latest).toBe(25);
+ expect(trend(samples,vaultZen,{now}).latest).toBeNull();
 });
