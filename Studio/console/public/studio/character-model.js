@@ -32,20 +32,28 @@ export function statsRequest(data,values){
  if(!Object.keys(changes).length)throw new Error('Los valores ya coinciden con la ficha guardada.');
  return {...body,changes};
 }
-/** What a Stats reset does: every raised Stat back to the class start value, the difference to Points. */
+/**
+ * What a Stats reset does: every raised Stat back to the class start value. OpenMU only keeps Fruit totals, so the
+ * returned Points are raised Stats − plus-Fruit points + minus-Fruit points, and both Fruit counters return to 0.
+ */
 export function statsResetPlan(data){
- const stats={},changes=[];let returned=0;
+ const stats={},changes=[];let raised=0;
  for(const key of CHARACTER_STAT_KEYS){
   const stat=data.snapshot.stats.find(s=>s.key===key),start=data.rules?.stats?.find(s=>s.key===key)?.baseValue;
   if(!Number.isInteger(stat?.value)||start===null||start===undefined)continue;
   if(!Number.isInteger(start)||start<0||start>65535)throw new Error('OpenMU no ofrece el valor inicial de '+CHARACTER_STAT_LABELS[key]+'. Actualiza OpenMU.');
-  if(stat.value>start){stats[key]=start;returned+=stat.value-start;changes.push([key,stat.value,start]);}
+  if(stat.value>start){stats[key]=start;raised+=stat.value-start;changes.push([key,stat.value,start]);}
  }
  if(!data.rules?.stats?.some(s=>Number.isInteger(s.baseValue)))throw new Error('Esta versión de OpenMU no ofrece los valores iniciales de la clase. Actualiza OpenMU.');
- if(!returned)throw new Error('Los Stats ya están en los valores iniciales de la clase.');
+ if(!raised)throw new Error('Los Stats ya están en los valores iniciales de la clase.');
+ const fruits=data.snapshot.fruitPoints;
+ if(!fruits||Object.keys(fruits).sort().join(',')!=='used,usedNegative')throw new Error('Esta versión de OpenMU no ofrece los Fruit points guardados. Actualiza OpenMU.');
+ if(!Number.isInteger(fruits.used)||!Number.isInteger(fruits.usedNegative)||fruits.used<0||fruits.usedNegative<0)throw new Error('Los Fruit points guardados no son válidos. Revisa el personaje antes de reiniciar Stats.');
+ const returned=raised-fruits.used+fruits.usedNegative;
+ if(returned<0)throw new Error(`Los Fruit points guardados (${fruits.used} usados) superan los Stats subidos (${raised}). Los datos guardados no son coherentes; revisa el personaje antes de reiniciar Stats.`);
  const points=data.snapshot.progression.levelUpPoints+returned;
  if(points>65535)throw new Error('Los Points devueltos superarían 65535.');
- return {stats,changes,returned,points};
+ return {stats,changes,raised,fruitUsed:fruits.used,fruitUsedNegative:fruits.usedNegative,returned,points};
 }
 export function statsResetRequest(data){statsResetPlan(data);return {...base(data,'characterStatsReset'),payload:{}};}
 export function progressionRequest(data,values){
@@ -115,7 +123,11 @@ export function verifyCharacterPreview(result,body,data,language='es'){
   for(const [key,old,value]of plan.changes){const stat=expected.stats.find(s=>s.key===key);stat.value=value;expected.attributes.find(a=>a.id===stat.attributeId).value=value;fields[CHARACTER_STAT_LABELS[key]]=`${old} → ${value}`;}
   if(!p||p.levelUpPoints!==plan.points)throw new Error('OpenMU no devolvió los Points esperados.');
   fields['Points']=`${expected.progression.levelUpPoints} → ${plan.points}`;
+  fields[language==='en'?'Fruit points not returned':'Fruit points no devueltos']=String(plan.fruitUsed);
+  fields[language==='en'?'Minus Fruit points returned':'Fruit points de resta devueltos']=String(plan.fruitUsedNegative);
+  fields[language==='en'?'Fruit counters':'Contadores de Fruits']=`${plan.fruitUsed} / ${plan.fruitUsedNegative} → 0 / 0`;
   expected.progression.levelUpPoints=plan.points;
+  expected.fruitPoints={used:0,usedNegative:0};
  }else if(action==='progression'){
   progressionRequest(data,body.payload);const p=after.management?.progression;
   if(!p||Object.keys(p).length!==6||!['experience','masterExperience'].every(k=>typeof p[k]==='string'&&/^\d+$/.test(p[k])))throw new Error('La vista previa no incluye EXP exacta calculada por OpenMU.');
