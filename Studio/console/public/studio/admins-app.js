@@ -264,10 +264,12 @@ export function mountAdmins(root,fetcher=fetch){
    if(disposed)return;
    state.pending=null;state.editor=null;
    if(result.createdKey){state.createdKey={name:result.name,key:result.createdKey,copied:null};}
-   state.result={tone:'good',message:pending.kind==='own'
-    ?t('Contraseña cambiada. OpenMU cerró tus sesiones: vuelve a conectar OpenMU para seguir.','Password changed. OpenMU ended your sessions: connect OpenMU again to continue.')
-    :t('Cambio aplicado y registrado en Auditoría.','Change applied and recorded in Audit.')};
-   if(pending.kind==='own'){state.accessStatus=428;state.busy=false;draw();return;}
+   // state/local.json keeps the old OpenMU password of the local access; Studio never rewrites that file.
+   const localFile=result.localPasswordStale===true?' '+t('Importante: state/local.json todavía tiene la contraseña anterior en AdminPassword. Actualízala allí y reinicia Studio; hasta entonces Studio no la usa para entrar en OpenMU.','Important: state/local.json still has the old password in AdminPassword. Update it there and restart Studio; until then Studio does not use it to sign in to OpenMU.'):'';
+   state.result={tone:localFile?'error':'good',message:(pending.kind==='own'
+    ?t('Contraseña cambiada. OpenMU y Studio cerraron tus sesiones: vuelve a entrar en Studio con la contraseña nueva.','Password changed. OpenMU and Studio ended your sessions: sign in to Studio again with the new password.')
+    :t('Cambio aplicado y registrado en Auditoría.','Change applied and recorded in Audit.'))+localFile};
+   if(pending.kind==='own'){state.accessStatus=401;state.busy=false;draw();return;}
    state.busy=false;
    await load();
   }catch(error){

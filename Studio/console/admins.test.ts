@@ -183,3 +183,26 @@ test('an empty list explains that the bootstrap user is managed in the configura
  const stored=checkUserList(userList([user(self,{isSelf:true}),user(other)]));
  expect(renderAdminsPage({tab:'users',users:stored,keys:null,me:null,loading:false,busy:false,failure:null,accessStatus:0,pending:null,result:null,editor:null,createdKey:null},{t})).not.toContain('admins-bootstrap-note');
 });
+test('applied user changes and own password changes report back so Studio can end those sessions',async()=>{
+ const reply=(value:any,status=200)=>Response.json(value,{status});
+ const seen:any[]=[];
+ const onApplied=(path:string,result:any)=>{seen.push([path,result.action,result.userId]);return {studioSessionsEnded:1};};
+ const applied=async()=>json({status:'applied',action:'delete',userId:other,loginName:'admin2',role:'Administrator'});
+ const response=await handleStudioAdmins(request(undefined,undefined,'POST',{action:'delete',userId:other,operationId:op,apply:true,confirmationToken:token}),
+  new URL('http://127.0.0.1:8091/api/studio-admins/users/change'),{json:reply,fetcher:applied as any,onApplied});
+ expect(await response!.json()).toEqual({status:'applied',action:'delete',userId:other,loginName:'admin2',studioSessionsEnded:1});
+ const own=async()=>json({status:'applied',action:'ownPassword',userId:self,loginName:'admin1',signInAgain:true});
+ const ownResponse=await handleStudioAdmins(request(undefined,undefined,'POST',{operationId:op,apply:true,confirmationToken:token,currentPassword:'old password!',newPassword:'twelve chars!'}),
+  new URL('http://127.0.0.1:8091/api/studio-admins/me/password'),{json:reply,fetcher:own as any,onApplied:()=>({localPasswordStale:true})});
+ const ownBody=await ownResponse!.json();
+ expect(ownBody).toMatchObject({status:'applied',localPasswordStale:true});
+ expect(JSON.stringify(ownBody)).not.toContain('twelve');
+ // Reviews are not applied changes: nothing is ended for them.
+ const review=async()=>json({change:{action:'delete',userId:other,loginName:'admin2',beforeRole:'Administrator',afterRole:'Administrator',isTwoFactorEnabled:false,endsSessions:true},confirmationToken:token,expiresAt:future()});
+ await handleStudioAdmins(request(undefined,undefined,'POST',{action:'delete',userId:other,operationId:op,apply:false}),new URL('http://127.0.0.1:8091/api/studio-admins/users/change'),{json:reply,fetcher:review as any,onApplied});
+ expect(seen).toEqual([['users/change','delete',other]]);
+ // A failing hook never hides that OpenMU applied the change.
+ const kept=await handleStudioAdmins(request(undefined,undefined,'POST',{action:'delete',userId:other,operationId:op,apply:true,confirmationToken:token}),
+  new URL('http://127.0.0.1:8091/api/studio-admins/users/change'),{json:reply,fetcher:applied as any,onApplied:()=>{throw new Error('disk');}});
+ expect(kept!.status).toBe(200);
+});
