@@ -12050,10 +12050,10 @@ index 0000000000000000000000000000000000000000..97a9304cd44b71c1c0cda6c89f0ef649
 +}
 diff --git a/src/Web/AdminPanel.Operations/CharacterManagement.cs b/src/Web/AdminPanel.Operations/CharacterManagement.cs
 new file mode 100644
-index 0000000000000000000000000000000000000000..47ba66fbefd4ec6bee05ee575578e445a8ebc522
+index 0000000000000000000000000000000000000000..7f53f6bf3b5dfdc6be571425425ce15d33310a8b
 --- /dev/null
 +++ b/src/Web/AdminPanel.Operations/CharacterManagement.cs
-@@ -0,0 +1,105 @@
+@@ -0,0 +1,179 @@
 +// <copyright file="CharacterManagement.cs" company="MUnique">
 +// Licensed under the MIT License. See LICENSE file in the project root for full license information.
 +// </copyright>
@@ -12081,6 +12081,80 @@ index 0000000000000000000000000000000000000000..47ba66fbefd4ec6bee05ee575578e445
 +        ["energy"] = Stats.BaseEnergy,
 +        ["leadership"] = Stats.BaseLeadership,
 +    };
++
++    /// <summary>The class start value of a Stat the player can raise, or null when the class has no such Stat.</summary>
++    /// <param name="character">The character.</param>
++    /// <param name="definition">The base attribute.</param>
++    internal static int? ClassBaseValue(Character character, AttributeDefinition definition)
++    {
++        var stat = character.CharacterClass?.StatAttributes.FirstOrDefault(s => s.Attribute?.Id == definition.Id);
++        return stat is { IncreasableByPlayer: true } && float.IsFinite(stat.BaseValue) && stat.BaseValue >= 0 && stat.BaseValue <= ushort.MaxValue && stat.BaseValue == MathF.Truncate(stat.BaseValue)
++            ? (int)stat.BaseValue
++            : null;
++    }
++
++    /// <summary>
++    /// Plans a Stats reset: every Stat the player raised goes back to the class start value and the
++    /// difference returns to Points, in one change. Level, Experience, Master progression, Skills and Items stay.
++    /// </summary>
++    /// <param name="character">The character.</param>
++    /// <returns>The new Stat values and the complete progression object with the returned Points.</returns>
++    internal static (JsonObject Stats, JsonObject Progression) PlanStatsReset(Character character)
++    {
++        if (character.CharacterClass is null)
++        {
++            throw new AdminOperationException("A Stats reset requires a character class.", AdminOperationErrorKind.InvalidInput);
++        }
++
++        var stats = new JsonObject();
++        long returned = 0;
++        foreach (var (key, definition) in StatsByKey)
++        {
++            var baseValue = ClassBaseValue(character, definition);
++            var attribute = character.Attributes.SingleOrDefault(a => a.Definition.Id == definition.Id);
++            if (baseValue is not { } start || attribute is null)
++            {
++                continue;
++            }
++
++            if (!float.IsFinite(attribute.Value) || attribute.Value != MathF.Truncate(attribute.Value) || attribute.Value < 0)
++            {
++                throw new AdminOperationException($"The saved {key} value is not a whole number; reconcile it before a Stats reset.", AdminOperationErrorKind.InvalidInput);
++            }
++
++            if (attribute.Value > start)
++            {
++                returned += (long)attribute.Value - start;
++                stats[key] = start;
++            }
++        }
++
++        if (stats.Count == 0)
++        {
++            throw new AdminOperationException("Stats are already at the class start values; there are no Points to return.", AdminOperationErrorKind.InvalidInput);
++        }
++
++        var points = (long)character.LevelUpPoints + returned;
++        if (points > CharacterProgression.MaximumPoints)
++        {
++            throw new AdminOperationException($"The returned Points would exceed {CharacterProgression.MaximumPoints}; the game cannot show that balance.", AdminOperationErrorKind.InvalidInput);
++        }
++
++        var snapshot = CharacterProgression.Snapshot(character);
++        if (snapshot["level"] is null || snapshot["masterLevel"] is null)
++        {
++            throw new AdminOperationException("This character's Level or Master Level cannot be read as a plain value (for example Master progress without a Master Level). Review its Progreso before a Stats reset.", AdminOperationErrorKind.InvalidInput);
++        }
++
++        var progression = new JsonObject
++        {
++            ["level"] = snapshot["level"]?.GetValue<float>() is { } level ? (int)level : null,
++            ["masterLevel"] = snapshot["masterLevel"]?.GetValue<float>() is { } masterLevel ? (int)masterLevel : null,
++            ["levelUpPoints"] = (int)points,
++            ["masterLevelUpPoints"] = character.MasterLevelUpPoints,
++        };
++        return (stats, progression);
++    }
 +
 +    /// <summary>Reads only exact persisted values; no UI calculation changes the saved state.</summary>
 +    /// <param name="character">The character.</param>
@@ -12120,7 +12194,7 @@ index 0000000000000000000000000000000000000000..47ba66fbefd4ec6bee05ee575578e445
 +            rules = new
 +            {
 +                maximumZen = configuration.MaximumInventoryMoney,
-+                stats = StatsByKey.Select(pair => new { key = pair.Key, maximum = Math.Min(ushort.MaxValue, character.Attributes.SingleOrDefault(a => a.Definition.Id == pair.Value.Id)?.Definition.MaximumValue ?? ushort.MaxValue) }),
++                stats = StatsByKey.Select(pair => new { key = pair.Key, maximum = Math.Min(ushort.MaxValue, character.Attributes.SingleOrDefault(a => a.Definition.Id == pair.Value.Id)?.Definition.MaximumValue ?? ushort.MaxValue), baseValue = ClassBaseValue(character, pair.Value) }),
 +                progression = new { levelAttributeId = Stats.Level.Id, masterLevelAttributeId = Stats.MasterLevel.Id, maximumLevel = configuration.MaximumLevel, maximumMasterLevel = configuration.MaximumMasterLevel, maximumPoints = CharacterProgression.MaximumPoints, isMasterClass = character.CharacterClass?.IsMasterClass ?? false, allowDecrease = false },
 +            },
 +            skillCatalog = CharacterSkills.Catalog(character, account, configuration, skillOffset),
@@ -13439,7 +13513,7 @@ index 0000000000000000000000000000000000000000..da16517346e399f9c26ce056da1e5fbb
 +    private sealed record CatalogResult(bool Eligible, bool CanClear, bool CurrentValid, string? Reason, int MaximumCount, Choice[] Choices, IncreasableItemOption[] AllSeedOptions, IncreasableItemOption? EligibleBonus, bool CanPreserveBonus, string Fingerprint);
 +}
 diff --git a/src/Web/AdminPanel.Operations/CharacterWriteOperations.cs b/src/Web/AdminPanel.Operations/CharacterWriteOperations.cs
-index f05c8c9e447bb6b56aca92bc7dcbad3fab8d53c3..40768503d31df0534aeabd00858996ade0805c83 100644
+index f05c8c9e447bb6b56aca92bc7dcbad3fab8d53c3..58350ac0775252c75da3ddea5b5f0708231ae89e 100644
 --- a/src/Web/AdminPanel.Operations/CharacterWriteOperations.cs
 +++ b/src/Web/AdminPanel.Operations/CharacterWriteOperations.cs
 @@ -12,9 +12,12 @@ using System.Threading;
@@ -13628,7 +13702,7 @@ index f05c8c9e447bb6b56aca92bc7dcbad3fab8d53c3..40768503d31df0534aeabd00858996ad
              account = await edit.GetAccountByCharacterNameAsync(characterName, cancellationToken).ConfigureAwait(false)
                  ?? throw new AdminOperationException("Character no longer exists.");
              var character = account.Characters.Single(c => c.Name == characterName);
-@@ -135,23 +226,277 @@ public sealed class CharacterWriteOperations(IPersistenceContextProvider persist
+@@ -135,23 +226,293 @@ public sealed class CharacterWriteOperations(IPersistenceContextProvider persist
                  await executor.RequireAsync(AdminRoles.Administrator, cancellationToken).ConfigureAwait(false);
              }
  
@@ -13655,6 +13729,7 @@ index f05c8c9e447bb6b56aca92bc7dcbad3fab8d53c3..40768503d31df0534aeabd00858996ad
              var changes = ConfigurationPatch.Parse(patch);
 +            var managementRequested = changes.ContainsKey("management") || studioProgress is not null;
 +            string? managementAction = null;
++            var statsReset = false;
 +            CharacterSkills.Plan? skillPlan = null;
 +            CharacterMasterSkills.Plan? masterPlan = null;
 +            CharacterQuestState? questPlan = null;
@@ -13707,9 +13782,9 @@ index f05c8c9e447bb6b56aca92bc7dcbad3fab8d53c3..40768503d31df0534aeabd00858996ad
 +                }
 +
 +                managementAction = management.First().Key;
-+                if (management[managementAction] is not JsonObject payload || managementAction is not ("stats" or "progression" or "skill"))
++                if (management[managementAction] is not JsonObject payload || managementAction is not ("stats" or "progression" or "skill" or "statsReset"))
 +                {
-+                    throw new AdminOperationException("Management allows only stats, progression or skill; Quests are read-only.", AdminOperationErrorKind.InvalidInput);
++                    throw new AdminOperationException("Management allows only stats, statsReset, progression or skill; Quests are read-only.", AdminOperationErrorKind.InvalidInput);
 +                }
 +
 +                if (managementAction == "stats")
@@ -13721,6 +13796,19 @@ index f05c8c9e447bb6b56aca92bc7dcbad3fab8d53c3..40768503d31df0534aeabd00858996ad
 +                    }
 +
 +                    changes = payload.DeepClone().AsObject();
++                }
++                else if (managementAction == "statsReset")
++                {
++                    if (payload.Count != 0)
++                    {
++                        throw new AdminOperationException("statsReset takes an empty object: the server computes the class start values and Points.", AdminOperationErrorKind.InvalidInput);
++                    }
++
++                    // Stats and Points change together in one transaction, so no Point can be lost between two edits.
++                    var (resetStats, resetProgression) = CharacterManagement.PlanStatsReset(character);
++                    changes = resetStats;
++                    changes["progression"] = resetProgression;
++                    statsReset = true;
 +                }
 +                else if (managementAction == "progression")
 +                {
@@ -13759,7 +13847,7 @@ index f05c8c9e447bb6b56aca92bc7dcbad3fab8d53c3..40768503d31df0534aeabd00858996ad
 +            JsonObject? progression = null;
 +            if (changes.ContainsKey("progression"))
 +            {
-+                if (changes.Count != 1 || changes["progression"] is not JsonObject progressionPatch || itemId is not null)
++                if ((changes.Count != 1 && !statsReset) || changes["progression"] is not JsonObject progressionPatch || itemId is not null)
 +                {
 +                    throw new AdminOperationException("Progression must be an exclusive object patch.", AdminOperationErrorKind.InvalidInput);
 +                }
@@ -13812,7 +13900,9 @@ index f05c8c9e447bb6b56aca92bc7dcbad3fab8d53c3..40768503d31df0534aeabd00858996ad
 +            if (progression is not null)
 +            {
 +                after["progression"] = progression.DeepClone();
-+                after["progressionPolicy"] = "Experience is preserved when a Level is unchanged and set to the configured threshold when it rises. Points are explicit remaining balances. Stats, Skills, Equipment and Resets are preserved. Lowering levels is not supported. This is not a gameplay Reset or quest completion.";
++                after["progressionPolicy"] = statsReset
++                    ? "Stats reset: every Stat the player raised returns to the class start value and the difference is added to Points. Level, Experience, Master progression, Skills, Equipment, Resets and used Fruit points are preserved. This is not a gameplay Reset."
++                    : "Experience is preserved when a Level is unchanged and set to the configured threshold when it rises. Points are explicit remaining balances. Stats, Skills, Equipment and Resets are preserved. Lowering levels is not supported. This is not a gameplay Reset or quest completion.";
 +                foreach (var attribute in after["stats"]!.AsArray().OfType<JsonObject>())
 +                {
 +                    var id = attribute["id"]!.GetValue<Guid>();
@@ -13911,7 +14001,7 @@ index f05c8c9e447bb6b56aca92bc7dcbad3fab8d53c3..40768503d31df0534aeabd00858996ad
  
                  storage = vault ? account.Vault : character.Inventory;
                  if (storage is null)
-@@ -174,26 +519,80 @@ public sealed class CharacterWriteOperations(IPersistenceContextProvider persist
+@@ -174,26 +535,80 @@ public sealed class CharacterWriteOperations(IPersistenceContextProvider persist
                  }
  
                  before["storage"] = JsonSerializer.SerializeToNode(storage.Items.OrderBy(i => i.ItemSlot).Select(i => new { id = i.GetId(), i.ItemSlot, definitionId = i.Definition?.GetId(), i.Level, i.Durability }));
@@ -13997,7 +14087,7 @@ index f05c8c9e447bb6b56aca92bc7dcbad3fab8d53c3..40768503d31df0534aeabd00858996ad
                      foreach (var (field, value) in changes)
                      {
                          var number = value!.GetValue<int>();
-@@ -223,19 +622,38 @@ public sealed class CharacterWriteOperations(IPersistenceContextProvider persist
+@@ -223,19 +638,38 @@ public sealed class CharacterWriteOperations(IPersistenceContextProvider persist
                          }
                      }
  
@@ -14037,7 +14127,7 @@ index f05c8c9e447bb6b56aca92bc7dcbad3fab8d53c3..40768503d31df0534aeabd00858996ad
          }
          catch (Exception exception)
          {
-@@ -245,7 +663,7 @@ public sealed class CharacterWriteOperations(IPersistenceContextProvider persist
+@@ -245,7 +679,7 @@ public sealed class CharacterWriteOperations(IPersistenceContextProvider persist
          try
          {
              // Also release after a lost reserve response; ownership checking makes this safe for online accounts.
