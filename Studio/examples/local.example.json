@@ -1,4 +1,5 @@
 {
+  "ServerName": "Mi servidor",
   "AdminUser": "studio-local",
   "AdminPassword": "REPLACE_WITH_YOUR_LOCAL_PASSWORD",
   "ConsoleApiKey": "REPLACE_WITH_THE_OPENMU_OPERATOR_KEY",

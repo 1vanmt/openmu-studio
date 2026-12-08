@@ -2,6 +2,7 @@
 # never prints the password or the key. Works on Windows PowerShell 5.1 and PowerShell 7.
 param(
     [string]$AdminUser,
+    [string]$ServerName = 'OpenMU',
     [int]$OpenMuPort = 8090
 )
 $ErrorActionPreference = 'Stop'
@@ -28,6 +29,7 @@ if (-not $shell) { $shell = Join-Path $env:SystemRoot 'System32\WindowsPowerShel
 
 New-Item -ItemType Directory -Force -Path $state, (Join-Path $studio 'logs') | Out-Null
 $json = [ordered]@{
+    ServerName = $ServerName
     AdminUser = $AdminUser
     AdminPassword = $password
     ConsoleApiKey = $key

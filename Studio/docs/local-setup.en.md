@@ -50,7 +50,7 @@ MUnique, sven-n and the OpenMU contributors maintain the server, the original ad
 
 ## Set up Studio
 
-1. In the Studio folder run `powershell -ExecutionPolicy Bypass -File tools/setup-local.ps1`. It asks for the OpenMU Administrator user, its password and the Operator key without echoing them. It creates `state`, `logs` and `state/local.json` in UTF-8 without BOM. If OpenMU does not listen on 8090, add `-OpenMuPort <port>`. It never overwrites an existing `state/local.json`.
+1. In the Studio folder run `powershell -ExecutionPolicy Bypass -File tools/setup-local.ps1`. It asks for the OpenMU Administrator user, its password and the Operator key without echoing them. It creates `state`, `logs` and `state/local.json` in UTF-8 without BOM. If OpenMU does not listen on 8090, add `-OpenMuPort <port>`. With `-ServerName "<name>"` Studio shows your server's name in the sidebar and the tab title; you can also change `ServerName` in `state/local.json` later. It never overwrites an existing `state/local.json`.
 2. From the Studio folder run `bun run console/server.ts` and open [Studio](http://127.0.0.1:8091/studio/). Sign in with the same user. When it is also an OpenMU Administrator, Studio opens both sessions at once. Users with two-factor sign-in keep using the [OpenMU page](http://127.0.0.1:8090/login).
 3. Run `bun test ./console` in the Studio folder. Check Accounts, World configuration and Operation in the browser.
 

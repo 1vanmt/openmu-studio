@@ -1,0 +1,123 @@
+/* Studio theme: one look for every page. Loaded last, so it only restyles; layout and behavior stay in the other files. */
+:root{
+ --bg:light-dark(#fff,#13151c);
+ --side:light-dark(#f4f6fa,#0f1117);
+ --surface:light-dark(#f7f8fb,#1b1e29);
+ --surface-2:light-dark(#eef1f6,#20242f);
+ --hover:light-dark(#e9edf4,#272c39);
+ --line:light-dark(#dfe4ec,#2e3445);
+ --line-strong:light-dark(#c9d0dc,#3a4155);
+ --text:light-dark(#1f2937,#eceff6);
+ --muted:light-dark(#566176,#a3acc0);
+ --accent:light-dark(#4b46b8,#c4bcff);
+ --accent-ink:light-dark(#fff,#1d1840);
+ --soft:light-dark(#ecebff,#2a2747);
+ --gold:light-dark(#9a6b12,#e9c98a);
+ --good:light-dark(#237049,#8fdcb0);
+ --danger:light-dark(#ad2f45,#f5a3b3);
+ --warning:light-dark(#9a5d00,#f0c27a);
+ --radius:12px;
+ --radius-sm:8px;
+ --shadow:0 1px 0 #ffffff08 inset,0 8px 24px #0000002e;
+}
+
+/* Type: 14px base and lighter grey, so labels stay readable. */
+body{font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased;font-family:'Segoe UI Variable Text','Segoe UI',system-ui,-apple-system,sans-serif}
+.small,.badge,label,.eyebrow,.status,.availability,.segment-head,.section-head>span,.slot-label,.catalog-count,.inspector dl,.footer small{font-size:12px}
+.muted{color:var(--muted)}
+h2{font-size:16px;font-weight:620;letter-spacing:-.01em}
+h3{font-weight:600}
+
+/* Navigation rail: wider, so names fit on one line. */
+.studio-shell:has(>.studio-navigation),.shop-shell:has(>.studio-navigation),.history-shell:has(>.studio-navigation){grid-template-columns:248px minmax(0,1fr)}
+.studio-navigation.sidebar{background:linear-gradient(180deg,#171a26 0%,#11131b 40%,#0f1117 100%);padding:18px 12px 14px}
+.studio-navigation.sidebar .brand{margin:0 2px 16px;padding:6px}
+.studio-navigation.sidebar .brand-mark{width:36px;height:36px;border-radius:10px;border-color:#8d7fd6;background:linear-gradient(145deg,#5b4fa3,#2c2652);box-shadow:0 4px 14px #4b3f9a55}
+.studio-brand-name{font-size:15px}
+.studio-navigation .nav-label{font-size:11px;padding-inline:10px;margin-bottom:6px;color:#8e97ad}
+.studio-navigation.sidebar .nav-item{font-size:13px;min-height:38px;padding:8px 10px;column-gap:10px;grid-template-columns:18px minmax(0,1fr) auto;color:#d4dbea}
+.studio-navigation.sidebar .nav-item:hover{background:#1f2433}
+.studio-navigation.sidebar .nav-item.active{background:linear-gradient(90deg,#3a3462,#2a2747);border-color:#544c86;box-shadow:inset 3px 0 #c4bcff;font-weight:600}
+.studio-nav-caption{overflow-wrap:normal}
+.studio-navigation .studio-nav-group+.studio-nav-group{margin-top:20px}
+
+/* Top bar */
+:is(.studio-shell,.shop-shell,.history-shell):has(>.studio-navigation)>main>:is(.topbar,.shop-topbar,.history-topbar){
+ min-height:52px;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(8px);
+ position:sticky;top:0;z-index:20;font-size:13px;border-bottom:1px solid var(--line);
+}
+
+/* Page header: same height, type and buttons everywhere. */
+.studio-cover:is(.profile,.shop-heading,.history-heading,.management-heading,.ops-heading,.selection-heading){
+ min-height:128px;border-radius:16px;border-color:var(--line-strong);background:#151826;box-shadow:var(--shadow);
+ padding:22px 26px;
+}
+.studio-cover h1{font-size:clamp(26px,2.4vw,36px);font-weight:700;letter-spacing:-.03em}
+.studio-cover p{font-size:14px;color:#d5d9e6}
+.home-eyebrow,.studio-cover .eyebrow{font-size:11.5px;letter-spacing:.16em;color:var(--gold);font-weight:600}
+
+/* Buttons: one primary, one secondary, one quiet. */
+.button{min-height:36px;padding:8px 14px;border-radius:var(--radius-sm);font-size:13px;font-weight:600;border-color:var(--line-strong);background:var(--surface-2);color:var(--text);transition:background .12s,border-color .12s,box-shadow .12s}
+.button:not(:disabled):hover{background:var(--hover);border-color:#4a5268}
+.button.primary,.studio-cover .button.primary{background:var(--accent);color:var(--accent-ink);border-color:transparent;box-shadow:0 2px 10px #8c7fff33}
+.button.primary:not(:disabled):hover{opacity:1;filter:brightness(1.07)}
+.studio-cover .button:not(.primary){background:#ffffff12;border-color:#ffffff2e;color:#f3f4fa;backdrop-filter:blur(4px)}
+.studio-cover .button:not(.primary):not(:disabled):hover{background:#ffffff22}
+.button.ghost{background:transparent;border-color:transparent}
+
+/* Fields */
+input,select,textarea{background:var(--bg);border-color:var(--line-strong);border-radius:var(--radius-sm);min-height:36px;font-size:13.5px;transition:border-color .12s,box-shadow .12s}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 25%,transparent)}
+label{color:var(--muted);font-weight:500}
+
+/* Cards: one surface, radius and border. */
+:is(.home-panel,.home-tile,.history-card,.ops-panel,.shop-directory,.account-directory,.character-directory,.inspector,.rules-card,.world-panel){
+ border-radius:var(--radius);border-color:var(--line);background:var(--surface);box-shadow:var(--shadow);
+}
+.home-tile{padding:16px 18px;gap:6px}
+.home-tile-label{font-size:11.5px;letter-spacing:.08em;font-weight:600}
+.home-tile-value{font-size:28px;font-weight:650;letter-spacing:-.02em}
+.home-tile-note,.home-action small,.home-list small{font-size:12.5px}
+.home-panel{padding:18px 20px}
+.home-actions{grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr))}
+.home-panel h2{font-size:16px;font-weight:650}
+.home-action{background:var(--surface-2);border-color:var(--line);border-radius:10px;transition:border-color .12s,transform .12s}
+.home-action:hover,.home-action:focus-visible{transform:translateY(-1px)}
+a.home-tile:hover{border-color:var(--accent)}
+.account-panel-heading{background:var(--surface-2);min-height:50px}
+
+/* Tabs */
+.tabs button{font-size:13.5px;padding-bottom:12px}
+.tabs button[aria-current=page]{border-bottom-color:var(--accent);color:var(--text);font-weight:650}
+
+/* Badges and states */
+.badge{border-radius:999px;padding:3px 9px;background:var(--surface-2);border-color:var(--line)}
+
+/* OpenMU sign-in notice: one compact strip. */
+.studio-sign-in-notice{margin:12px 0;padding:12px 16px;gap:12px 20px;border-radius:var(--radius);border-color:var(--line);border-inline-start:3px solid var(--gold);background:linear-gradient(90deg,color-mix(in srgb,var(--gold) 9%,var(--surface)),var(--surface) 45%)}
+.studio-sign-in-notice h2{font-size:14.5px;margin-bottom:2px}
+.studio-sign-in-notice p{font-size:13px;color:var(--muted)}
+.studio-openmu-sign-in{display:grid;grid-template-columns:minmax(220px,1fr) auto;align-items:center}
+.studio-openmu-sign-in>:first-child{min-width:0}
+.studio-openmu-form{margin-top:8px;gap:8px}
+.studio-openmu-form label{flex:0 1 210px;min-width:150px}
+.studio-openmu-sign-in .studio-sign-in-actions .button{min-height:32px;padding:6px 11px;font-size:12.5px}
+@media(max-width:1100px){.studio-openmu-sign-in{grid-template-columns:1fr}}
+
+/* Tables */
+.comp-table th{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600}
+.comp-table tr:hover td{background:color-mix(in srgb,var(--surface-2) 60%,transparent)}
+
+/* Dialogs */
+dialog{border-radius:16px;border-color:var(--line-strong);background:var(--surface);box-shadow:0 30px 120px #000a}
+
+/* Scrollbars */
+*{scrollbar-width:thin;scrollbar-color:#3a4155 transparent}
+
+@media(max-width:1150px){
+ .studio-shell:has(>.studio-navigation),.shop-shell:has(>.studio-navigation),.history-shell:has(>.studio-navigation){grid-template-columns:200px minmax(0,1fr)}
+ .studio-navigation.sidebar .nav-item{font-size:13px}
+}
+@media(max-width:850px){
+ .studio-shell:has(>.studio-navigation),.shop-shell:has(>.studio-navigation),.history-shell:has(>.studio-navigation){grid-template-columns:minmax(0,1fr)}
+}

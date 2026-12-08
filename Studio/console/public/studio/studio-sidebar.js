@@ -11,10 +11,40 @@ const sectionMarks={
 const navAttributes={items:'data-studio-navigation',world:'data-navigation',shops:'data-shop-navigation'};
 const safeWorldPath=value=>typeof value==='string'&&/^\/studio\/world\/\?[-A-Za-z0-9_%=&]+$/.test(value)?value:'/studio/world/';
 const escape=value=>String(value).replace(/&/g,'&amp;');
+const escapeText=value=>String(value).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
+// Server name and OpenMU port come from /api/session; the last values are kept so the next page paints them at once.
+const brandKey='studio-brand';
+function cachedBrand(){
+ try{const value=JSON.parse(globalThis.localStorage?.getItem(brandKey)??'null');
+  return {name:typeof value?.name==='string'&&value.name?value.name.slice(0,32):'OpenMU',port:Number.isInteger(value?.port)&&value.port>0&&value.port<65536?value.port:8090};}
+ catch{return {name:'OpenMU',port:8090};}
+}
+function applyBrand({name,port}){
+ for(const node of document.querySelectorAll('.studio-brand-name'))node.firstChild.nodeValue=name;
+ for(const node of document.querySelectorAll('[data-studio-destination=openMuPanel]')){const url=new URL(node.href);url.port=String(port);node.href=url.href;}
+ brandName=name;fixTitle();
+ const title=document.querySelector('title');
+ if(title&&!title.dataset.studioBrand){title.dataset.studioBrand='1';new MutationObserver(fixTitle).observe(title,{childList:true});}
+}
+let brandName='OpenMU';
+function fixTitle(){const next=document.title.replace(/^[^·]{1,40}? Studio · /,brandName+' Studio · ');if(next!==document.title)document.title=next;}
+let brandRequest=null;
+function refreshBrand(){
+ if(typeof document==='undefined'||brandRequest)return;
+ applyBrand(cachedBrand());
+ brandRequest=fetch('/api/session',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(session=>{
+  if(!session||typeof session.serverName!=='string')return;
+  const brand={name:session.serverName.slice(0,32)||'OpenMU',port:Number.isInteger(session.openMuPort)?session.openMuPort:8090};
+  try{globalThis.localStorage?.setItem(brandKey,JSON.stringify(brand));}catch{}
+  applyBrand(brand);
+ }).catch(()=>{});
+}
 
 export function renderStudioSidebar({active,hostname='127.0.0.1',language='es',navigation,inert=false,worldHref,shopDirectory=false}={}){
  const text=key=>studioText(key,language);
- const admin='http://'+(hostname==='localhost'?'localhost':'127.0.0.1')+':8090';
+ const cached=cachedBrand();
+ const admin='http://'+(hostname==='localhost'?'localhost':'127.0.0.1')+':'+cached.port;
+ if(typeof document!=='undefined')queueMicrotask(refreshBrand);
  const guard=Object.hasOwn(navAttributes,navigation)?' '+navAttributes[navigation]:'';
  const label=key=>'<span class="studio-nav-caption" data-studio-i18n="'+key+'">'+text(key)+'</span>';
  const link=(key,path,{external=false,newTab=false}={})=>{
@@ -24,7 +54,7 @@ export function renderStudioSidebar({active,hostname='127.0.0.1',language='es',n
    +label(key)+(external?'<span aria-hidden="true" class="studio-nav-external">↗</span>':'')+'</a>';
  };
  const group=(name,children)=>'<div class="studio-nav-group"><p class="nav-label" data-studio-i18n="'+name+'">'+text(name)+'</p>'+children+'</div>';
- const brand='<span class="brand-mark" aria-hidden="true">MU</span><span class="studio-brand-name">Mi MU<small>Studio</small></span>';
+ const brand='<span class="brand-mark" aria-hidden="true">MU</span><span class="studio-brand-name">'+escapeText(cached.name)+'<small>Studio</small></span>';
  const brandMarkup=shopDirectory?'<button type="button" class="brand" data-shop-action="directory-toggle" aria-label="'+text('showShopDirectory')+'" data-studio-aria-label="showShopDirectory">'+brand+'</button>':'<a class="brand" href="/studio/home/"'+guard+' aria-label="'+text('home')+'">'+brand+'</a>';
  return '<aside class="studio-navigation sidebar'+(active==='shops'?' shop-sidebar':'')+(['history','audit','cashShop'].includes(active)?' history-sidebar':'')+'"'+(inert?' inert':'')+'>'
   +brandMarkup+'<button class="studio-jump-button button" type="button" data-studio-jump aria-keyshortcuts="Control+k Meta+k">'
