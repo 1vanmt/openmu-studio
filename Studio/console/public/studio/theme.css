@@ -197,6 +197,16 @@ a.home-tile:hover,.home-action:hover{box-shadow:0 14px 34px rgba(0,0,0,.5),0 0 0
 @keyframes studio-pulse{0%,100%{opacity:1}50%{opacity:.35}}
 
 /* ---------- Usability ---------- */
+/* Inventory and Vault keep their 8-column layout, but cells stop growing at 40px,
+   so Items keep a game-like size on wide screens. */
+.storage{--studio-cell:40px;max-width:calc(8 * var(--studio-cell) + 7 * 3px)}
+.storage-grid{max-width:calc(var(--columns,8) * var(--studio-cell,40px) + (var(--columns,8) - 1) * 3px)}
+.inventory-item .item-art{padding:3px}
+.inventory-item .item-art img{filter:drop-shadow(0 2px 4px rgba(0,0,0,.6))}
+.storage-grid .cell{background:rgba(255,255,255,.025);border-color:rgba(214,222,235,.08)}
+.inventory-item{background:linear-gradient(180deg,rgba(169,212,255,.10),rgba(169,212,255,.04));border-color:rgba(169,212,255,.22)}
+.inventory-item:hover{border-color:rgba(169,212,255,.5)}
+
 /* Clear keyboard focus everywhere. */
 :is(a,button,input,select,textarea,summary,[tabindex]):focus-visible{outline:2px solid var(--accent)!important;outline-offset:2px;box-shadow:0 0 0 5px rgba(169,212,255,.15)}
 /* Disabled controls look disabled, not broken. */
