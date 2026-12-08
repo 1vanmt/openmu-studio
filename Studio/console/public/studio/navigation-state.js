@@ -68,7 +68,7 @@ const languageLabels={
  definitions:['Catálogo del juego','Game catalog'],community:['Guilds y Rankings','Guilds and Rankings'],
  history:['Historial y mantenimiento','History and maintenance'],classicPanel:['Panel clásico','Classic panel'],
  manage:['Gestionar','Manage'],areas:['Áreas de Studio','Studio sections'],
- studioPlay:['Juego','Game'],studioAdmin:['Administración','Administration'],originalPanels:['Otros paneles','Other panels'],
+ studioPlay:['Juego','Game'],studioAdmin:['Administración','Administration'],studioDaily:['Día a día','Day to day'],studioPlayers:['Jugadores','Players'],studioWorldGroup:['Mundo y reglas','World and rules'],originalPanels:['Otros paneles','Other panels'],
  audit:['Auditoría','Audit'],cashShop:['Cash Shop','Cash Shop'],openMuPanel:['Panel de OpenMU','OpenMU panel'],
  openMuCredits:['sven-n, MUnique y colaboradores','sven-n, MUnique and contributors'],
  showShopDirectory:['Mostrar tiendas de esta vista','Show shops in this view'],

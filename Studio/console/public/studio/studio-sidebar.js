@@ -1,8 +1,10 @@
 import {studioText} from './navigation-state.js';
 
+// Ordered by urgency: what an admin needs when something breaks comes first.
 const groups=[
- ['studioPlay',[['home','/studio/home/'],['accounts','/studio/'],['world','/studio/world/'],['rules','/studio/rules/'],['definitions','/studio/definitions/'],['shops','/studio/shops/'],['cashShop','/studio/cash-shop/'],['community','/studio/community/'],['castleSiege','/studio/castle-siege/']]],
- ['studioAdmin',[['activity','/studio/activity/'],['compensation','/studio/compensation/'],['economy','/studio/economy/'],['operations','/studio/?section=operations'],['audit','/studio/audit/'],['history','/studio/history/']]],
+ ['studioDaily',[['home','/studio/home/'],['operations','/studio/?section=operations'],['accounts','/studio/'],['activity','/studio/activity/'],['audit','/studio/audit/']]],
+ ['studioPlayers',[['compensation','/studio/compensation/'],['community','/studio/community/'],['castleSiege','/studio/castle-siege/'],['economy','/studio/economy/']]],
+ ['studioWorldGroup',[['world','/studio/world/'],['rules','/studio/rules/'],['definitions','/studio/definitions/'],['shops','/studio/shops/'],['cashShop','/studio/cash-shop/'],['history','/studio/history/']]],
 ];
 const sectionMarks={
  home:'⌂',rules:'§',accounts:'♙',world:'◎',definitions:'▦',shops:'◇',cashShop:'◈',community:'≋',castleSiege:'♜',
