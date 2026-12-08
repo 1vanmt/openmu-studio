@@ -1,4 +1,4 @@
-import {readdir,lstat,readFile,open} from 'node:fs/promises';
+import {readdir,lstat,readFile,open,stat} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {connect} from 'node:net';
@@ -100,7 +100,9 @@ export async function maintenance(){
  const ports=servicePorts(config);
  const states=await reconcileServiceStates(result[0].status==='fulfilled'?result[0].value:[],ports);
  const result2=normalizeMaintenance(states,backups,report,integrity,ports);
- return {...result2,services:visibleServices(result2.services,config)};
+ const drillReady=await stat(new URL('runtime/postgresql/pgsql/bin/',root)).then(info=>info.isDirectory(),()=>false);
+ // Backups come from OpenMU's own export (see studio-backup-export.ts); local .dump files are only listed if present.
+ return {...result2,services:visibleServices(result2.services,config),recoveryDrill:{available:drillReady}};
 }
 
 // Browser bridge and web client belong to installations that run them. Show them only when

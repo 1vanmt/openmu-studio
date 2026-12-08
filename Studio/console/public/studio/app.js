@@ -1,5 +1,6 @@
 import {renderStudioSidebar} from './studio-sidebar.js';
 import {renderMaintenanceDetails} from './maintenance-details.js';
+import {exportFailure,exportKind} from './backup-model.js';
 import {openAccountAction} from './account-actions.js';
 import {openMoveCharacter} from './move-character.js';
 import {openChannelAnnouncement,openChannelRestart,renderChannels} from './channel-operations.js';
@@ -45,7 +46,7 @@ const optionOrder=['skill','option','luck','excellent','wing','pet','ancient','h
 const itemControls=[['options','Options'],['ancient','Ancient'],['harmony','Harmony']];
 const operationSection=typeof location!=='undefined'&&new URLSearchParams(location.search).get('section')==='operations';
 const offlineState={loading:false,page:null,error:null};
-const operationState={loading:false,services:null,diagnostics:null,diagnosticsError:null,online:null,offset:0,sessionError:null,channels:null,channelError:null,channelsCheckedAt:null,openChannels:[],checkedAt:null,query:'',filter:'all'};
+const operationState={loading:false,services:null,diagnostics:null,diagnosticsError:null,online:null,offset:0,sessionError:null,channels:null,channelError:null,channelsCheckedAt:null,openChannels:[],checkedAt:null,query:'',filter:'all',exportState:null};
 const uiText=(spanish,english)=>typeof window!=='undefined'&&studioLanguage(document)==='en'?english:spanish;
 function accountStateLabel(value){
  switch(value){
@@ -204,7 +205,7 @@ function renderOperationsBackups(services,loading){
  const name=value=>typeof value==='string'&&/^openmu-\d{8}-\d{6}\.dump$/.test(value)?value:'—';
  const backupMarkup=backup
   ?'<span>'+name(backup.name)+'</span><small>'+esc(dateLabel(backup.createdAt))+'</small>'
-  :loading?uiText('Consultando…','Loading…'):services?uiText('Sin copia local confirmada','No local backup confirmed'):uiText('No disponible','Unavailable');
+  :loading?uiText('Consultando…','Loading…'):services?uiText('Sin archivos .dump locales. Exporta una copia desde OpenMU abajo.','No local .dump files. Export a backup from OpenMU below.'):uiText('No disponible','Unavailable');
  const restoreMarkup=verification?.status==='verified'
   ?'<span>'+name(verification.backupName)+'</span><small>'+esc(dateLabel(verification.checkedAt))
    +(Number.isSafeInteger(verification.tableCount)&&verification.tableCount>0?' · '+verification.tableCount+' '+uiText('tablas','tables'):'')+'</small>'
@@ -231,7 +232,7 @@ function renderOperations(openDetails){
  (services?'<ul class="ops-list">'+services.services.map(row=>'<li><span>'+esc(uiText(row.label,Object.hasOwn(serviceLabels,row.id)?serviceLabels[row.id]:row.label))+'</span><span class="ops-state" data-state="'+esc(row.status)+'"'+(row.detectedBy==='port'?' title="'+esc(uiText('Responde en el puerto '+row.port+'; iniciado fuera del launcher','Answers on port '+row.port+'; started outside the launcher'))+'"':'')+'>'+esc(uiText(...serviceStatus[row.status]))+'</span></li>').join('')+'</ul>':'<p class="muted">'+(loading?uiText('Consultando servicios…','Loading services…'):uiText('Sin lectura de servicios.','Service data unavailable.'))+'</p>')+
  '<p class="small muted">'+uiText('Estado de los procesos locales · ','Local process status · ')+(services?esc(dateLabel(services.checkedAt)):'—')+'</p></section>'+
  renderOperationsDiagnostics(loading)+renderOperationsBackups(services,loading)+'</div>'+
- renderMaintenanceDetails({diagnostics:operationState.diagnostics,services,loading,open:openDetails},{t:uiText,esc,dateLabel})+
+ renderMaintenanceDetails({diagnostics:operationState.diagnostics,services,loading,open:openDetails,exportState:operationState.exportState},{t:uiText,esc,dateLabel,originalAdmin})+
  '<section class="ops-panel" aria-labelledby="ops-online-heading" aria-busy="'+loading+'"><div class="ops-section-head"><div><h2 id="ops-online-heading">'+uiText('Cuentas conectadas','Connected accounts')+'</h2><p class="muted">'+uiText('Sesiones registradas por OpenMU. Online Accounts muestra Offline Helper y Bots cuando están disponibles.','Sessions recorded by OpenMU. Online Accounts shows Offline Helper and Bots when available.')+'</p></div><a href="'+originalAdmin+'/logged-in" class="plain-link">'+uiText('Abrir Online Accounts ↗','Open Online Accounts ↗')+'</a></div>'+
  (online?(rows.length?sessionTable(online)+sessionPages(online):'<p class="ops-empty">'+uiText('No hay cuentas conectadas en esta consulta.','No accounts are connected in this snapshot.')+'</p>')
   :'<p class="ops-empty">'+(loading?uiText('Consultando sesiones…','Loading sessions…'):operationState.sessionError?esc(operationState.sessionError.message):uiText('No se pudo consultar la lista de sesiones.','Unable to load sessions.'))
@@ -978,6 +979,21 @@ root.addEventListener('click',event=>{const button=event.target.closest('[data-a
   await loadOperations({offset,fromRefresh:true});return;
  }
  if(name==='operations-refresh'&&operationSection){await loadOperations({fromRefresh:true});return;}
+ if(name==='backup-export'&&operationSection){
+  const kind=exportKind(button.dataset.kind);if(!kind||operationState.exportState?.busy)return;
+  const auth=state.authGeneration;
+  operationState.exportState={busy:true,message:uiText('Preparando la descarga…','Preparing the download…')};render();
+  try{
+   const response=await fetch('/api/backup-export/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:kind.id}),credentials:'same-origin',cache:'no-store'});
+   const body=await response.json().catch(()=>null);
+   if(auth!==state.authGeneration)return;
+   if(response.status===401){clearSession();render();return;}
+   if(!response.ok||typeof body?.url!=='string'||!body.url.startsWith('/api/backup-export/download?token='))throw new Error(exportFailure(response.status,body,uiText('es','en')));
+   operationState.exportState={busy:false,message:uiText('La descarga empezó. Guarda el archivo en un lugar seguro.','The download started. Keep the file somewhere safe.')};render();
+   location.assign(body.url);
+  }catch(error){if(auth===state.authGeneration){operationState.exportState={busy:false,message:error instanceof Error&&error.message?error.message:uiText('No se pudo iniciar la exportación.','The export could not start.')};render();}}
+  return;
+ }
  if(name==='select-account'){
   await selectAccount(button.dataset.account,{expectedId:button.dataset.accountId??null});
   if(state.account?.id===button.dataset.accountId)focusAfterSelection('selected-account-name',button,{reveal:true});

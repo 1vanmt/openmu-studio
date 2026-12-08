@@ -1,3 +1,4 @@
+import {backupPanelModel,exportKinds} from './backup-model.js';
 function sizeLabel(bytes,language){
  if(!Number.isSafeInteger(bytes)||bytes<=0)return '—';
  const [value,unit]=bytes>=1048576?[bytes/1048576,'MiB']:bytes>=1024?[bytes/1024,'KiB']:[bytes,'B'];
@@ -51,12 +52,26 @@ function renderBackups(services,loading,{t,esc,dateLabel}){
   +'<dl><dt>SHA-256</dt><dd><code>'+esc(verification.sha256)+'</code></dd></dl></div>'+table;
 }
 
-export function renderMaintenanceDetails({diagnostics,services,loading,open},{t,esc,dateLabel}){
+function renderBackupExport(services,{t,esc,exportState}){
+ const model=backupPanelModel(services);
+ const busy=exportState?.busy===true;
+ const buttons=exportKinds.map(kind=>'<button type="button" class="button'+(kind.id==='accounts'?' primary':'')+'" data-action="backup-export" data-kind="'+kind.id+'"'+(busy?' disabled':'')+'>'+esc(t(kind.es,kind.en))+'</button>').join(' ');
+ const notice=exportState?.message?'<p role="status" data-backup-export-status>'+esc(exportState.message)+'</p>':'<p role="status" data-backup-export-status hidden></p>';
+ return '<div class="ops-backup-export"><p>'+esc(t(model.sourceEs,model.sourceEn))+'</p><p class="ops-backup-buttons">'+buttons+'</p>'+notice+'</div>';
+}
+function renderRecoveryDrill(services,{t,esc}){
+ const model=backupPanelModel(services);
+ if(model.drillAvailable)return '<p><a class="button secondary" href="/studio/recovery/">'+t('Abrir ensayo de recuperación','Open recovery drill')+'</a></p>';
+ return '<p class="muted" data-recovery-drill="unavailable">'+esc(t(model.drillEs,model.drillEn))+'</p><p><button type="button" class="button secondary" disabled>'+t('Abrir ensayo de recuperación','Open recovery drill')+'</button></p>';
+}
+
+export function renderMaintenanceDetails({diagnostics,services,loading,open,exportState},{t,esc,dateLabel,originalAdmin='http://127.0.0.1:8090'}){
  const tools={t,esc,dateLabel};
  const panel=(id,label,content)=>'<details class="ops-panel ops-maintenance-detail" data-maintenance-detail="'+id+'"'+(open[id]?' open':'')+'>'
   +'<summary data-maintenance-summary="'+id+'">'+label+'</summary><div class="ops-maintenance-body">'+content+'</div></details>';
  return '<div class="ops-maintenance-details">'+panel('updates',t('Ver actualizaciones de configuración','Review configuration updates'),renderUpdates(diagnostics,loading,tools))
-  +panel('backups',t('Ver copias y evidencia de restauración','Review backups and restore evidence'),renderBackups(services,loading,tools)
-   +'<p><a class="button secondary" href="/studio/recovery/">'+t('Abrir ensayo de recuperación','Open recovery drill')+'</a></p>')+'</div>';
+  +panel('backups',t('Ver copias y evidencia de restauración','Review backups and restore evidence'),renderBackupExport(services,{t,esc,exportState})+renderBackups(services,loading,tools)
+   +'<p><a class="plain-link" href="'+originalAdmin+'/setup" target="_blank" rel="noopener">'+t('Restaurar desde Setup en OpenMU ↗','Restore from Setup in OpenMU ↗')+'</a></p>'
+   +renderRecoveryDrill(services,tools))+'</div>';
 }
 
