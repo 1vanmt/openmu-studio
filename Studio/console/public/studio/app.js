@@ -503,7 +503,7 @@ async function selectCharacter(name,{operation=null,expectedIdentity=null,reques
    if(!receipt||!recoveryResolved(receipt)){message(recovery.error??'El resultado todavía no se puede acreditar. No repitas el cambio.',true);return;}
    if(!sameNavigationIdentity(receipt.identity,operation.target))throw new Error('La comprobación pertenece a otra cuenta o personaje.');
    gate.acknowledgeRead();
-   state.operation=null;state.uncertainId=null;message(receipt.resolution==='not_submitted'?'La operación no se envió. Revisa los datos y prepara una nueva revisión.':'Cambio comprobado y destinatario consultado de nuevo: '+accountName+' / '+name+'.');
+   state.operation=null;state.uncertainId=null;message(receipt.resolution==='not_submitted'?'La operación no se envió. Revisa los datos y prepara una nueva revisión.':receipt.resolution==='manual'?'Un Administrator resolvió la operación manualmente. Revisa los valores actuales antes de otro cambio.':'Cambio comprobado y destinatario consultado de nuevo: '+accountName+' / '+name+'.');
   }else message(restored.legacyPreserved?'Borrador anterior conservado, no aplicado. Puedes volver a la versión anterior para revisarlo.':restored.discarded?'El estado guardado cambió; se descartaron borradores anteriores.':permission().message,!permission().ready);
   if(state.gift)void loadGiftCapabilities();
  }catch(error){if(current()){state.data=null;state.selected=null;state.loadedAt=null;message(error.message,true);}}

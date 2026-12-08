@@ -8,12 +8,14 @@ import {recipeSettingsCommand} from './public/studio/recipe-settings-model.js';
 import {cashShopEditCommand,studioCashShopEdit} from './studio-cash-shop-edit';
 import {accountChange,accountDispatch,studioAccountChange,studioAccountRead,studioAuditDetail,channelAnnouncement,studioChannelAnnouncement,channelRestart,studioChannelRestart,studioChannelReload,studioChannelReloadConfiguration,studioChannelStart,studioChannelStop} from './studio-accounts';
 import {handleJournalMaintenance,type MaintenanceReviews} from './operation-maintenance';
+import {boundedSaved,handleManualResolution,type ManualReviews} from './operation-manual';
+import {handleDispatchMarker,studioClosePending,type MarkerReviews} from './studio-pending-audit';
 import {handleStudioLogs} from './studio-logs';
 import {handleStudioAdmins} from './studio-admins';
 import {handleStudioPlugins} from './studio-plugins';
 import {createOpenMuLauncher} from './openmu-launcher';
 import {createRecoveryService} from './studio-recovery';
-import {createOperationJournal,operationId,type JournalTransaction} from './operation-journal';
+import {createOperationJournal,operationId,type JournalTransaction,type OperationReceipt} from './operation-journal';
 import {captureCharacterOperation,captureItemFactoryProof,prepareItemRemoval,makeOperationReceipt,publicOperation,verifyOperationSaved,verifyPreparedOperationSource,verifySuccessfulCharacterReceipt} from './operation-reconciliation';
 import {readCharacterManagement,prepareCharacterManagement,prepareAdvancedCharacter,advancedCharacterAction} from './character-management';
 import {verifyCharacterPreview} from './public/studio/character-model.js';
@@ -111,6 +113,8 @@ const sessions=createSessionStore(previewMode?null:new URL('../state/studio-sess
 const pending=new Map<string,any>();
 const previewLifetimeMs=240_000;
 const maintenanceReviews:MaintenanceReviews=new Map();
+const manualReviews:ManualReviews=new Map();
+const markerReviews:MarkerReviews=new Map();
 const handleRecovery=createRecoveryService({powerShell:config.PowerShell});
 const failures=new Map<string,{count:number,until:number}>();
 let busy=false;
@@ -192,6 +196,17 @@ async function authorizeOperation(receipt:any,request:Request){
  const bridge=createWorldBridge(request),access=worldAccess(await bridge.invoke('world_access'));
  if(access.principalId!==receipt.principalId||access.configurationId!==receipt.configurationId)throw new WorldAccessError('Renueva el acceso del mismo Administrator y la configuración original para comprobar esta operación.',409);
  return bridge.invoke;
+}
+/** What the manual resolution review shows next to the receipt: the current saved state and nearby OpenMU audit entries. */
+async function manualContext(receipt:OperationReceipt,request:Request){
+ let saved:unknown=null,savedCheck:'matches'|'not_confirmed'|'not_applicable'='not_applicable',audit:unknown[]|null=null;
+ if(receipt.identity){try{saved=boundedSaved(await call('characters_get',{characterName:receipt.identity.characterName}));}catch{}}
+ if(receipt.status==='applied'){savedCheck='not_confirmed';try{await verifyOperationSaved(receipt,call,createWorldBridge(request).invoke);savedCheck='matches';}catch{}}
+ try{
+  const from=new Date(Date.parse(receipt.createdAt)-60_000).toISOString(),until=new Date(Date.parse(receipt.updatedAt)+15*60_000).toISOString();
+  audit=(await studioAccountRead(request,'audit',new URLSearchParams({startedFrom:from,startedBefore:until}))).items.slice(0,10);
+ }catch{}
+ return {saved,savedCheck,audit};
 }
 async function appendHistory(p:any,id:string,status:string,error?:string){
  await appendFile(logFile,JSON.stringify({time:new Date().toISOString(),id,title:p.title,character:p.name,scope:p.scope??'items',target:p.target??null,configurationId:p.configurationId??null,...(p.identity??{}),...(p.shopBinding??{}),...(p.worldBinding??{}),status,...(error?{error}:{})})+'\n');
@@ -365,7 +380,7 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
     catch(error){return json({connected:error instanceof WorldAccessError&&error.status===428?false:null});}
    }
    if(url.pathname==='/api/session')return json({user:current.user,ownerId,preview:previewMode,serverName,openMuPort});
-   if(previewMode&&request.method!=='GET'&&['/api/preview','/api/apply','/api/studio-accounts/change','/api/studio-accounts/status','/api/studio-accounts/announce','/api/studio-accounts/restart','/api/studio-accounts/reload','/api/studio-accounts/start','/api/studio-accounts/stop','/api/world/events/schedule','/api/studio-cash-shop/edit'].includes(url.pathname))return json({error:'Esta versión de prueba permite consultar. Los cambios se hacen en el panel principal.'},403);
+   if(previewMode&&request.method!=='GET'&&['/api/preview','/api/apply','/api/studio-accounts/change','/api/studio-accounts/status','/api/studio-accounts/announce','/api/studio-accounts/restart','/api/studio-accounts/reload','/api/studio-accounts/start','/api/studio-accounts/stop','/api/world/events/schedule','/api/studio-cash-shop/edit','/api/studio-accounts/close-pending','/api/studio-accounts/dispatch/clear'].includes(url.pathname))return json({error:'Esta versión de prueba permite consultar. Los cambios se hacen en el panel principal.'},403);
    {const adminsResponse=await handleStudioAdmins(request,url,{json});if(adminsResponse)return adminsResponse;}
    {const pluginsResponse=await handleStudioPlugins(request,url,{json,previewMode,assertClear:async()=>{await operationJournal.transaction(async tx=>tx.assertClear());await accountDispatches.assertClear();}});if(pluginsResponse)return pluginsResponse;}
    if(url.pathname.startsWith('/api/operations/')){
@@ -374,6 +389,7 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
      const bridge=createWorldBridge(request),access=worldAccess(await bridge.invoke('world_access'));
      return {...access,cookieKey:bridge.cookieKey};
     }});
+    if(operationPath.startsWith('manual/'))return await handleManualResolution(request,{journal:operationJournal,reviews:manualReviews,session,ownerId,json,readOnly:previewMode,readContext:receipt=>manualContext(receipt,request),readAccess:async()=>{const bridge=createWorldBridge(request),access=await bridge.invoke('world_access');return {...access,cookieKey:bridge.cookieKey} as any;}});
     if(operationPath==='history'||operationPath==='maintenance'||operationPath.startsWith('maintenance/'))return await handleJournalMaintenance(request,{journal:operationJournal,reviews:maintenanceReviews,session,ownerId,json,closeExpiredPreviews,readAccess:async()=>{const bridge=createWorldBridge(request),access=await bridge.invoke('world_access');return {...access,cookieKey:bridge.cookieKey} as any;}});
     if(request.method==='GET'&&operationPath==='pending'){
      if(url.search)throw new Error('La consulta de operaciones no admite filtros.');
@@ -416,6 +432,16 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
    }
    if(url.pathname==='/api/studio-accounts/status'&&request.method==='POST'){
     return await operationJournal.transaction(async()=>json(await accountDispatches.status(request,fetch,true)));
+   }
+   if((url.pathname==='/api/studio-accounts/dispatch/preview'||url.pathname==='/api/studio-accounts/dispatch/clear')&&request.method==='POST'){
+    if(url.search)throw new WorldAccessError('El marcador no admite parámetros.',400);
+    return await operationJournal.transaction(()=>handleDispatchMarker(request,{marker:accountDispatches,reviews:markerReviews,session,json}));
+   }
+   if(url.pathname==='/api/studio-accounts/close-pending'&&request.method==='POST'){
+    if(url.search)throw new WorldAccessError('El cierre no admite parámetros.',400);
+    // No game data changes here: OpenMU only records the Administrator's decision on its own stale audit entry.
+    const body=await request.json();
+    return await operationJournal.transaction(async()=>json(await studioClosePending(request,body)));
    }
    const channelAction=url.pathname.startsWith('/api/studio-accounts/')?url.pathname.slice('/api/studio-accounts/'.length):'';
    if(request.method==='POST'&&channelActions.includes(channelAction)){
@@ -684,7 +710,7 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
   if(Object.hasOwn(adminsPaths,url.pathname))return new Response(Bun.file(new URL('./public/'+adminsPaths[url.pathname],import.meta.url)),{headers});
   const logsPaths:Record<string,string>={'/studio/logs':'studio/logs.html','/studio/logs/':'studio/logs.html','/studio/logs-app.js':'studio/logs-app.js','/studio/logs-model.js':'studio/logs-model.js','/studio/logs.css':'studio/logs.css'};
   if(Object.hasOwn(logsPaths,url.pathname))return new Response(Bun.file(new URL('./public/'+logsPaths[url.pathname],import.meta.url)),{headers});
-  const historyPaths:Record<string,string>={'/studio/history':'studio/history.html','/studio/history/':'studio/history.html','/studio/history-app.js':'studio/history-app.js','/studio/history-model.js':'studio/history-model.js','/studio/history.css':'studio/history.css','/studio/audit':'studio/audit.html','/studio/audit/':'studio/audit.html','/studio/audit-app.js':'studio/audit-app.js'};
+  const historyPaths:Record<string,string>={'/studio/history':'studio/history.html','/studio/history/':'studio/history.html','/studio/history-app.js':'studio/history-app.js','/studio/history-model.js':'studio/history-model.js','/studio/history-recovery.js':'studio/history-recovery.js','/studio/history.css':'studio/history.css','/studio/audit':'studio/audit.html','/studio/audit/':'studio/audit.html','/studio/audit-app.js':'studio/audit-app.js'};
   if(Object.hasOwn(historyPaths,url.pathname))return new Response(Bun.file(new URL('./public/'+historyPaths[url.pathname],import.meta.url)),{headers});
   const shopPaths:Record<string,string>={'/studio/shops':'studio/shops.html','/studio/shops/':'studio/shops.html','/studio/shop-app.js':'studio/shop-app.js','/studio/shop-panel.js':'studio/shop-panel.js','/studio/shop.css':'studio/shop.css','/studio/shop-geometry.js':'studio/shop-geometry.js','/studio/shop-model.js':'studio/shop-model.js','/studio/shop-review.js':'studio/shop-review.js','/studio/shop-controller.js':'studio/shop-controller.js'};
   if(Object.hasOwn(shopPaths,url.pathname))return new Response(Bun.file(new URL('./public/'+shopPaths[url.pathname],import.meta.url)),{headers});

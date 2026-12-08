@@ -62,7 +62,7 @@ export function recoveryRequest(body:any) {
  rejectRecoverySecrets(result);return result;
 }
 export function publicOperation(receipt:OperationReceipt) {
- return {...pick(receipt,['schemaVersion','id','ownerId','scope','status','request','review','identity','configurationId','principalId','mapDefinitionId','merchantId','storageId','createdAt','updatedAt','resolution','guidance']),...(receipt.resolution==='receipt_confirmed_live'?{guidance:'OpenMU confirmó la operación live y la identidad del destinatario. Inventory y valores posteriores no se comprobaron de forma independiente; revísalos después de salir del juego.'}:{})};
+ return {...pick(receipt,['schemaVersion','id','ownerId','scope','status','request','review','identity','configurationId','principalId','mapDefinitionId','merchantId','storageId','createdAt','updatedAt','resolution','manual','guidance']),...(receipt.resolution==='receipt_confirmed_live'?{guidance:'OpenMU confirmó la operación live y la identidad del destinatario. Inventory y valores posteriores no se comprobaron de forma independiente; revísalos después de salir del juego.'}:{})};
 }
 function shopReceiptReview(review:any,request:any) {
  rejectRecoverySecrets(review);
