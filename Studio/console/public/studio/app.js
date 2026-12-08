@@ -752,7 +752,7 @@ function accountDetailsHTML(account,locked){
    ${accountStateMarkup(account.state)}
   </div>
   ${account.state==='TemporarilyBanned'?'<p class="small account-ban-expiry">'+(account.temporaryBan
-   ?uiText('El bloqueo vence el ','The ban ends on ')+'<strong>'+esc(dateLabel(account.temporaryBan.until))+'</strong>. '+uiText('Studio reactivará la cuenta solo.','Studio will unban the account by itself.')
+   ?uiText('El bloqueo vence el ','The ban ends on ')+'<strong>'+esc(dateLabel(account.temporaryBan.until))+'</strong>'+(dateLabel(account.temporaryBan.until).endsWith('.')?' ':'. ')+uiText('Studio reactivará la cuenta solo.','Studio will unban the account by itself.')
     +(account.temporaryBan.lastError?' '+uiText('El último intento falló; Studio lo reintentará cada minuto.','The last attempt failed; Studio retries every minute.'):'')
    :uiText('Este bloqueo no tiene fecha de vencimiento en Studio. Reactívala a mano cuando corresponda.','This ban has no end date in Studio. Unban the account by hand when appropriate.'))+'</p>':''}
   <dl class="account-detail-grid">
@@ -915,7 +915,7 @@ root.addEventListener('click',event=>{const button=event.target.closest('[data-a
      if(state.account?.id===fresh.id)state.account=fresh;
      state.accounts=state.accounts.map(row=>row.id===fresh.id?{...row,state:fresh.state}:row);
      message(fresh.state==='Banned'?uiText('Cuenta bloqueada sin fecha.','Account banned indefinitely.')
-      :fresh.state==='TemporarilyBanned'?uiText('Cuenta bloqueada hasta el ','Account banned until ')+dateLabel(fresh.temporaryBan?.until??result.until)+'.'
+      :fresh.state==='TemporarilyBanned'?uiText('Cuenta bloqueada hasta el ','Account banned until ')+dateLabel(fresh.temporaryBan?.until??result.until).replace(/\.?$/,'.')
       :uiText('Cuenta reactivada.','Account unbanned.'));
     }catch{
      if(auth===state.authGeneration)message(uiText('OpenMU confirmó el cambio. Actualiza la cuenta para ver su estado actual.','OpenMU confirmed the change. Refresh the account to see its current status.'),true);

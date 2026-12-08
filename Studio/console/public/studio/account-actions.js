@@ -36,7 +36,7 @@ export function openAccountAction({action,loginName,accountId,serverId,generatio
      ?targetState==='Banned'
       ?t('La cuenta quedará bloqueada hasta que un administrador la reactive.','The account will remain banned until an administrator unbans it.')
       :targetState==='TemporarilyBanned'
-      ?t('El jugador verá «bloqueo temporal» al entrar. Studio reactivará la cuenta el ','The player sees “temporary block” at login. Studio unbans the account on ')+new Intl.DateTimeFormat(t('es-PE','en-US'),{dateStyle:'short',timeStyle:'short'}).format(new Date(review.until))+'.'
+      ?t('El jugador verá «bloqueo temporal» al entrar. Studio reactivará la cuenta el ','The player sees “temporary block” at login. Studio unbans the account on ')+new Intl.DateTimeFormat(t('es-PE','en-US'),{dateStyle:'short',timeStyle:'short'}).format(new Date(review.until)).replace(/\.?$/,'.')
       :t('La cuenta podrá volver a entrar al juego.','The account will be able to sign in to the game again.')
      :t('La cuenta se creará vacía. El jugador podrá crear un personaje al entrar.', 'The new account is empty. The player can create a character after logging in.');
   confirm.innerHTML='<strong>'+esc(review.loginName)+'</strong>'+(review.serverId!=null?' · Server '+review.serverId:'')+(review.characterName?' · '+esc(review.characterName):'')+'<p class="small muted">'+description+'</p>'
