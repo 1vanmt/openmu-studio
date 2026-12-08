@@ -12,6 +12,7 @@ import {handleStudioLogs} from './studio-logs';
 import {handleStudioAdmins} from './studio-admins';
 import {handleStudioPlugins} from './studio-plugins';
 import {createOpenMuLauncher} from './openmu-launcher';
+import {createBackupExporter} from './studio-backup-export';
 import {createRecoveryService} from './studio-recovery';
 import {createOperationJournal,operationId,type JournalTransaction} from './operation-journal';
 import {captureCharacterOperation,captureItemFactoryProof,prepareItemRemoval,makeOperationReceipt,publicOperation,verifyOperationSaved,verifyPreparedOperationSource,verifySuccessfulCharacterReceipt} from './operation-reconciliation';
@@ -103,6 +104,7 @@ const serverName=typeof config.ServerName==='string'&&config.ServerName.trim()?c
 const ownerId=createHash('sha256').update('openmu-studio-owner-v1\0'+config.AdminUser).digest('hex');
 const operationJournal=createOperationJournal(new URL(previewMode?'../state/console-operations-preview/':'../state/console-operations/',import.meta.url));
 const accountDispatches=accountDispatch(new URL('../state/studio-account-dispatch.id',import.meta.url));
+const backupExporter=createBackupExporter({port:openMuPort,log:entry=>banLog(entry),readAccess:request=>createWorldBridge(request).invoke('world_access')});
 const openMuLauncher=createOpenMuLauncher({config,port:openMuPort,log:entry=>banLog(entry),
  assertIdle:()=>operationJournal.transaction(async tx=>{tx.assertClear();await accountDispatches.assertClear();})});
 // Preview keeps its sessions in memory; the real Studio keeps them across restarts.
@@ -346,6 +348,7 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
    }
    const session=request.headers.get('cookie')?.match(cookiePattern)?.[1]??'',current=sessions.get(session);
    if(!current)return json({error:'Inicia sesion para administrar tu MU.'},401);
+   {const exported=await backupExporter.handle(request,url,{session,user:current.user,preview:previewMode});if(exported)return exported;}
    {const launched=await openMuLauncher.handle(request,url,{session,user:current.user,preview:previewMode});if(launched)return launched;}
    if(url.pathname==='/api/logout'&&request.method==='POST'){sessions.delete(session);const logoutHeaders=new Headers(headers);logoutHeaders.append('Set-Cookie',cookieName+'=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');for(const cookie of previewMode?[]:clearAdminCookies(request.headers.get('cookie')))logoutHeaders.append('Set-Cookie',cookie);return Response.json({ok:true},{status:200,headers:logoutHeaders});}
    if(url.pathname==='/api/openmu-sign-in'&&request.method==='POST'){
@@ -649,7 +652,7 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
    }
    return json({error:'Ruta no disponible.'},404);
   }
-  if(['/studio/studio-sidebar.js','/studio/item-categories.js','/studio/maintenance-details.js'].includes(url.pathname)){
+  if(['/studio/studio-sidebar.js','/studio/item-categories.js','/studio/maintenance-details.js','/studio/backup-model.js'].includes(url.pathname)){
    return new Response(Bun.file(new URL('./public'+url.pathname,import.meta.url)),{headers});
   }
   const progressPaths:Record<string,string>={
