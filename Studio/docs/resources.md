@@ -6,7 +6,7 @@ Studio utiliza HTML, CSS y JavaScript para dibujar las cabeceras, la cuadrícula
 | --- | --- |
 | Tiendas NPC | La cuadrícula avanza 16 casillas por división. Los marcadores muestran los vendedores que devuelve OpenMU. Y aumenta hacia la derecha y X hacia abajo. |
 | Catálogo, Equipment, Inventory y Vault | Si encuentra un PNG en `runtime/client/items/`, Studio puede mostrar la miniatura de esa instalación. Si falta, el servidor dibuja un símbolo genérico y la interfaz conserva el nombre del Item. |
-| Mapa del panel de personajes | El panel admite imágenes locales en `console/public/maps/<número>.png`. Sin imagen, dibuja la cuadrícula y la posición sobre un lienzo. |
+| Mapas de Studio | Studio admite imágenes locales en `console/public/maps/<número>.png`. Sin imagen, dibuja la cuadrícula y la posición sobre un lienzo. |
 | Terreno de Spawns | OpenMU aporta los indicadores de terreno para el mapa seleccionado cuando los tiene disponibles. Esta lectura es independiente de los minimapas del cliente. |
 
 Las miniaturas, minimapas, ilustraciones del prototipo y archivos del cliente quedan fuera de la distribución. Para usarlos en tu instalación:

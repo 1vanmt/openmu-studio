@@ -61,7 +61,7 @@ export function renderStudioSidebar({active,hostname='127.0.0.1',language='es',n
   +'<span aria-hidden="true">⌕</span>'+label('jump')+'<kbd aria-hidden="true">Ctrl K</kbd></button>'
   +'<nav aria-label="'+text('areas')+'">'+groups.map(([name,entries])=>group(name,entries.map(([key,path])=>link(key,
    key==='world'?safeWorldPath(worldHref):path,{newTab:navigation==='shops'&&key==='accounts'})).join(''))).join('')
-  +group('originalPanels',link('openMuPanel',admin+'/',{external:true,newTab:true})+link('classicPanel','/',{external:true,newTab:true}))+'</nav>'
+  +group('originalPanels',link('openMuPanel',admin+'/',{external:true,newTab:true}))+'</nav>'
   +'<div class="sidebar-foot"><span data-studio-i18n="builtWith">'+text('builtWith')+'</span>'
   +'<a href="https://github.com/MUnique/OpenMU" target="_blank" rel="noopener noreferrer">OpenMU <span aria-hidden="true">↗</span></a>'
   +'<span data-studio-i18n="openMuCredits">'+text('openMuCredits')+'</span></div></aside>';

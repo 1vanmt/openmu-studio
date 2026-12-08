@@ -10,7 +10,7 @@ Panel de administración de escritorio para nuestra instalación local de OpenMU
 
 ## Base local
 
-El directorio `console/` contiene Studio y el panel de personajes que acompaña esta instalación. El servidor del panel usa Bun y la interfaz se sirve directamente desde archivos HTML, JavaScript y CSS. En el despliegue local, Studio abre en `http://127.0.0.1:8091/studio/` y utiliza funciones de OpenMU en `127.0.0.1:8090`.
+El directorio `console/` contiene Studio. El antiguo panel clásico se retiró: su dirección abre Studio. El servidor del panel usa Bun y la interfaz se sirve directamente desde archivos HTML, JavaScript y CSS. En el despliegue local, Studio abre en `http://127.0.0.1:8091/studio/` y utiliza funciones de OpenMU en `127.0.0.1:8090`.
 
 Los contratos administrativos de Studio están en el fork local de OpenMU, sobre la base de MUnique `83a0d956f19e1d87a384312e5bf92279c0daada1`. El `manifest.json` del paquete identifica la revisión exacta del fork. El [arranque desde una copia limpia](docs/local-setup.md) documenta las dependencias de ambos procesos, los datos de prueba y la configuración de ejemplo.
 
