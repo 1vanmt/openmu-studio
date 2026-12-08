@@ -14,7 +14,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 $portableTests = @('balance-overview', 'contemporary', 'item-icons', 'recipe-attempt-planner',
     'recipe-settings', 'studio-community', 'world-events', 'world-spawn-terrain',
-    'studio-recipes-by-item', 'ancient-set-overview', 'guild-leadership', 'studio-item-diagnostic') |
+    'studio-recipes-by-item', 'ancient-set-overview', 'guild-leadership', 'studio-item-diagnostic', 'openmu-endpoint') |
     ForEach-Object { "console/$_.test.ts" }
 $testFixtures = @('console/shop-test-fixtures.ts')
 $releaseEntries = @('Studio/docs/resources.md', 'Studio/docs/privacy.md', 'Studio/licenses/OpenMU-MIT.txt') +
@@ -119,8 +119,8 @@ $consoleFiles = Invoke-Git $studio @('ls-tree', '-r', '--name-only', $studioComm
         $_ -match '^console/[^/]+\.(ts|ps1)$' -and $_ -notmatch '(\.test|-test-fixtures)\.ts$' -and
         [IO.Path]::GetFileNameWithoutExtension($_) -notin $excludedScripts
     }
-$studioFiles = @('README.md', 'docs/local-setup.md', 'docs/resources.md', 'docs/privacy.md', 'examples/local.example.json',
-    'licenses/OpenMU-MIT.txt', 'inspect-services.ps1', 'tools/package-local.ps1', 'console/public') +
+$studioFiles = @('README.md', 'docs/local-setup.md', 'docs/local-setup.en.md', 'docs/resources.md', 'docs/privacy.md', 'examples/local.example.json',
+    'licenses/OpenMU-MIT.txt', 'inspect-services.ps1', 'tools/package-local.ps1', 'tools/setup-local.ps1', 'console/public') +
     @($consoleFiles) + @($portableTests) + $testFixtures
 foreach ($row in (Invoke-Git $studio (@('ls-tree', '-r', $studioCommit, '--') + $studioFiles))) {
     if (!$row.StartsWith('100644 blob ') -or

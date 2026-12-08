@@ -1,4 +1,5 @@
 import {WorldAccessError,adminCookie} from './world-bridge';
+import {openMuUrl} from './openmu-endpoint';
 
 const validGuid=(value:unknown):value is string=>typeof value==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value)&&value!=='00000000-0000-0000-0000-000000000000';
 const validDigest=(value:unknown):value is string=>typeof value==='string'&&/^[a-f0-9]{64}$/i.test(value);
@@ -43,7 +44,7 @@ export async function studioCashShopEdit(request:Request,body:URLSearchParams|un
  let cookie:string;
  try{cookie=adminCookie(request.headers.get('cookie'));}catch{throw new WorldAccessError('Inicia sesión como Administrator en OpenMU.',428);}
  try{
-  const url=new URL('http://'+host+':8090/api/studio-cash-shop/edit');
+  const url=new URL(openMuUrl(host)+'/api/studio-cash-shop/edit');
   if(reading)url.search=new URLSearchParams({catalogId:target.catalogId,packageId:target.packageId,...(target.productId?{productId:target.productId}:{})}).toString();
   const response=await fetcher(url,{method:reading?'GET':'POST',headers:reading?{Cookie:cookie}:{Cookie:cookie,Origin:'http://'+host+':8091','Content-Type':'application/json'},
    body:reading?undefined:JSON.stringify(command),redirect:'manual',signal:AbortSignal.timeout(30000),cache:'no-store'});

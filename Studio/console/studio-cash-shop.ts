@@ -1,4 +1,5 @@
 import {adminCookie,WorldAccessError} from './world-bridge';
+import {openMuUrl} from './openmu-endpoint';
 
 type View='catalog'|'balances';
 const guid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -31,7 +32,7 @@ export async function studioCashShopRead(request:Request,view:View,params:URLSea
  let cookie:string;
  try{cookie=adminCookie(request.headers.get('cookie'));}catch{throw loginNeeded();}
  try{
-  const url=new URL('http://'+host+':8090/api/studio-cash-shop/'+view);
+  const url=new URL(openMuUrl(host)+'/api/studio-cash-shop/'+view);
   url.search=query.toString();
   const response=await fetcher(url,{headers:{Cookie:cookie},redirect:'manual',signal:AbortSignal.timeout(20000),cache:'no-store'});
   if([301,302,303,307,308,401,403].includes(response.status))throw loginNeeded();

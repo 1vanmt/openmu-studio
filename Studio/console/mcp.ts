@@ -1,10 +1,11 @@
 import { readFile } from 'node:fs/promises';
+import {openMuUrl} from './openmu-endpoint';
 const configuration = JSON.parse(await readFile(new URL('../state/local.json', import.meta.url), 'utf8'));
 export const key = configuration.ConsoleApiKey;
 let sequence = 0;
 export async function rpc(method: string, params: unknown = {}) {
   const id = ++sequence;
-  const response = await fetch('http://127.0.0.1:8090/mcp', {
+  const response = await fetch(openMuUrl()+'/mcp', {
     method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'X-Api-Key': key, 'MCP-Protocol-Version': '2025-03-26' },
     body: JSON.stringify({ jsonrpc: '2.0', id, method, params }), signal: AbortSignal.timeout(45000),
   });

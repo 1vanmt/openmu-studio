@@ -2,11 +2,12 @@
 // the other Administrator tools work without a second login page. OpenMU must offer its
 // loopback-only endpoint (OpenMU/studio-openmu.patch); older builds answer 404 and Studio
 // falls back to the separate OpenMU login.
+import {openMuPort,openMuUrl} from './openmu-endpoint';
 
 export type OpenMuSignInStatus='connected'|'mismatch'|'twoFactor'|'notAdministrator'|'lockedOut'|'unsupported'|'unavailable';
 export type OpenMuSignIn={status:OpenMuSignInStatus,cookies:string[]};
 
-const endpoint='http://127.0.0.1:8090/auth/local-password';
+const endpoint=openMuUrl()+'/auth/local-password';
 const baseAdminCookie='OpenMU.AdminPanel.Auth';
 
 export function adminCookieName(suffix=process.env.OPENMU_ADMIN_COOKIE_SUFFIX??''):string{
@@ -66,5 +67,5 @@ export const openMuSignInMessage:Record<OpenMuSignInStatus,string>={
  notAdministrator:'Ese usuario de OpenMU no es Administrator. Studio necesita un Administrator para estas herramientas.',
  lockedOut:'OpenMU bloqueó temporalmente ese usuario por intentos fallidos. Espera unos minutos.',
  unsupported:'Esta versión de OpenMU no permite el acceso único. Entra desde la página de OpenMU.',
- unavailable:'OpenMU no responde en 127.0.0.1:8090. Inícialo y vuelve a intentar.',
+ unavailable:`OpenMU no responde en 127.0.0.1:${openMuPort}. Inícialo y vuelve a intentar.`,
 };

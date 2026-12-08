@@ -1,0 +1,65 @@
+# Installing Studio locally
+
+[Versión en español](local-setup.md)
+
+Studio is an admin panel for OpenMU Season 6. It runs as a separate process next to OpenMU. Studio needs Bun 1.4.2 or later. OpenMU needs .NET SDK 10.0.302 and PostgreSQL 17. OpenMU listens on `127.0.0.1:8090` by default and Studio on `127.0.0.1:8091`. Both stay on loopback.
+
+Studio depends on changes to OpenMU that ship with it as `OpenMU/studio-openmu.patch`. These changes add admin endpoints and MCP tools. With a stock OpenMU, most Studio tools refuse to run and point you to the original panel.
+
+## From the release folder
+
+Extract the ZIP into a new folder. It contains `Studio/`, `OpenMU/` and `manifest.json`. You need Git, PowerShell (Windows PowerShell 5.1 or PowerShell 7) and the dependencies above. Studio can start without the game client art. See [Panel resources](resources.md) to add it from your own install.
+
+1. Check the ZIP. Run `Get-FileHash -Algorithm SHA256` on it, then run `./Studio/tools/package-local.ps1 -Verify -Archive <zip path>` from the extracted folder.
+2. Rebuild the OpenMU source tree from a fresh clone of [MUnique/OpenMU](https://github.com/MUnique/OpenMU). Run these commands from the release folder.
+
+   ```powershell
+   $release = Get-Content -LiteralPath ./manifest.json -Raw | ConvertFrom-Json
+   $patch = (Resolve-Path -LiteralPath ./OpenMU/studio-openmu.patch).Path
+   git clone https://github.com/MUnique/OpenMU.git OpenMU-source
+   git -C OpenMU-source switch --detach $release.openMuBase
+   git -C OpenMU-source apply --check --index --whitespace=nowarn $patch
+   git -C OpenMU-source apply --index --whitespace=nowarn $patch
+   if ($LASTEXITCODE -ne 0 -or (git -C OpenMU-source write-tree) -cne $release.openMuTree) {
+       throw 'The OpenMU source does not match the release.'
+   }
+   ```
+
+3. Use `OpenMU-source` for "Set up OpenMU" and `Studio` for "Set up Studio".
+
+MUnique, sven-n and the OpenMU contributors maintain the server, the original admin panel and the documentation Studio builds on. OpenMU's MIT license is in `OpenMU/LICENSE`.
+
+## Set up OpenMU
+
+1. Restore and publish Startup into a new folder. Run these commands from the OpenMU root.
+
+   ```powershell
+   $project = 'src/Startup/MUnique.OpenMU.Startup.csproj'
+   dotnet restore $project /p:ci=true -m:1 /nodeReuse:false
+   dotnet publish $project -c Release --no-restore -o ./publish-local /p:ci=true -m:1 /nodeReuse:false /p:UseSharedCompilation=false
+   ```
+
+2. Prepare an empty local PostgreSQL database and set its roles in **ConnectionSettings.xml**. Set `ASPNETCORE_URLS=http://127.0.0.1:8090`, `OPENMU_LISTEN_LOOPBACK_ONLY=1` and `AdminPanel__Mcp__Enabled=true`. Set `OPENMU_ADMIN_USER` and `OPENMU_ADMIN_PASSWORD` for the first sign-in. From the publish folder run `dotnet MUnique.OpenMU.Startup.dll -gameservers:0 -resolveIP:loopback`. OpenMU initializes the empty database with Season 6 Episode 3. Check the version in **Setup** and Server 0 in **Servers**.
+3. In the original panel, open **API Keys** and create an **Operator** key for Studio. Paste this list into the tool groups field and copy the key, which is shown only once. Editors that need Administrator use your panel session instead.
+
+   ```text
+   accounts_search,accounts_get,characters_get,players_list,players_get,players_teleport,players_give_item,players_set_level,characters_update,characters_add_item,config_describe,config_query,config_get,accounts_set_state,castle_siege_get
+   ```
+
+   `accounts_set_state` lets Studio lift only the temporary bans it created once they expire. OpenMU changes nothing if the account is no longer TemporarilyBanned. `castle_siege_get` is read-only and feeds the Castle Siege page.
+
+## Set up Studio
+
+1. In the Studio folder run `powershell -ExecutionPolicy Bypass -File tools/setup-local.ps1`. It asks for the OpenMU Administrator user, its password and the Operator key without echoing them. It creates `state`, `logs` and `state/local.json` in UTF-8 without BOM. If OpenMU does not listen on 8090, add `-OpenMuPort <port>`. It never overwrites an existing `state/local.json`.
+2. From the Studio folder run `bun run console/server.ts` and open [Studio](http://127.0.0.1:8091/studio/). Sign in with the same user. When it is also an OpenMU Administrator, Studio opens both sessions at once. Users with two-factor sign-in keep using the [OpenMU page](http://127.0.0.1:8090/login).
+3. Run `bun test ./console` in the Studio folder. Check Accounts, World configuration and Operation in the browser.
+
+## Tips for Windows
+
+- **Use a short path**, for example `C:\src\mu-studio` and `C:\src\openmu`. In very deep folders Git and the compiler can silently miss OpenMU files.
+- **Bun does not need to be on PATH.** Call it by its full path, for example `C:\path\to\bun.exe run console/server.ts`.
+- **Save `state/local.json` as UTF-8 without BOM.** Bun cannot read it with a BOM. The setup script already does this.
+- **Another OpenMU port.** Studio reaches OpenMU on `127.0.0.1` at `ServicePorts.game` in `state/local.json` (8090 when missing). Studio itself must stay on 8091, because the patched endpoints only accept requests from that origin.
+- **Database port.** If PostgreSQL does not use 5432, change it in the published `ConnectionSettings.xml` and add `"ServicePorts": {"database": <port>}` to `state/local.json`, so Operation shows it running.
+- **Republishing OpenMU** copies `ConnectionSettings.xml` from the source again. Keep a copy of yours and restore it afterwards.
+- **Game art.** The release has no client art. Copy icons and maps from your install as [Panel resources](resources.md) explains.

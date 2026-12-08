@@ -1,6 +1,7 @@
 import {open,readFile,unlink} from 'node:fs/promises';
 import {adminCookie,WorldAccessError} from './world-bridge';
 import {BAN_HOURS} from './temporary-bans';
+import {openMuUrl} from './openmu-endpoint';
 
 const guid=(value:unknown)=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)&&value!=='00000000-0000-0000-0000-000000000000';
 const validName=(value:unknown)=>typeof value==='string'&&/^[A-Za-z0-9]{3,10}$/.test(value);
@@ -30,7 +31,7 @@ export async function studioAccountChange(request:Request,body:unknown,fetcher:t
  try{cookie=adminCookie(request.headers.get('cookie'));}catch{throw new WorldAccessError('Inicia sesión como Administrator en OpenMU para gestionar cuentas.',428);}
  const uncertain=()=>new WorldAccessError(command.apply?'OpenMU no confirmó el resultado. Comprueba Audit History antes de repetir la acción.':'OpenMU no pudo preparar la revisión. Actualiza e inténtalo de nuevo.',503);
  try{
-  const response=await fetcher('http://'+host+':8090/api/studio-accounts/change',{
+  const response=await fetcher(openMuUrl(host)+'/api/studio-accounts/change',{
    method:'POST',headers:{Cookie:cookie,Origin:'http://'+host+':8091','Content-Type':'application/json'},
    body:JSON.stringify({...command,banHours:undefined}),redirect:'manual',signal:AbortSignal.timeout(20000),cache:'no-store'
   });
@@ -89,7 +90,7 @@ export function accountDispatch(marker:URL){
    let cookie:string;
    try{cookie=adminCookie(request.headers.get('cookie'));}catch{throw new WorldAccessError('Inicia sesión como Administrator en OpenMU para comprobar la operación.',428);}
    try{
-    const response=await fetcher('http://'+host+':8090/api/studio-accounts/status',{
+    const response=await fetcher(openMuUrl(host)+'/api/studio-accounts/status',{
      method:'POST',headers:{Cookie:cookie,Origin:'http://'+host+':8091','Content-Type':'application/json'},body:JSON.stringify({operationId,...(closeUnsent?{closeUnsent}: {})}),
      redirect:'manual',signal:AbortSignal.timeout(10000),cache:'no-store'
     });
@@ -153,7 +154,7 @@ async function studioAccountGet<T>(request:Request,path:string,params:URLSearchP
  let cookie:string;
  try{cookie=adminCookie(request.headers.get('cookie'));}catch{throw new WorldAccessError('Inicia sesión como Administrator en OpenMU.',428);}
  try{
-  const url=new URL('http://'+host+':8090/api/studio-accounts/'+path);
+  const url=new URL(openMuUrl(host)+'/api/studio-accounts/'+path);
   url.search=params.toString();
   const response=await fetcher(url,{headers:{Cookie:cookie},redirect:'manual',signal:AbortSignal.timeout(15000),cache:'no-store'});
   if([301,302,303,307,308,401,403].includes(response.status))throw new WorldAccessError('Abre OpenMU e inicia sesión como Administrator.',428);
@@ -227,7 +228,7 @@ export async function studioChannelAnnouncement(request:Request,body:unknown,fet
  const cookie=adminCookie(request.headers.get('cookie'));
  const uncertain=()=>new WorldAccessError(command.apply?'OpenMU no confirmó el anuncio. Comprueba el resultado en Audit History antes de repetir.':'OpenMU no pudo preparar el anuncio. Actualiza el canal y vuelve a revisar.',503);
  try{
-  const upstream=await fetcher('http://'+host+':8090/api/studio-accounts/announce',{
+  const upstream=await fetcher(openMuUrl(host)+'/api/studio-accounts/announce',{
    method:'POST',headers:{Cookie:cookie,Origin:'http://'+host+':8091','Content-Type':'application/json'},
    body:JSON.stringify(command),redirect:'manual',signal:AbortSignal.timeout(20000),cache:'no-store'
   });
@@ -288,7 +289,7 @@ async function studioChannelLifecycle(request:Request,body:unknown,action:'resta
  const label={'reload-configuration':'la recarga de configuración',reload:'la recarga de condiciones de Drops',restart:'el reinicio',start:'el inicio',stop:'la detención'}[action];
  const uncertain=()=>new WorldAccessError(command.apply?'OpenMU no confirmó '+label+'. Comprueba Audit History.':'OpenMU no pudo preparar '+label+'. Actualiza la lista de canales.',503);
  try{
-  const upstream=await fetcher('http://'+host+':8090/api/studio-accounts/'+action,{
+  const upstream=await fetcher(openMuUrl(host)+'/api/studio-accounts/'+action,{
    method:'POST',headers:{Cookie:cookie,Origin:'http://'+host+':8091','Content-Type':'application/json'},
    body:JSON.stringify(power?{...requestFields,revision:instanceId}:command),redirect:'manual',signal:AbortSignal.timeout(45000),cache:'no-store'
   });

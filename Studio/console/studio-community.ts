@@ -2,6 +2,7 @@ import {adminCookie,WorldAccessError} from './world-bridge';
 import {guildNoticeCommand,verifyGuildNoticeChange} from './public/studio/guild-notice-model.js';
 import {guildRankCommand,verifyGuildRankChange} from './public/studio/guild-rank-model.js';
 import {guildLeadershipCommand,verifyGuildLeadershipChange} from './public/studio/guild-leadership-model.js';
+import {openMuUrl} from './openmu-endpoint';
 
 const routes={
  guilds:['text','offset'],
@@ -52,7 +53,7 @@ export async function studioCommunityRead(request:Request,view:string,params:URL
  let cookie;
  try{cookie=adminCookie(request.headers.get('cookie'));}catch{throw login();}
  try{
-  const url=new URL('http://'+host+':8090/api/studio-community/'+view);
+  const url=new URL(openMuUrl(host)+'/api/studio-community/'+view);
   url.search=query.toString();
   const response=await fetcher(url,{method:'GET',headers:{Cookie:cookie},redirect:'manual',signal:AbortSignal.timeout(20000),cache:'no-store'});
   if([301,302,303,307,308,401,403].includes(response.status))throw login();
@@ -90,7 +91,7 @@ async function postCommunityChange(request:Request,view:'notice'|'rank'|'leaders
  let cookie:string;
  try{cookie=adminCookie(request.headers.get('cookie'));}catch{throw login();}
  try{
-  const response=await fetcher('http://'+host+':8090/api/studio-community/'+view,{
+  const response=await fetcher(openMuUrl(host)+'/api/studio-community/'+view,{
    method:'POST',headers:{Cookie:cookie,Origin:'http://'+host+':8091','Content-Type':'application/json'},
    body:JSON.stringify(command),redirect:'manual',signal:AbortSignal.timeout(30000),cache:'no-store',
   });

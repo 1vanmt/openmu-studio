@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import {openMuUrl} from './openmu-endpoint';
 
 export class WorldAccessError extends Error {
  constructor(message:string,readonly status=403){super(message);}
@@ -55,7 +56,7 @@ export function createWorldBridge(request:Request,fetcher:typeof fetch=fetch){
  const cookie=adminCookie(request.headers.get('cookie'));
  const host=request.headers.get('host')?.split(':')[0];
  if(host!=='127.0.0.1'&&host!=='localhost')throw new WorldAccessError('Host no permitido.');
- const base='http://'+host+':8090/api/world-management/';
+ const base=openMuUrl(host)+'/api/world-management/';
  const origin='http://'+host+':8091';
  const invoke=async(tool:string,args:Record<string,any>={})=>{
   const route=Object.hasOwn(worldRoutes,tool)?worldRoutes[tool]:undefined;if(!route)throw new WorldAccessError('Operación de mundo no disponible.');

@@ -4,7 +4,7 @@ Studio y OpenMU se ejecutan como dos procesos. Studio usa Bun 1.4.2 en esta prue
 
 ## Desde la carpeta de entrega
 
-Abre la raíz del repositorio de entrega, o extrae el ZIP en una carpeta nueva. Encontrarás `Studio/`, `OpenMU/` y `manifest.json`. Necesitas Git, PowerShell 7 y las dependencias de arriba. Studio puede iniciar sin los recursos del cliente de juego. Consulta [Recursos del panel](resources.md) para agregarlos desde tu propia instalación.
+Abre la raíz del repositorio de entrega, o extrae el ZIP en una carpeta nueva. Encontrarás `Studio/`, `OpenMU/` y `manifest.json`. Necesitas Git, PowerShell (5.1 de Windows o 7) y las dependencias de arriba. [English version](local-setup.en.md). Studio puede iniciar sin los recursos del cliente de juego. Consulta [Recursos del panel](resources.md) para agregarlos desde tu propia instalación.
 
 1. Si usas el ZIP, comprueba su SHA-256 con `Get-FileHash -Algorithm SHA256` y ejecuta `./Studio/tools/package-local.ps1 -Verify -Archive <ruta-del-zip>` desde la carpeta extraída.
 2. Con una copia nueva del repositorio [MUnique/OpenMU](https://github.com/MUnique/OpenMU), reconstruye el árbol de fuentes aplicando el parche. Ejecuta estos comandos desde la raíz de la entrega.
@@ -47,7 +47,7 @@ MUnique, sven-n y los colaboradores de OpenMU mantienen el servidor, el panel or
 
 ## Preparar Studio
 
-1. En la carpeta de Studio, crea `state` y `logs`, y copia [local.example.json](../examples/local.example.json) a `state/local.json`. Completa el acceso local, la clave Operator y la ruta de PowerShell en esa copia.
+1. En la carpeta de Studio ejecuta `powershell -ExecutionPolicy Bypass -File tools/setup-local.ps1`. Pide el usuario Administrator de OpenMU, su contraseña y la clave Operator sin mostrarlos, y crea `state/local.json` en UTF-8 sin BOM junto con `state` y `logs`. Si tu OpenMU no escucha en 8090, añade `-OpenMuPort <puerto>`. Nunca sobrescribe un `state/local.json` existente. También puedes copiar [local.example.json](../examples/local.example.json) a mano.
 2. Desde la raíz de Studio ejecuta `bun run console/server.ts`. Abre [Studio](http://127.0.0.1:8091/studio/) y entra con el acceso local. Si ese usuario y contraseña son también los de un Administrator de OpenMU, Studio abre las dos sesiones a la vez. Si no, cuando una herramienta lo pida aparece «Conecta tu sesión de OpenMU»: escribe ahí tu usuario Administrator de OpenMU sin salir de Studio. Los usuarios con doble factor siguen usando la [página de OpenMU](http://127.0.0.1:8090/login).
 3. Ejecuta `bun test ./console` en la carpeta Studio. Comprueba Cuentas, Configuración del mundo y Operación en el navegador. La consulta del catálogo debe listar los Items y mapas de Season 6. **Herramientas de OpenMU** abre Setup, logs y demás utilidades en el panel original.
 
@@ -61,6 +61,7 @@ El ensayo de arranque extrajo Studio desde Git y usó una base creada desde cero
 - **Guarda `state/local.json` en UTF-8 sin BOM.** Con BOM, Bun no puede leerlo y Studio no arranca. PowerShell 5.1 añade BOM con `Set-Content` y `Out-File`, así que edita el archivo en un editor de texto o escribe los bytes con `[IO.File]::WriteAllText($ruta, $texto)`.
 - **Base de datos.** Una base nueva se crea con `initdb -D <carpeta> -U postgres -A scram-sha-256 --pwfile <archivo>` y se inicia con `pg_ctl -D <carpeta> -o "-p <puerto> -h 127.0.0.1" start`. Si usas un puerto distinto de 5432, cámbialo en el `ConnectionSettings.xml` de la carpeta publicada de OpenMU (junto a `MUnique.OpenMU.Startup.dll`) y en Studio añade `"ServicePorts": {"database": <puerto>}` a `state/local.json`, para que Operación la muestre en ejecución.
 - **Al volver a publicar OpenMU** se copia de nuevo el `ConnectionSettings.xml` de las fuentes. Guarda una copia del tuyo antes y restáuralo después.
+- **Otro puerto para OpenMU.** Studio busca OpenMU en `127.0.0.1` y en el puerto `ServicePorts.game` de `state/local.json` (8090 si falta). Studio debe seguir en 8091, porque los cambios del parche solo aceptan peticiones con ese origen.
 - **Un solo OpenMU a la vez.** Una copia de prueba usa los mismos puertos que la partida (44405, 44406, 45901, 45902, 45980 y 8090). Detén una antes de iniciar la otra.
 - **Iconos e ilustraciones.** El repositorio no incluye arte del cliente. Copia los iconos y mapas de tu instalación como indica [Recursos del panel](resources.md). Las ilustraciones propias van en `Studio/local-art/` con su `local-art.css`, que Git ignora.
 - **Reglas del juego** y el acceso con una sola contraseña necesitan OpenMU compilado con el parche de esta entrega. Con un OpenMU anterior, Studio sigue funcionando y vuelve a pedir la página de OpenMU.

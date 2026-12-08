@@ -1,6 +1,7 @@
+import {openMuUrl} from './openmu-endpoint';
 /** Editorial inventory, verified against local code. It does not query or change the world. */
 export function packageGuide() {
-  const advanced = 'http://127.0.0.1:8090';
+  const advanced = openMuUrl();
   const grid = (type: string) => `${advanced}/edit-config-grid/MUnique.OpenMU.DataModel.Configuration.${type}/`;
   const visibility: Record<string, {visibility: string; reason: string; requires: string[]; location: string}> = {
     helper: {visibility: 'conditional', reason: 'Ajustes en el cliente; su plugin y configuración deben permitir iniciarlo. Activación actual no consultada.', requires: ['Personaje dentro del mundo', 'Módulo y plugin habilitados', 'Zen y Level válidos'], location: 'Cliente web'},
