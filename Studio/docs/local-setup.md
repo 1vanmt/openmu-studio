@@ -40,8 +40,10 @@ MUnique, sven-n y los colaboradores de OpenMU mantienen el servidor, el panel or
 4. En **API Keys** del administrador original crea una clave **Operator** para Studio. En el campo de grupos de herramientas pega esta lista y copia la clave mostrada una sola vez. Los editores que requieren Administrator usan la sesión del panel original. Para un ensayo de consulta usa también `AdminPanel__Mcp__ReadOnly=true`.
 
    ```text
-   accounts_search,accounts_get,characters_get,players_list,players_get,players_teleport,players_give_item,players_set_level,characters_update,characters_add_item,config_describe,config_query,config_get
+   accounts_search,accounts_get,characters_get,players_list,players_get,players_teleport,players_give_item,players_set_level,characters_update,characters_add_item,config_describe,config_query,config_get,accounts_set_state,castle_siege_get
    ```
+
+   `accounts_set_state` permite que Studio levante solo los bloqueos temporales que él mismo creó cuando vencen; OpenMU no cambia nada si la cuenta ya no está en TemporarilyBanned. `castle_siege_get` es de solo lectura y alimenta la página Castle Siege. Sin ellos, los bloqueos se levantan al abrir Studio con una sesión Administrator y Castle Siege muestra un aviso.
 
 ## Preparar Studio
 
