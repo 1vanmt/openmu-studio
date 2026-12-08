@@ -1,0 +1,31 @@
+/* Encender / Apagar OpenMU: Inicio panel and the banner shown on any page while OpenMU is down. */
+.history-content.home-launcher-slot{padding-bottom:0}
+.openmu-launcher-panel h2{margin:0 0 10px;font-size:17px}
+.openmu-launcher-state{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px}
+.openmu-launcher-state small{color:var(--muted,#9aa3b2)}
+.openmu-launcher-spinner{width:14px;height:14px;border-radius:50%;border:2px solid var(--line-strong,rgba(214,222,235,.18));border-top-color:var(--accent,#a9d4ff);animation:openmu-launcher-spin 1s linear infinite}
+@keyframes openmu-launcher-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.openmu-launcher-spinner{animation:none}}
+.openmu-launcher-progress{width:100%;height:8px;margin:0 0 10px;accent-color:var(--accent,#a9d4ff)}
+.openmu-launcher-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0}
+.openmu-launcher-danger{border-color:rgba(255,120,120,.45)!important;color:#ffb3b3!important}
+.openmu-launcher-danger:hover:not(:disabled){background:rgba(255,120,120,.12)!important}
+.openmu-launcher-review{margin:10px 0;padding:12px 14px;border:1px solid rgba(255,196,92,.35);border-radius:10px;background:rgba(255,196,92,.06)}
+.openmu-launcher-review p{margin:6px 0}
+.openmu-launcher-error{margin:8px 0;padding:8px 10px;border-radius:8px;background:rgba(255,120,120,.08);border:1px solid rgba(255,120,120,.3);color:#ffc4c4}
+.openmu-launcher-message{margin:8px 0;color:var(--good,#5ee39a)}
+.openmu-launcher-last{margin:6px 0;font-size:13px}
+.openmu-launcher-last small{color:var(--muted,#9aa3b2)}
+.openmu-launcher-last[data-outcome=failed],.openmu-launcher-last[data-outcome=timeout],.openmu-launcher-last[data-outcome=still_running]{color:#ffd99a}
+.openmu-launcher-help p{margin:6px 0}
+.openmu-launcher-code{margin:8px 0;padding:10px 12px;border-radius:8px;background:rgba(0,0,0,.35);border:1px solid var(--line,rgba(214,222,235,.10));font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;user-select:all}
+.openmu-launcher-problems{margin:8px 0;padding-left:18px;color:#ffd99a;font-size:13px}
+.openmu-launcher-servers{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px}
+.openmu-launcher-servers th,.openmu-launcher-servers td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line,rgba(214,222,235,.10))}
+.openmu-launcher-servers th{color:var(--muted,#9aa3b2);font-weight:600;font-size:12px}
+.openmu-launcher-note{margin:8px 0 0;font-size:12px}
+.openmu-launcher-banner{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:85;width:min(560px,calc(100vw - 40px));padding:12px 44px 12px 16px;border-radius:14px;border:1px solid rgba(255,196,92,.35);background:#0c0e13;box-shadow:0 18px 50px rgba(0,0,0,.6);font-size:14px}
+.openmu-launcher-banner[hidden]{display:none}
+.openmu-launcher-banner .openmu-launcher-state{margin-bottom:6px}
+.openmu-launcher-close{position:absolute;top:8px;right:10px;background:transparent;border:0;color:var(--muted,#9aa3b2);font-size:20px;line-height:1;cursor:pointer;padding:4px 6px}
+.openmu-launcher-close:hover{color:#fff}

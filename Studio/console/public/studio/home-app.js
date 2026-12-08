@@ -1,4 +1,5 @@
 import {openMuTasksPanel} from './openmu-tasks.js';
+import {mountOpenMuLauncher} from './openmu-launcher.js';
 import {renderStudioSidebar} from './studio-sidebar.js';
 import {studioSignInNotice} from './studio-sign-in-notice.js';
 import {bindStudioLanguage,STUDIO_LANGUAGE_EVENT,studioLanguage} from './navigation-state.js';
@@ -36,10 +37,11 @@ export function mountHome(root,{fetcher=fetch,doc=root.ownerDocument,now=()=>new
  const original='http://'+(hostname==='localhost'?'localhost':'127.0.0.1')+':8090';
  const state={loading:true,signIn:0,world:null,accounts:null,online:null,maintenance:null,failed:false,history:null,channels:null,channelsStatus:0,banned:null,temporary:null,ledger:null};
  root.innerHTML=`<div class="history-shell home-shell">${renderStudioSidebar({active:'home',hostname,language:lang()})}
-  <main class="history-main"><div class="history-topbar"><span data-home-topbar></span></div><div class="history-content home-content" data-home-content aria-live="polite"></div></main></div>`;
+  <main class="history-main"><div class="history-topbar"><span data-home-topbar></span></div><div class="history-content home-launcher-slot"><section class="home-panel openmu-launcher-panel" aria-labelledby="openmu-launcher-title" data-home-launcher></section></div><div class="history-content home-content" data-home-content aria-live="polite"></div></main></div>`;
  const content=root.querySelector('[data-home-content]');
  const topbar=root.querySelector('[data-home-topbar]');
  const disposeLanguage=bindStudioLanguage(doc);
+ const disposeLauncher=mountOpenMuLauncher(root.querySelector('[data-home-launcher]'),{fetcher});
  let disposed=false;
 
  function tile(label,value,note,href){
@@ -58,7 +60,7 @@ export function mountHome(root,{fetcher=fetch,doc=root.ownerDocument,now=()=>new
   const channelState=value=>({Started:l('En marcha','Running'),Stopped:l('Detenido','Stopped'),Starting:l('Iniciando','Starting'),Stopping:l('Deteniendo','Stopping'),Timeout:l('Sin respuesta','Timed out')})[value]??value;
   const time=date=>new Intl.DateTimeFormat(language==='en'?'en-US':'es-PE',{dateStyle:'medium',timeStyle:'short'}).format(date);
   const loading=state.loading?`<p class="muted" role="status">${l('Consultando OpenMU…','Checking OpenMU…')}</p>`:'';
-  const failure=!state.loading&&state.failed?`<p class="home-alert" role="alert">${l('OpenMU no respondió a todas las consultas. Comprueba que el servidor está iniciado y pulsa Actualizar.','OpenMU did not answer every request. Make sure the server is running and select Refresh.')}</p>`:'';
+  const failure=!state.loading&&state.failed?`<p class="home-alert" role="alert">${l('OpenMU no respondió a todas las consultas. Comprueba que el servidor está iniciado y pulsa Actualizar.','OpenMU did not answer every request. Make sure the server is running and select Refresh.')} <a href="/studio/logs/">${l('Ver registros del servidor','View server logs')}</a></p>`:'';
   content.innerHTML=`<header class="history-heading studio-cover studio-cover-wizard home-heading"><div><p class="home-eyebrow">${l('Tu mundo · Season 6','Your world · Season 6')}</p><h1>${l('Bienvenido a Studio','Welcome to Studio')}</h1><p>${l('Lo esencial de tu servidor de un vistazo. Cada cambio se revisa antes de guardarse.','Your server at a glance. Every change is reviewed before it is saved.')}</p></div><button type="button" class="button" data-home-action="refresh" ${state.loading?'disabled':''}>↻ ${l('Actualizar','Refresh')}</button></header>
    ${loading}${failure}
    <section class="home-tiles" aria-label="${l('Estado del servidor','Server status')}">
@@ -124,6 +126,6 @@ export function mountHome(root,{fetcher=fetch,doc=root.ownerDocument,now=()=>new
  content.addEventListener('click',click);
  doc.addEventListener(STUDIO_LANGUAGE_EVENT,draw);
  const ready=load();
- return {ready,dispose(){disposed=true;content.removeEventListener('click',click);doc.removeEventListener(STUDIO_LANGUAGE_EVENT,draw);disposeLanguage();}};
+ return {ready,dispose(){disposed=true;content.removeEventListener('click',click);doc.removeEventListener(STUDIO_LANGUAGE_EVENT,draw);disposeLanguage();disposeLauncher();}};
 }
 if(typeof document!=='undefined'&&document.getElementById('home-root'))mountHome(document.getElementById('home-root'));

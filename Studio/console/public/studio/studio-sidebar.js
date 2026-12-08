@@ -1,15 +1,16 @@
 import {studioText} from './navigation-state.js';
 import {watchOpenMuSession} from './studio-sign-in-notice.js';
+import {watchOpenMuLauncher} from './openmu-launcher.js';
 
 // Ordered by urgency: what an admin needs when something breaks comes first.
 const groups=[
- ['studioDaily',[['home','/studio/home/'],['operations','/studio/?section=operations'],['accounts','/studio/'],['activity','/studio/activity/'],['audit','/studio/audit/']]],
+ ['studioDaily',[['home','/studio/home/'],['operations','/studio/?section=operations'],['accounts','/studio/'],['activity','/studio/activity/'],['audit','/studio/audit/'],['logs','/studio/logs/'],['admins','/studio/admins/']]],
  ['studioPlayers',[['compensation','/studio/compensation/'],['community','/studio/community/'],['castleSiege','/studio/castle-siege/'],['economy','/studio/economy/']]],
- ['studioWorldGroup',[['world','/studio/world/'],['rules','/studio/rules/'],['definitions','/studio/definitions/'],['shops','/studio/shops/'],['cashShop','/studio/cash-shop/'],['history','/studio/history/']]],
+ ['studioWorldGroup',[['world','/studio/world/'],['rules','/studio/rules/'],['definitions','/studio/definitions/'],['shops','/studio/shops/'],['cashShop','/studio/cash-shop/'],['plugins','/studio/plugins/'],['history','/studio/history/']]],
 ];
 const sectionMarks={
  home:'⌂',rules:'§',accounts:'♙',world:'◎',definitions:'▦',shops:'◇',cashShop:'◈',community:'≋',castleSiege:'♜',
- activity:'↯',compensation:'✚',economy:'◔',operations:'◉',audit:'☷',history:'◷',openMuPanel:'□',classicPanel:'▤',
+ activity:'↯',compensation:'✚',economy:'◔',operations:'◉',audit:'☷',logs:'≣',admins:'⚿',plugins:'⧉',history:'◷',openMuPanel:'□',classicPanel:'▤',
 };
 const navAttributes={items:'data-studio-navigation',world:'data-navigation',shops:'data-shop-navigation'};
 const safeWorldPath=value=>typeof value==='string'&&/^\/studio\/world\/\?[-A-Za-z0-9_%=&]+$/.test(value)?value:'/studio/world/';
@@ -40,7 +41,7 @@ function refreshBrand(){
   const brand={name:session.serverName.slice(0,32)||'OpenMU',port:Number.isInteger(session.openMuPort)?session.openMuPort:8090};
   try{globalThis.localStorage?.setItem(brandKey,JSON.stringify(brand));}catch{}
   applyBrand(brand);
-  if(!session.preview)watchOpenMuSession(brand.port);
+  if(!session.preview){watchOpenMuSession(brand.port);watchOpenMuLauncher();}
  }).catch(()=>{});
 }
 
@@ -60,7 +61,7 @@ export function renderStudioSidebar({active,hostname='127.0.0.1',language='es',n
  const group=(name,children)=>'<div class="studio-nav-group"><p class="nav-label" data-studio-i18n="'+name+'">'+text(name)+'</p>'+children+'</div>';
  const brand='<span class="brand-mark" aria-hidden="true">MU</span><span class="studio-brand-name">'+escapeText(cached.name)+'<small>Studio</small></span>';
  const brandMarkup=shopDirectory?'<button type="button" class="brand" data-shop-action="directory-toggle" aria-label="'+text('showShopDirectory')+'" data-studio-aria-label="showShopDirectory">'+brand+'</button>':'<a class="brand" href="/studio/home/"'+guard+' aria-label="'+text('home')+'">'+brand+'</a>';
- return '<aside class="studio-navigation sidebar'+(active==='shops'?' shop-sidebar':'')+(['history','audit','cashShop'].includes(active)?' history-sidebar':'')+'"'+(inert?' inert':'')+'>'
+ return '<aside class="studio-navigation sidebar'+(active==='shops'?' shop-sidebar':'')+(['history','audit','cashShop','logs','admins'].includes(active)?' history-sidebar':'')+'"'+(inert?' inert':'')+'>'
   +brandMarkup+'<button class="studio-jump-button button" type="button" data-studio-jump aria-keyshortcuts="Control+k Meta+k">'
   +'<span aria-hidden="true">⌕</span>'+label('jump')+'<kbd aria-hidden="true">Ctrl K</kbd></button>'
   +'<nav aria-label="'+text('areas')+'">'+groups.map(([name,entries])=>group(name,entries.map(([key,path])=>link(key,

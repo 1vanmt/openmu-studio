@@ -1,0 +1,29 @@
+.admins-shell .history-heading{align-items:center;margin-bottom:14px}
+.admins-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}
+.admins-table{width:100%;border-collapse:collapse;text-align:left;font-size:12px}
+.admins-table th,.admins-table td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:middle;overflow-wrap:anywhere}
+.admins-table thead th{font-size:11px;color:var(--muted);font-weight:500;background:var(--bg)}
+.admins-shell .history-ledger .admins-table th:nth-child(n){width:auto}
+.admins-table tr.selected{background:var(--soft)}
+.admins-table tr.admins-disabled td{opacity:.6}
+.admins-row-actions{display:flex;flex-wrap:wrap;gap:6px}
+.admins-row-actions .button{font-size:11px;padding:6px 9px;min-height:32px}
+.button.danger{border-color:var(--danger);color:var(--danger)}
+.button.danger:not(:disabled):hover{background:rgba(220,80,80,.12)}
+.admins-editor{margin-top:16px}
+.admins-editor h3{font-size:14px;margin:0 0 8px}
+.admins-editor p{font-size:12px;margin:0 0 10px}
+.admins-editor label{display:grid;gap:5px;color:var(--muted);font-size:12px;min-width:0}
+.admins-editor input,.admins-editor select{width:100%;min-width:0;padding:8px 9px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text);font:inherit;min-height:36px}
+.admins-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.admins-grid .admins-wide{grid-column:1/-1}
+.admins-form-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.admins-review{max-width:640px;margin:0 0 16px}
+.admins-review h2{font-size:18px;margin:0 0 8px}
+.admins-warning{color:var(--danger)!important;font-size:12px}
+.admins-result{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.admins-created-key .admins-key-box{display:flex;gap:8px;margin:10px 0}
+.admins-created-key input{flex:1;min-width:0;font:12px ui-monospace,monospace;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text)}
+@media(max-width:780px){.admins-grid{grid-template-columns:1fr}}
+.admins-bootstrap-note{margin:0;padding:10px 20px;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted)}
+.admins-bootstrap-note{margin:0;padding:10px 20px;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted)}

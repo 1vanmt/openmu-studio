@@ -66,7 +66,7 @@ const languageLabels={
  jump:['Buscar en Studio','Search Studio'],
  world:['Configuración del mundo','World settings'],shops:['Tiendas NPC','NPC Shops'],
  definitions:['Catálogo del juego','Game catalog'],community:['Guilds y Rankings','Guilds and Rankings'],
- history:['Historial y mantenimiento','History and maintenance'],classicPanel:['Panel clásico','Classic panel'],
+ history:['Historial y mantenimiento','History and maintenance'],logs:['Registros del servidor','Server logs'],admins:['Administradores','Admin users'],plugins:['Plugins y contenido','Plugins and content'],classicPanel:['Panel clásico','Classic panel'],
  manage:['Gestionar','Manage'],areas:['Áreas de Studio','Studio sections'],
  studioPlay:['Juego','Game'],studioAdmin:['Administración','Administration'],studioDaily:['Día a día','Day to day'],studioPlayers:['Jugadores','Players'],studioWorldGroup:['Mundo y reglas','World and rules'],originalPanels:['Otros paneles','Other panels'],
  audit:['Auditoría','Audit'],cashShop:['Cash Shop','Cash Shop'],openMuPanel:['Panel de OpenMU','OpenMU panel'],

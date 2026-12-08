@@ -8,6 +8,10 @@ import {recipeSettingsCommand} from './public/studio/recipe-settings-model.js';
 import {cashShopEditCommand,studioCashShopEdit} from './studio-cash-shop-edit';
 import {accountChange,accountDispatch,studioAccountChange,studioAccountRead,studioAuditDetail,channelAnnouncement,studioChannelAnnouncement,channelRestart,studioChannelRestart,studioChannelReload,studioChannelReloadConfiguration,studioChannelStart,studioChannelStop} from './studio-accounts';
 import {handleJournalMaintenance,type MaintenanceReviews} from './operation-maintenance';
+import {handleStudioLogs} from './studio-logs';
+import {handleStudioAdmins} from './studio-admins';
+import {handleStudioPlugins} from './studio-plugins';
+import {createOpenMuLauncher} from './openmu-launcher';
 import {createRecoveryService} from './studio-recovery';
 import {createOperationJournal,operationId,type JournalTransaction} from './operation-journal';
 import {captureCharacterOperation,captureItemFactoryProof,prepareItemRemoval,makeOperationReceipt,publicOperation,verifyOperationSaved,verifyPreparedOperationSource,verifySuccessfulCharacterReceipt} from './operation-reconciliation';
@@ -99,6 +103,8 @@ const serverName=typeof config.ServerName==='string'&&config.ServerName.trim()?c
 const ownerId=createHash('sha256').update('openmu-studio-owner-v1\0'+config.AdminUser).digest('hex');
 const operationJournal=createOperationJournal(new URL(previewMode?'../state/console-operations-preview/':'../state/console-operations/',import.meta.url));
 const accountDispatches=accountDispatch(new URL('../state/studio-account-dispatch.id',import.meta.url));
+const openMuLauncher=createOpenMuLauncher({config,port:openMuPort,log:entry=>banLog(entry),
+ assertIdle:()=>operationJournal.transaction(async tx=>{tx.assertClear();await accountDispatches.assertClear();})});
 // Preview keeps its sessions in memory; the real Studio keeps them across restarts.
 // Changing the local access in state/local.json ends every saved session; deleting the file does the same.
 const sessions=createSessionStore(previewMode?null:new URL('../state/studio-sessions.json',import.meta.url),{generation:createHash('sha256').update('studio-sessions-v1\0'+config.AdminUser+'\0'+config.AdminPassword).digest('hex')});
@@ -340,6 +346,7 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
    }
    const session=request.headers.get('cookie')?.match(cookiePattern)?.[1]??'',current=sessions.get(session);
    if(!current)return json({error:'Inicia sesion para administrar tu MU.'},401);
+   {const launched=await openMuLauncher.handle(request,url,{session,user:current.user,preview:previewMode});if(launched)return launched;}
    if(url.pathname==='/api/logout'&&request.method==='POST'){sessions.delete(session);const logoutHeaders=new Headers(headers);logoutHeaders.append('Set-Cookie',cookieName+'=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');for(const cookie of previewMode?[]:clearAdminCookies(request.headers.get('cookie')))logoutHeaders.append('Set-Cookie',cookie);return Response.json({ok:true},{status:200,headers:logoutHeaders});}
    if(url.pathname==='/api/openmu-sign-in'&&request.method==='POST'){
     const ip=server.requestIP(request)?.address??'local',attempt=failures.get(ip);if(attempt&&attempt.until>Date.now()&&attempt.count>=8)return json({error:'Espera un minuto antes de volver a intentar.'},429);
@@ -359,6 +366,8 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
    }
    if(url.pathname==='/api/session')return json({user:current.user,ownerId,preview:previewMode,serverName,openMuPort});
    if(previewMode&&request.method!=='GET'&&['/api/preview','/api/apply','/api/studio-accounts/change','/api/studio-accounts/status','/api/studio-accounts/announce','/api/studio-accounts/restart','/api/studio-accounts/reload','/api/studio-accounts/start','/api/studio-accounts/stop','/api/world/events/schedule','/api/studio-cash-shop/edit'].includes(url.pathname))return json({error:'Esta versión de prueba permite consultar. Los cambios se hacen en el panel principal.'},403);
+   {const adminsResponse=await handleStudioAdmins(request,url,{json});if(adminsResponse)return adminsResponse;}
+   {const pluginsResponse=await handleStudioPlugins(request,url,{json,previewMode,assertClear:async()=>{await operationJournal.transaction(async tx=>tx.assertClear());await accountDispatches.assertClear();}});if(pluginsResponse)return pluginsResponse;}
    if(url.pathname.startsWith('/api/operations/')){
     const operationPath=url.pathname.slice('/api/operations/'.length);
     if(operationPath==='recovery'||operationPath.startsWith('recovery/'))return await handleRecovery(request,{session,ownerId,readOnly:previewMode,json,readAccess:async()=>{
@@ -535,6 +544,7 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
     if(url.pathname==='/api/studio-definitions')return json(await readDefinitions(url.searchParams,createWorldBridge(request).invoke));
     if(url.pathname==='/api/studio-cash-shop/edit')return json(await studioCashShopEdit(request,url.searchParams));
     if(url.pathname==='/api/studio-cash-shop/catalog'||url.pathname==='/api/studio-cash-shop/balances')return json(await studioCashShopRead(request,url.pathname.endsWith('/catalog')?'catalog':'balances',url.searchParams));
+    {const logs=await handleStudioLogs(request,url,{json});if(logs)return logs;}
     if(url.pathname==='/api/studio-accounts/audit/detail')return json(await studioAuditDetail(request,url.searchParams));
     if(url.pathname==='/api/studio-accounts/channels'||url.pathname==='/api/studio-accounts/connected-sessions')return json(await studioAccountRead(request,url.pathname.endsWith('/channels')?'channels':'connected-sessions',url.searchParams));
     if(url.pathname==='/api/studio-accounts/offline-sessions'||url.pathname==='/api/studio-accounts/audit')return json(await studioAccountRead(request,url.pathname.endsWith('/audit')?'audit':'offline-sessions',url.searchParams));
@@ -668,6 +678,12 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
   if(Object.hasOwn(catalogPaths,url.pathname))return new Response(Bun.file(new URL('./public/'+catalogPaths[url.pathname],import.meta.url)),{headers});
   const cashShopPaths:Record<string,string>={'/studio/cash-shop':'studio/cash-shop.html','/studio/cash-shop/':'studio/cash-shop.html','/studio/cash-shop-app.js':'studio/cash-shop-app.js','/studio/cash-shop-editor.js':'studio/cash-shop-editor.js','/studio/cash-shop.css':'studio/cash-shop.css'};
   if(Object.hasOwn(cashShopPaths,url.pathname))return new Response(Bun.file(new URL('./public/'+cashShopPaths[url.pathname],import.meta.url)),{headers});
+  const pluginsPaths:Record<string,string>={'/studio/plugins':'studio/plugins.html','/studio/plugins/':'studio/plugins.html','/studio/plugins-app.js':'studio/plugins-app.js','/studio/plugins-model.js':'studio/plugins-model.js','/studio/plugins.css':'studio/plugins.css'};
+  if(Object.hasOwn(pluginsPaths,url.pathname))return new Response(Bun.file(new URL('./public/'+pluginsPaths[url.pathname],import.meta.url)),{headers});
+  const adminsPaths:Record<string,string>={'/studio/admins':'studio/admins.html','/studio/admins/':'studio/admins.html','/studio/admins-app.js':'studio/admins-app.js','/studio/admins-model.js':'studio/admins-model.js','/studio/admins.css':'studio/admins.css'};
+  if(Object.hasOwn(adminsPaths,url.pathname))return new Response(Bun.file(new URL('./public/'+adminsPaths[url.pathname],import.meta.url)),{headers});
+  const logsPaths:Record<string,string>={'/studio/logs':'studio/logs.html','/studio/logs/':'studio/logs.html','/studio/logs-app.js':'studio/logs-app.js','/studio/logs-model.js':'studio/logs-model.js','/studio/logs.css':'studio/logs.css'};
+  if(Object.hasOwn(logsPaths,url.pathname))return new Response(Bun.file(new URL('./public/'+logsPaths[url.pathname],import.meta.url)),{headers});
   const historyPaths:Record<string,string>={'/studio/history':'studio/history.html','/studio/history/':'studio/history.html','/studio/history-app.js':'studio/history-app.js','/studio/history-model.js':'studio/history-model.js','/studio/history.css':'studio/history.css','/studio/audit':'studio/audit.html','/studio/audit/':'studio/audit.html','/studio/audit-app.js':'studio/audit-app.js'};
   if(Object.hasOwn(historyPaths,url.pathname))return new Response(Bun.file(new URL('./public/'+historyPaths[url.pathname],import.meta.url)),{headers});
   const shopPaths:Record<string,string>={'/studio/shops':'studio/shops.html','/studio/shops/':'studio/shops.html','/studio/shop-app.js':'studio/shop-app.js','/studio/shop-panel.js':'studio/shop-panel.js','/studio/shop.css':'studio/shop.css','/studio/shop-geometry.js':'studio/shop-geometry.js','/studio/shop-model.js':'studio/shop-model.js','/studio/shop-review.js':'studio/shop-review.js','/studio/shop-controller.js':'studio/shop-controller.js'};
@@ -698,7 +714,7 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
   // The classic panel was retired: its address opens Studio.
   if(url.pathname==='/'||url.pathname==='/index.html')return new Response(null,{status:302,headers:{...headers,Location:'/studio/home/'}});
   if(paths[url.pathname])return new Response(Bun.file(new URL('./public/'+paths[url.pathname],import.meta.url)),{headers});
-  if(['/studio/contemporary.css','/studio/theme.css','/studio/contemporary.js','/studio/studio-sign-in-notice.js','/studio/studio-jump.js','/studio/global-search-model.js','/studio/move-character.js'].includes(url.pathname)){
+  if(['/studio/contemporary.css','/studio/theme.css','/studio/contemporary.js','/studio/studio-sign-in-notice.js','/studio/openmu-launcher.js','/studio/openmu-launcher.css','/studio/studio-jump.js','/studio/global-search-model.js','/studio/move-character.js'].includes(url.pathname)){
    return new Response(Bun.file(new URL('./public'+url.pathname,import.meta.url)),{headers});
   }
   // Cinzel (SIL OFL 1.1, see Studio/licenses/Cinzel-OFL.txt) for display titles.

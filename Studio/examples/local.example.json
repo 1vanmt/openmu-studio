@@ -3,5 +3,6 @@
   "AdminUser": "studio-local",
   "AdminPassword": "REPLACE_WITH_YOUR_LOCAL_PASSWORD",
   "ConsoleApiKey": "REPLACE_WITH_THE_OPENMU_OPERATOR_KEY",
-  "PowerShell": "C:/Program Files/PowerShell/7/pwsh.exe"
+  "PowerShell": "C:/Program Files/PowerShell/7/pwsh.exe",
+  "openMuStart": {"script": "C:\\ruta\\start-openmu.ps1"}
 }
