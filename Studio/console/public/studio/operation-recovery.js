@@ -17,7 +17,7 @@ const guid=value=>typeof value==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}
 const validIdentity=value=>plain(value)&&['accountName','characterName'].every(key=>typeof value[key]==='string'&&/^[a-zA-Z0-9]{3,10}$/.test(value[key]))&&guid(value.accountId)&&guid(value.characterId);
 export function recoveryReceipt(value,owner){
  if(!plain(value)||value.schemaVersion!==1||!operationId(value.id)||value.ownerId!==owner||!scopes.includes(value.scope)||!states.includes(value.status)||!plain(value.request)||!plain(value.review)||value.review.id!==value.id||value.review.scope!==value.scope||typeof value.review.title!=='string'||!value.review.title.trim()||typeof value.createdAt!=='string'||!Number.isFinite(Date.parse(value.createdAt))||typeof value.updatedAt!=='string'||!Number.isFinite(Date.parse(value.updatedAt))||JSON.stringify(value).length>262144)throw new Error('La comprobación recibida no corresponde a esta operación y acceso. No repitas el cambio.');
- if(value.status==='resolved'&&!['applied','receipt_confirmed_live'].includes(value.resolution)||value.status==='prepared'&&value.resolution!==undefined&&value.resolution!=='not_submitted'||!['resolved','prepared'].includes(value.status)&&value.resolution!==undefined)throw new Error('La resolución no acredita el estado de esta operación.');
+ if(value.status==='resolved'&&!['applied','receipt_confirmed_live','manual'].includes(value.resolution)||(value.resolution==='manual')!==(value.manual!==undefined)||value.manual!==undefined&&(!plain(value.manual)||!['applied','not_applied'].includes(value.manual.outcome))||value.status==='prepared'&&value.resolution!==undefined&&value.resolution!=='not_submitted'||!['resolved','prepared'].includes(value.status)&&value.resolution!==undefined)throw new Error('La resolución no acredita el estado de esta operación.');
  if(value.scope==='world'){
   if(!guid(value.configurationId)||!guid(value.principalId)||value.configurationId!==value.review.configurationId||value.request.configurationId!==value.configurationId)throw new Error('La comprobación no confirma la configuración y el administrador originales.');
   if(worldMapAction(value.request.action)&&(!guid(value.mapDefinitionId)||value.mapDefinitionId!==value.request.mapDefinitionId||value.mapDefinitionId!==value.review.mapDefinitionId))throw new Error('La comprobación no confirma el mapa del cambio.');
@@ -27,7 +27,7 @@ export function recoveryReceipt(value,owner){
  if(!inspect(value))throw new Error('La comprobación incluye datos de acceso que no deben llegar a Studio.');
  return value;
 }
-export const recoveryResolved=value=>value?.status==='resolved'&&['applied','receipt_confirmed_live'].includes(value.resolution)||value?.status==='prepared'&&value.resolution==='not_submitted';
+export const recoveryResolved=value=>value?.status==='resolved'&&['applied','receipt_confirmed_live','manual'].includes(value.resolution)||value?.status==='prepared'&&value.resolution==='not_submitted';
 export function recoveryLocation(receipt){
  if(receipt?.request?.action==='worldShopAssortment')return '/studio/shops/';
  if(receipt?.scope==='world')return '/studio/world/';

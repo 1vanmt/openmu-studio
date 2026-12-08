@@ -12,10 +12,12 @@ export type OperationReceipt = {
  request: Record<string, any>; review: Record<string, any>; identity?: Record<string, string>;
  configurationId?: string; principalId?: string; mapDefinitionId?: string; merchantId?: string; storageId?: string;
  proof?: Record<string, any>;
- createdAt: string; updatedAt: string; resolution?: 'applied' | 'not_submitted' | 'receipt_confirmed_live'; guidance?: string;
+ createdAt: string; updatedAt: string; resolution?: Resolution; manual?: ManualResolution; guidance?: string;
 };
-type Resolution = 'applied' | 'not_submitted' | 'receipt_confirmed_live';
-type Event = {kind: 'create'; receipt: OperationReceipt} | {kind: 'transition'; id: string; status: OperationStatus; updatedAt: string; resolution?: Resolution};
+export type Resolution = 'applied' | 'not_submitted' | 'receipt_confirmed_live' | 'manual';
+/** An Administrator's recorded decision about a receipt that cannot be verified automatically. Its time is the receipt's updatedAt. */
+export type ManualResolution = {outcome: 'applied' | 'not_applied'; from: 'dispatched' | 'uncertain' | 'applied'; principalId: string; note: string};
+type Event = {kind: 'create'; receipt: OperationReceipt} | {kind: 'transition'; id: string; status: OperationStatus; updatedAt: string; resolution?: Resolution; manual?: ManualResolution};
 type Line = {sequence: number; previous: string; event: Event; mac: string};
 type Head = {schemaVersion: 1; sequence: number; digest: string; mac: string};
 type SegmentedHead = {schemaVersion: 2; sequence: number; digest: string; generation: number; archiveDigest: string; mac: string};
@@ -25,6 +27,11 @@ const digest = (value: string | Uint8Array) => createHash('sha256').update(value
 const object = (value: unknown): value is Record<string, any> => !!value && typeof value === 'object' && !Array.isArray(value);
 const guid = (value: unknown) => typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value) && !/^0{8}-0{4}-0{4}-0{4}-0{12}$/.test(value);
 const timestamp = (value: unknown) => typeof value === 'string' && Number.isFinite(Date.parse(value));
+/** A short, single-line note. Its byte bound keeps a manual resolution event within the reserve of its receipt. */
+export const manualNote = (value: unknown): value is string => typeof value === 'string' && value === value.trim() && value.length >= 4 && value.length <= 200 && Buffer.byteLength(value) <= 400 && !/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(value);
+export function validManual(value: unknown): value is ManualResolution {
+ return object(value) && Object.keys(value).length === 4 && ['applied','not_applied'].includes(value.outcome) && ['dispatched','uncertain','applied'].includes(value.from) && guid(value.principalId) && manualNote(value.note);
+}
 export function rejectRecoverySecrets(value: unknown, depth = 0) {
  if (depth > 25) throw new Error('El registro de la operación excede el límite de lectura.');
  if (Array.isArray(value)) {if (value.length > 1000) throw new Error('La operación contiene demasiadas entradas.'); for (const child of value) rejectRecoverySecrets(child, depth + 1);}
@@ -67,8 +74,9 @@ export function validateReceipt(value: unknown): asserts value is OperationRecei
    ||!guid(target)||value.review.action!==action||value.review.targetId!==target||value.review.before?.managementAction!==action
    ||value.review.after?.managementAction!==action||(!master&&!evolution&&!guid(value.request.payload?.questStateId)))throw new Error('El registro no confirma el progreso y el Administrator originales.');
  }
- if (value.resolution !== undefined && !['applied','not_submitted','receipt_confirmed_live'].includes(value.resolution)) throw new Error('La resolución de la operación no es válida.');
- if (['applied','receipt_confirmed_live'].includes(value.resolution) && value.status !== 'resolved' || value.resolution === 'not_submitted' && value.status !== 'prepared') throw new Error('La resolución no corresponde al estado guardado.');
+ if (value.resolution !== undefined && !['applied','not_submitted','receipt_confirmed_live','manual'].includes(value.resolution)) throw new Error('La resolución de la operación no es válida.');
+ if (['applied','receipt_confirmed_live','manual'].includes(value.resolution) && value.status !== 'resolved' || value.resolution === 'not_submitted' && value.status !== 'prepared') throw new Error('La resolución no corresponde al estado guardado.');
+ if ((value.resolution === 'manual') !== (value.manual !== undefined) || value.manual !== undefined && !validManual(value.manual)) throw new Error('La resolución manual de la operación no es válida.');
  rejectRecoverySecrets(value);
  if (Buffer.byteLength(JSON.stringify(value)) > 256 * 1024) throw new Error('La revisión es demasiado grande para conservarla de forma segura.');
 }
@@ -83,9 +91,12 @@ function reduce(records: Map<string, OperationReceipt>, event: Event, maximumRec
  }
  if (event.kind !== 'transition' || !operationId(event.id) || !timestamp(event.updatedAt)) throw new Error('Invalid journal transition.');
  const before = records.get(event.id); if (!before) throw new Error('Unknown journal operation.');
- const allowed = before.status === 'prepared' && before.resolution === undefined ? ['dispatched','prepared'] : before.status === 'dispatched' ? ['applied','uncertain'] : before.status === 'applied' ? ['resolved'] : [];
- if (!allowed.includes(event.status) || event.status === 'prepared' && event.resolution !== 'not_submitted' || event.status === 'resolved' && !['applied','receipt_confirmed_live'].includes(event.resolution??'') || !['prepared','resolved'].includes(event.status) && event.resolution !== undefined) throw new Error('Illegal operation state transition.');
- const next = {...before, status: event.status, updatedAt: event.updatedAt, ...(event.resolution ? {resolution: event.resolution} : {})};validateReceipt(next);records.set(event.id, next);
+ // Only an Administrator's manual resolution closes a receipt with no durable success: it never becomes automatic.
+ const allowed = before.status === 'prepared' && before.resolution === undefined ? ['dispatched','prepared'] : before.status === 'dispatched' ? ['applied','uncertain','resolved'] : ['applied','uncertain'].includes(before.status) ? ['resolved'] : [];
+ const resolutions = before.status === 'applied' ? ['applied','receipt_confirmed_live','manual'] : ['manual'];
+ if (!allowed.includes(event.status) || event.status === 'prepared' && event.resolution !== 'not_submitted' || event.status === 'resolved' && !resolutions.includes(event.resolution??'') || !['prepared','resolved'].includes(event.status) && event.resolution !== undefined
+  || (event.resolution === 'manual') !== (event.manual !== undefined) || event.manual !== undefined && (!validManual(event.manual) || event.manual.from !== before.status)) throw new Error('Illegal operation state transition.');
+ const next = {...before, status: event.status, updatedAt: event.updatedAt, ...(event.resolution ? {resolution: event.resolution} : {}), ...(event.manual ? {manual: structuredClone(event.manual)} : {})};validateReceipt(next);records.set(event.id, next);
 }
 export type JournalTransaction = {
  get(id: string, ownerId: string): OperationReceipt | null;
@@ -93,7 +104,7 @@ export type JournalTransaction = {
  assertClear(exceptId?: string): void;
  preparedBefore(ownerId: string, cutoff: number): string[];
  create(receipt: OperationReceipt): Promise<void>;
- transition(id: string, status: OperationStatus, resolution?: Resolution): Promise<OperationReceipt>;
+ transition(id: string, status: OperationStatus, resolution?: Resolution, manual?: ManualResolution): Promise<OperationReceipt>;
  maintenance(ownerId: string): JournalMaintenance;
  archive(ownerId: string, expectedFingerprint: string): Promise<ArchiveResult>;
  history(ownerId:string,offset?:number,limit?:number,target?:{account?:string,character?:string}):JournalHistory;
@@ -108,9 +119,10 @@ export type JournalMaintenance = {
  reason: 'empty' | 'unresolved' | 'foreign_owner' | 'archive_limit' | 'ready'; warning: 'ok' | 'near_limit' | 'full';
 };
 export type ArchiveResult = {schemaVersion: 1; sourceFingerprint:string; archivedRecords: number; archivedBytes: number; archiveCount: number; fingerprint: string};
-export type JournalHistory = {items:{id:string;scope:OperationReceipt['scope'];title:string;status:OperationStatus;resolution?:Resolution;createdAt:string;updatedAt:string;archived:boolean;accountName?:string;characterName?:string}[];offset:number;limit:number;total:number};
-const terminalReceipt = (receipt: OperationReceipt) => receipt.status === 'resolved' && ['applied','receipt_confirmed_live'].includes(receipt.resolution ?? '') || receipt.status === 'prepared' && receipt.resolution === 'not_submitted';
-const receiptReserve=(receipt:OperationReceipt)=>terminalReceipt(receipt)||receipt.status==='uncertain'?0:receipt.status==='applied'?1024:2048;
+export type JournalHistory = {items:{id:string;scope:OperationReceipt['scope'];title:string;status:OperationStatus;resolution?:Resolution;manualOutcome?:ManualResolution['outcome'];createdAt:string;updatedAt:string;archived:boolean;accountName?:string;characterName?:string}[];offset:number;limit:number;total:number};
+const terminalReceipt = (receipt: OperationReceipt) => receipt.status === 'resolved' && ['applied','receipt_confirmed_live','manual'].includes(receipt.resolution ?? '') || receipt.status === 'prepared' && receipt.resolution === 'not_submitted';
+// An uncertain receipt keeps room for its manual resolution, so a full journal can still be unblocked.
+const receiptReserve=(receipt:OperationReceipt)=>terminalReceipt(receipt)?0:receipt.status==='applied'||receipt.status==='uncertain'?1024:2048;
 const stateFingerprint=(sequence:number,previous:string,generation:number,archiveDigest:string,bytes:number)=>digest(stable({sequence,digest:previous,generation,archiveDigest,bytes}));
 type StoredArchiveResult={ownerId:string;result:ArchiveResult};
 function archiveResultLookup(results:Map<string,StoredArchiveResult>,ownerId:string,source:string){if(!/^[a-f0-9]{64}$/.test(ownerId)||typeof source!=='string'||!/^[a-f0-9]{64}$/.test(source))throw new Error('La revisión de archivo no es válida.');const found=results.get(source);return found?.ownerId===ownerId?structuredClone(found.result):null;}
@@ -152,14 +164,14 @@ function transaction(records: Map<string, OperationReceipt>, append: (event: Eve
    return [...records.values()].filter(row=>row.ownerId===ownerId&&row.status==='prepared'&&!row.resolution&&Date.parse(row.createdAt)<=cutoff).map(row=>row.id);
   },
   async create(receipt) {await append({kind:'create',receipt});},
-  async transition(id,status,resolution) {await append({kind:'transition',id,status,updatedAt:new Date().toISOString(),...(resolution ? {resolution} : {})});return structuredClone(records.get(id)!);},
+  async transition(id,status,resolution,manual) {await append({kind:'transition',id,status,updatedAt:new Date().toISOString(),...(resolution ? {resolution} : {}),...(manual ? {manual} : {})});return structuredClone(records.get(id)!);},
   maintenance:status,
   archive,
   history(ownerId,offset=0,limit=20,target={}){
    if(!/^[a-f0-9]{64}$/.test(ownerId)||!Number.isSafeInteger(offset)||offset<0||offset>1_000_000||!Number.isSafeInteger(limit)||limit<1||limit>25)throw new Error('Elige una página válida del historial.');
    const same=(value:unknown,wanted?:string)=>!wanted||typeof value==='string'&&value.toLowerCase()===wanted.toLowerCase();
    const rows=[...records.values()].filter(row=>row.ownerId===ownerId&&(!target.account&&!target.character||row.identity&&same(row.identity.accountName,target.account)&&same(row.identity.characterName,target.character))).sort((a,b)=>Number(terminalReceipt(a))-Number(terminalReceipt(b))||b.updatedAt.localeCompare(a.updatedAt)||a.id.localeCompare(b.id));
-   return {items:rows.slice(offset,offset+limit).map(row=>({id:row.id,scope:row.scope,title:row.review.title,status:row.status,...(row.resolution?{resolution:row.resolution}:{}),createdAt:row.createdAt,updatedAt:row.updatedAt,archived:archived(row.id),...(row.identity?{accountName:row.identity.accountName,characterName:row.identity.characterName}:{})})),offset,limit,total:rows.length};
+   return {items:rows.slice(offset,offset+limit).map(row=>({id:row.id,scope:row.scope,title:row.review.title,status:row.status,...(row.resolution?{resolution:row.resolution}:{}),...(row.manual?{manualOutcome:row.manual.outcome}:{}),createdAt:row.createdAt,updatedAt:row.updatedAt,archived:archived(row.id),...(row.identity?{accountName:row.identity.accountName,characterName:row.identity.characterName}:{})})),offset,limit,total:rows.length};
   },
   archiveResult,
  };

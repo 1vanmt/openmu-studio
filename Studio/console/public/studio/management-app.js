@@ -220,7 +220,7 @@ async function refresh(resolvedReceipt=null){
  try{
   const receipt=resolvedReceipt?.id===operation.id?resolvedReceipt:await recovery.reconcile(operation.id);
   if(!receipt||!recoveryResolved(receipt))throw new Error(recovery.error??'Todavía no se pudo acreditar el resultado. No repitas el cambio.');
-  if(receipt.resolution==='not_submitted'){gate.acknowledgeRead();state.operation=null;state.body=null;state.revision++;notice(uiText('La operación no se envió. Consulta los valores actuales antes de preparar otra revisión.','The change was not sent. Check the current values before starting another review.'));if(scope==='world')await state.worldController.reload();else{state.loading=false;await loadCharacter();state.loading=true;}return;}
+  if(receipt.resolution==='not_submitted'||receipt.resolution==='manual'){gate.acknowledgeRead();state.operation=null;state.body=null;state.revision++;notice(receipt.resolution==='manual'?uiText('Un Administrator resolvió la operación manualmente. Consulta los valores actuales antes de preparar otra revisión.','An Administrator resolved this change manually. Check the current values before starting another review.'):uiText('La operación no se envió. Consulta los valores actuales antes de preparar otra revisión.','The change was not sent. Check the current values before starting another review.'));if(scope==='world')await state.worldController.reload();else{state.loading=false;await loadCharacter();state.loading=true;}return;}
   let saved;
   if(scope==='world'){
    const params=new URLSearchParams({configurationId:operation.result.configurationId,action:operation.result.action,targetId:operation.result.targetId});

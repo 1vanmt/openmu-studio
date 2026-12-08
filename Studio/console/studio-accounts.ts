@@ -72,6 +72,9 @@ export function accountDispatch(marker:URL){
  }
  async function remove(){await unlink(marker);}
  return {
+  current:pending,
+  /** Removes the marker only when it still names the reviewed attempt. */
+  async clear(expected:string){if(await pending()!==expected.toLowerCase())throw new WorldAccessError('El marcador cambió desde la revisión.',409);await remove();},
   async assertClear(){if(await pending())throw new WorldAccessError('Comprueba la acción de Cuentas pendiente antes de editar en Studio.',409);},
   async run<T>(operationId:string,action:()=>Promise<T>){
    if(!guid(operationId))throw new WorldAccessError('La revisión de cuenta es inválida.',400);
