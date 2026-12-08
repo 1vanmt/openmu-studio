@@ -99,7 +99,7 @@ export function mountEconomy(root,{fetcher=fetch,doc=root.ownerDocument,now=()=>
   if(event.target.closest('[data-studio-recheck]')){void load();return;}
   if(!event.target.closest('[data-eco-refresh]'))return;
   state.error='';
-  const reply=await api('/api/census/refresh',{method:'POST'});
+  const reply=await api('/api/census/refresh',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
   if(reply.data)state.status={...state.status,...reply.data};
   if(!reply.ok&&reply.status!==429)state.error=reply.data?.error??`HTTP ${reply.status}`;
   else if(reply.status===429)state.error=reply.data?.error??'';
