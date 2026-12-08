@@ -670,6 +670,8 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
   if(['/studio/contemporary.css','/studio/theme.css','/studio/contemporary.js','/studio/studio-sign-in-notice.js','/studio/studio-jump.js','/studio/global-search-model.js','/studio/move-character.js'].includes(url.pathname)){
    return new Response(Bun.file(new URL('./public'+url.pathname,import.meta.url)),{headers});
   }
+  // Cinzel (SIL OFL 1.1, see Studio/licenses/Cinzel-OFL.txt) for display titles.
+  if(url.pathname==='/studio/fonts/cinzel.ttf')return new Response(Bun.file(new URL('./public/studio/fonts/cinzel.ttf',import.meta.url)),{headers:{...headers,'Content-Type':'font/ttf','Cache-Control':'public, max-age=604800'}});
   // Optional local artwork stays outside Git: Studio/local-art/ holds images the installer has rights to use.
   if(url.pathname==='/studio/local-art.css'){const file=Bun.file(new URL('../local-art/local-art.css',import.meta.url));return new Response(await file.exists()?file:'',{headers:{...headers,'Content-Type':'text/css; charset=utf-8'}});}
   const artMatch=url.pathname.match(/^\/studio\/local-art\/([a-z0-9-]{1,64}\.(?:jpg|png|webp))$/);

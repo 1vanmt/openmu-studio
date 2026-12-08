@@ -1,5 +1,6 @@
 /* Studio theme, MU style: near-black, serif display titles, platinum buttons and ice accents.
    Loaded last, so it only restyles; layout and behavior stay in the other files. */
+@font-face{font-family:'Cinzel';src:url('/studio/fonts/cinzel.ttf') format('truetype');font-weight:400 900;font-display:swap}
 :root{
  color-scheme:dark;
  --bg:#07080b;
@@ -34,7 +35,7 @@ body{font-family:var(--body);font-size:14px;line-height:1.55;-webkit-font-smooth
 a{color:var(--accent)}
 
 /* Display type: serif small caps for titles, like the game's own lettering. */
-h1,h2,.studio-brand-name,.home-tile-value,.studio-cover h1{font-family:var(--display);font-variant-caps:small-caps;letter-spacing:.02em}
+h1,h2,.studio-brand-name,.home-tile-value,.studio-cover h1{font-family:var(--display);letter-spacing:.03em}
 h1{font-weight:700}
 h2{font-size:17px;font-weight:700}
 h3{font-weight:600}
@@ -52,7 +53,7 @@ h3{font-weight:600}
 .studio-navigation.sidebar .brand-mark{width:38px;height:38px;border-radius:10px;border:1px solid var(--line-strong);background:#0b0d12;color:transparent;
  background-image:var(--plat);-webkit-background-clip:text;background-clip:text;font-family:var(--display);font-size:15px;font-weight:700;letter-spacing:.02em;box-shadow:inset 0 0 0 1px rgba(255,255,255,.03)}
 .studio-brand-name{font-size:16px;font-weight:700}
-.studio-navigation.sidebar .brand small{font-family:var(--body);font-variant-caps:normal;font-size:10.5px;letter-spacing:.24em;text-transform:uppercase;color:var(--dim)}
+.studio-navigation.sidebar .brand small{font-family:var(--body);font-size:10.5px;letter-spacing:.24em;text-transform:uppercase;color:var(--dim)}
 .studio-navigation .nav-label{font-size:10.5px;padding-inline:10px;margin-bottom:7px;color:var(--dim)}
 .studio-navigation.sidebar .nav-item{font-size:13px;min-height:38px;padding:8px 10px;column-gap:10px;grid-template-columns:18px minmax(0,1fr) auto;color:#c9cfda;border-radius:10px}
 .studio-navigation.sidebar .nav-item:hover{background:rgba(255,255,255,.04);color:#fff}
@@ -72,9 +73,10 @@ h3{font-weight:600}
 
 /* Page header: dark banner, art fading into black, big serif title. */
 .studio-cover:is(.profile,.shop-heading,.history-heading,.management-heading,.ops-heading,.selection-heading){
- min-height:136px;border-radius:18px;border-color:var(--line);background:#090b10;box-shadow:var(--shadow);padding:24px 28px;
+ min-height:136px;border-radius:18px;border-color:var(--line);background-color:#090b10;box-shadow:var(--shadow);padding:24px 28px;
 }
-.studio-cover::before{background:radial-gradient(ellipse at 85% 20%,rgba(169,212,255,.10),transparent 60%)!important}
+/* Neutral glow; installed local art (html .studio-cover.x::before) still wins. */
+.studio-cover.studio-cover::before{background:radial-gradient(ellipse at 85% 20%,rgba(169,212,255,.10),transparent 60%)}
 .studio-cover::after{background:linear-gradient(90deg,rgba(7,8,11,.97),rgba(7,8,11,.55) 55%,transparent 95%),linear-gradient(0deg,rgba(7,8,11,.85),transparent 80%)!important}
 .studio-cover h1{font-size:clamp(28px,2.7vw,42px);line-height:1.1;font-weight:700;color:#f3f5f9;text-shadow:0 2px 18px rgba(0,0,0,.6)}
 .studio-cover p{font-size:14.5px;color:#c9cfda}
@@ -153,3 +155,63 @@ dialog h2{font-size:22px}
 @media(max-width:850px){
  .studio-shell:has(>.studio-navigation),.shop-shell:has(>.studio-navigation),.history-shell:has(>.studio-navigation){grid-template-columns:minmax(0,1fr)}
 }
+
+/* ---------- Atmosphere ---------- */
+body{background:
+ radial-gradient(1200px 600px at 78% -10%,rgba(169,212,255,.07),transparent 60%),
+ radial-gradient(900px 500px at 10% 110%,rgba(217,196,154,.05),transparent 60%),var(--side);background-attachment:fixed}
+:is(.studio-shell,.shop-shell,.history-shell):has(>.studio-navigation){background:transparent}
+:is(.studio-shell,.shop-shell,.history-shell):has(>.studio-navigation)>main{background:transparent}
+
+/* Rail: a soft glow behind the brand and an ice light on the active entry. */
+.studio-navigation.sidebar{background:linear-gradient(180deg,rgba(169,212,255,.05),transparent 180px),var(--side)}
+.studio-navigation.sidebar .brand-mark{position:relative}
+.studio-navigation.sidebar .brand-mark::after{content:"";position:absolute;inset:-6px;border-radius:14px;background:radial-gradient(circle,rgba(169,212,255,.18),transparent 70%);z-index:-1}
+.studio-navigation.sidebar .nav-item{position:relative;transition:background .15s,color .15s}
+.studio-navigation.sidebar .nav-item.active::before{content:"";position:absolute;left:-12px;top:8px;bottom:8px;width:2px;border-radius:2px;background:var(--accent);box-shadow:0 0 12px var(--accent)}
+
+/* Page header: platinum hairline on top and a slow light sweep. */
+.studio-cover:is(.profile,.shop-heading,.history-heading,.management-heading,.ops-heading,.selection-heading){overflow:hidden;box-shadow:inset 0 1px 0 rgba(233,237,243,.22),var(--shadow)}
+.studio-cover h1{background:var(--plat);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;filter:drop-shadow(0 2px 14px rgba(0,0,0,.6))}
+
+/* Section titles get a small diamond, like the game's frames. */
+:is(.home-panel,.history-card,.ops-panel,.rules-card)>h2::before,
+:is(.home-panel,.history-card,.ops-panel,.rules-card)>header>h2::before{
+ content:"";display:inline-block;width:6px;height:6px;margin:0 10px 3px 0;transform:rotate(45deg);
+ border:1px solid var(--gold);background:rgba(217,196,154,.25);vertical-align:middle}
+:is(.home-panel,.history-card,.ops-panel,.rules-card)>h2{padding-bottom:10px;margin-bottom:12px;border-bottom:1px solid var(--line)}
+
+/* Cards lift a little on hover when they are links. */
+a.home-tile,.home-action{transition:transform .18s ease,border-color .18s,box-shadow .18s,background .18s}
+a.home-tile:hover,.home-action:hover{box-shadow:0 14px 34px rgba(0,0,0,.5),0 0 0 1px rgba(169,212,255,.12)}
+.home-tile{position:relative;overflow:hidden}
+.home-tile::after{content:"";position:absolute;inset:0 0 auto 0;height:1px;background:linear-gradient(90deg,transparent,rgba(233,237,243,.18),transparent)}
+
+/* Live states: a glowing dot before the word. */
+.ops-state[data-state]{display:inline-flex;align-items:center;gap:7px;font-weight:600}
+.ops-state[data-state]::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 8px currentColor}
+.ops-state[data-state=running]{color:var(--good)}
+.ops-state[data-state=running]::before{animation:studio-pulse 2.4s ease-in-out infinite}
+.ops-state[data-state=stopped]{color:var(--danger)}
+.ops-state[data-state=unknown]{color:var(--warning)}
+@keyframes studio-pulse{0%,100%{opacity:1}50%{opacity:.35}}
+
+/* ---------- Usability ---------- */
+/* Clear keyboard focus everywhere. */
+:is(a,button,input,select,textarea,summary,[tabindex]):focus-visible{outline:2px solid var(--accent)!important;outline-offset:2px;box-shadow:0 0 0 5px rgba(169,212,255,.15)}
+/* Disabled controls look disabled, not broken. */
+.button:disabled,button:disabled{opacity:.42;cursor:not-allowed;filter:grayscale(.4)}
+/* Empty and loading states read as calm messages. */
+:is(.empty-state,.ops-empty,.history-empty,.community-empty,.definitions-empty,.shop-empty){color:var(--muted);text-align:center;padding:28px 16px;border:1px dashed var(--line-strong);border-radius:12px;background:rgba(255,255,255,.015)}
+.boot{color:var(--muted);letter-spacing:.08em}
+.boot::after{content:"";display:inline-block;width:12px;height:12px;margin-left:10px;border-radius:50%;border:2px solid var(--line-strong);border-top-color:var(--accent);vertical-align:-2px;animation:studio-spin .8s linear infinite}
+@keyframes studio-spin{to{transform:rotate(360deg)}}
+/* Error and success messages stand out without shouting. */
+.status.error,.availability.warning{color:var(--danger)}
+/* Rows are easier to follow. */
+.home-list li{padding:6px 8px;margin:0 -8px;border-radius:8px}
+.home-list li:hover{background:rgba(255,255,255,.035)}
+.comp-table tbody tr:nth-child(even) td{background:rgba(255,255,255,.015)}
+/* Checkbox and radio follow the accent. */
+input[type=checkbox],input[type=radio]{accent-color:var(--accent);min-height:0}
+@media(prefers-reduced-motion:reduce){.ops-state[data-state=running]::before,.boot::after{animation:none}}
