@@ -39,20 +39,45 @@ if (typeof document !== 'undefined' && !globalThis.__studioOpenMuSignIn) {
     const english = document.documentElement.lang === 'en';
     if (button) button.disabled = true;
     if (result) result.textContent = english ? 'Connecting…' : 'Conectando…';
+    let askCode = false;
     try {
-      const response = await fetch('/api/openmu-sign-in', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({username: form.elements.username.value, password: form.elements.password.value})});
+      const code = form.elements.code?.value.trim();
+      const request = {username: form.elements.username.value, password: form.elements.password.value, ...(code ? {code, recovery: form.elements.recovery?.checked === true} : {})};
+      const response = await fetch('/api/openmu-sign-in', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(request)});
       const body = await response.json().catch(() => ({}));
-      if (!response.ok) { if (result) result.textContent = body.error ?? (english ? 'OpenMU did not accept the sign-in.' : 'OpenMU no aceptó el acceso.'); return; }
+      if (response.status === 401 && body.code === 'sessionEnded') { location.assign('/studio/'); return; }
+      if (!response.ok) {
+        askCode = body.status === 'twoFactorCode' || body.status === 'twoFactorInvalid';
+        if (askCode) addSecondFactorFields(form, english);
+        if (result) result.textContent = secondFactorText(body.status, english) ?? body.error ?? (english ? 'OpenMU did not accept the sign-in.' : 'OpenMU no aceptó el acceso.');
+        return;
+      }
       if (result) result.textContent = english ? 'OpenMU connected.' : 'OpenMU conectado.';
       if (notice.closest('.studio-openmu-card')) openMuConnected();
       else { openMuState.connected = true; hideOpenMuCard(); notice.querySelector('[data-studio-recheck]')?.click(); }
     } catch {
       if (result) result.textContent = english ? 'Studio did not answer. Try again.' : 'Studio no respondió. Vuelve a intentar.';
     } finally {
-      form.elements.password.value = '';
+      // The password waits only while OpenMU asks for the second factor of the same sign-in.
+      if (!askCode) { form.elements.password.value = ''; form.querySelector('[data-second-factor]')?.remove(); }
+      else if (form.elements.code) { form.elements.code.value = ''; form.elements.code.focus(); }
       if (button) button.disabled = false;
     }
   });
+}
+function secondFactorText(status, english) {
+  if (status === 'twoFactorCode') return english ? 'Enter the code from your authenticator app (or a recovery code).' : 'Escribe el código de tu app de autenticación (o un código de recuperación).';
+  if (status === 'twoFactorInvalid') return english ? 'OpenMU did not accept that code. Enter the current code from your authenticator app.' : 'OpenMU no aceptó ese código. Escribe el código actual de tu app de autenticación.';
+  if (status === 'twoFactorSetup') return english ? 'OpenMU requires two-factor authentication and your user has not set it up yet: set it up on the OpenMU page.' : 'OpenMU exige doble factor y tu usuario todavía no lo tiene: configúralo desde la página de OpenMU.';
+  return null;
+}
+function addSecondFactorFields(form, english) {
+  if (form.querySelector('[data-second-factor]')) return;
+  const fields = document.createElement('div');
+  fields.dataset.secondFactor = '';
+  fields.innerHTML = '<label>' + (english ? 'Two-factor code' : 'Código de doble factor') + '<input name="code" autocomplete="one-time-code" required maxlength="40"></label>'
+    + '<label class="studio-openmu-check"><input name="recovery" type="checkbox"> ' + (english ? 'Use a recovery code' : 'Usar un código de recuperación') + '</label>';
+  form.querySelector('button[type=submit]')?.before(fields);
 }
 
 // One OpenMU prompt for the whole app. Each page re-renders its own area, so the card lives on
@@ -86,7 +111,10 @@ export function watchOpenMuSession(port = 8090) {
   if (typeof document === 'undefined' || openMuWatching) return;
   openMuWatching = true;
   // A small pill first, so the card never covers the page; it opens when the admin needs OpenMU.
-  checkOpenMu().then(connected => { if (connected === false) showOpenMuCard({expanded: false}); });
+  // After a local sign-in without OpenMU, the card opens once with the reason (e.g. an old password in state/local.json).
+  let notice = '';
+  try { notice = sessionStorage.getItem('studioOpenMuNotice') ?? ''; sessionStorage.removeItem('studioOpenMuNotice'); } catch {}
+  checkOpenMu().then(connected => { if (connected === false) showOpenMuCard(notice ? {reason: notice} : {expanded: false}); });
 }
 async function checkOpenMu() {
   try {

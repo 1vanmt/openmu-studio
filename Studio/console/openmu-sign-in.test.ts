@@ -40,3 +40,20 @@ test('stale chunks are expired when the new cookie uses fewer',()=>{
  expect(hasAdminCookie('mu_console=1; OpenMU.AdminPanel.Auth=abc')).toBe(true);
  expect(hasAdminCookie('mu_console=1; OpenMU.AdminPanel.Auth=')).toBe(false);
 });
+test('the second factor is sent with the password and its answers are told apart',async()=>{
+ const {secondFactorFrom}=require('./openmu-sign-in');
+ const bodies:any[]=[];
+ const answer=(status:number,secondFactor?:string)=>(async(_:string,init:RequestInit)=>{bodies.push(JSON.parse(String(init.body)));return secondFactor?Response.json({secondFactor},{status}):new Response(null,{status});}) as unknown as typeof fetch;
+ expect((await openMuPasswordSignIn('qa','pw',{fetcher:answer(409,'required')})).status).toBe('twoFactorCode');
+ expect(bodies[0]).toEqual({loginName:'qa',password:'pw'});
+ expect((await openMuPasswordSignIn('qa','pw',{fetcher:answer(401,'invalid'),secondFactor:{code:'123456',recovery:false}})).status).toBe('twoFactorInvalid');
+ expect(bodies[1]).toEqual({loginName:'qa',password:'pw',twoFactorCode:'123456',isRecoveryCode:false});
+ expect((await openMuPasswordSignIn('qa','pw',{fetcher:answer(409,'setup')})).status).toBe('twoFactorSetup');
+ expect((await openMuPasswordSignIn('qa','pw',{fetcher:answer(401)})).status).toBe('mismatch');
+ expect(secondFactorFrom({code:' 123 456 '})).toEqual({code:'123456',recovery:false});
+ expect(secondFactorFrom({code:'abcd-efgh',recovery:true})).toEqual({code:'abcdefgh',recovery:true});
+ expect(secondFactorFrom({})).toBeNull();
+ expect(secondFactorFrom({code:'12'})).toBeNull();
+ expect(secondFactorFrom({code:'<script>'})).toBeNull();
+ expect(secondFactorFrom({code:123456})).toBeNull();
+});

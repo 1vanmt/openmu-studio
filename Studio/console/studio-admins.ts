@@ -99,7 +99,9 @@ const posts:Record<string,(request:Request,body:unknown,fetcher?:typeof fetch)=>
  * Routes /api/studio-admins/*; returns null for other paths. Call it after Studio's session and
  * mutation-origin checks. Bodies are never logged: they can carry passwords.
  */
-export async function handleStudioAdmins(request:Request,url:URL,ctx:{json:Json,fetcher?:typeof fetch}):Promise<Response|null>{
+type Applied=(path:string,result:any)=>Record<string,unknown>|null|Promise<Record<string,unknown>|null>;
+/** onApplied runs after OpenMU confirmed a user change, so Studio can end that user's sessions too. */
+export async function handleStudioAdmins(request:Request,url:URL,ctx:{json:Json,fetcher?:typeof fetch,onApplied?:Applied}):Promise<Response|null>{
  if(!url.pathname.startsWith('/api/studio-admins/'))return null;
  const path=url.pathname.slice('/api/studio-admins/'.length),fetcher=ctx.fetcher??fetch;
  try{
@@ -108,7 +110,9 @@ export async function handleStudioAdmins(request:Request,url:URL,ctx:{json:Json,
    if(url.search)throw new WorldAccessError('Consulta no válida.',400);
    let body:unknown;
    try{body=await request.json();}catch{throw invalidBody();}
-   return ctx.json(await posts[path](request,body,fetcher));
+   const result=await posts[path](request,body,fetcher);
+   const extra=result?.status==='applied'&&(path==='users/change'||path==='me/password')&&ctx.onApplied?await Promise.resolve().then(()=>ctx.onApplied!(path,result)).catch(()=>null):null;
+   return ctx.json(extra?{...result,...extra}:result);
   }
   return ctx.json({error:'Ruta no disponible.'},404);
  }catch(error){

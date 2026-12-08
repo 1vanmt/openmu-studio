@@ -20,6 +20,8 @@ import {ancientSetOverviewMarkup,storedAncientGroups} from './ancient-set-overvi
 let ancientOverview=null;
 const root=document.getElementById('studio-root'),gate=createPreviewGate(),itemDrafts=createItemDrafts();
 let navigation=null,recovery=null,recoveryDispose=null,navigationReady=false,navigationFailure=false,accountsSearchValue=null;
+// While OpenMU asks for the second factor, the typed user and password wait here (memory only) for the code.
+let loginSecondFactor=null;
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const state={socketOpen:false,socketQueries:['','','','',''],legacyDiscardReview:false,harmonyOpen:false,harmonyQuery:'',authenticated:false,previewMode:false,authGeneration:0,data:null,catalog:[],catalogError:null,selected:null,view:'character',catalogOpen:false,catalogSize:'comfortable',catalogTrigger:'catalog-trigger-global',catalogScroll:0,deliveryScroll:0,storageScroll:{character:0,vault:0},inspectorScroll:{},inspectorFocus:{},accountsExpanded:true,catalogIdentity:null,previewAction:null,previewLevel:null,previewPayload:null,previewFocus:null,busy:false,query:'',group:'',limit:30,gift:null,giftLevel:0,giftQuantity:'1',giftOptions:defaultOptions(),giftAncient:{setId:null,bonusLevel:0},giftCapabilities:null,giftCapabilitiesLoading:false,giftCapabilitiesError:null,giftCapabilitiesRequest:0,giftVault:false,fenrir:'red',destination:'vault',slot:null,notice:'Consultando OpenMU…',error:false,loadedAt:null,drag:null,uncertainId:null,operation:null,reconciling:false,accountName:null,characterName:null,account:null,accounts:[],accountsQuery:'',accountsOffset:0,accountsTotal:null,accountsLoading:false,accountsError:null,accountLoading:false,characterLoading:false,selectionGeneration:0,accountRequest:0,characterRequest:0,accountsRequest:0};
 bindItemIconFallback(root);
@@ -443,7 +445,8 @@ async function api(path,data){
   const response=await fetch('/api/'+path,{method:data?'POST':'GET',headers:data?{'Content-Type':'application/json'}:undefined,body:data?JSON.stringify(data):undefined,credentials:'same-origin',cache:'no-store',signal:controller.signal});
   if(response.status===401&&auth===state.authGeneration){clearSession();render();}
   let result;try{result=await response.json();}catch{throw new Error('El servidor no devolvió una respuesta legible.');}
-  if(!response.ok)throw Object.assign(new Error(typeof result.error==='string'?result.error:'No se pudo completar la operación.'),{status:response.status});
+  if(response.status===428&&result?.code==='openMuReconnect')globalThis.studioOpenMu?.prompt?.(uiText('Studio comprueba tu sesión de OpenMU antes de cada cambio. Conéctala de nuevo para seguir.','Studio checks your OpenMU session before every change. Connect it again to continue.'));
+  if(!response.ok)throw Object.assign(new Error(typeof result.error==='string'?result.error:'No se pudo completar la operación.'),{status:response.status,code:typeof result.code==='string'?result.code:null});
   return result;
  }catch(error){if(error.name==='AbortError')throw new Error('La consulta tardó demasiado. Actualiza antes de volver a intentarlo.');throw error;}finally{clearTimeout(timeout);}
 }
@@ -601,7 +604,11 @@ function itemSelectionFocus({id,storage}){
  const key=id.replace(/[\\"]/g,'\\$&');
  return '[data-action="select"][data-storage="'+storage+'"][data-id="'+key+'"]';
 }
-function loginHTML(){return `<main class="login-wrap"><section class="login-panel"><div class="brand-mark">MU</div><h1>${uiText('Entrar a Studio','Sign in to Studio')}</h1><p>${uiText('Entra con tu usuario Administrator de OpenMU: abre Studio y OpenMU a la vez. Si OpenMU está caído, usa el acceso local de emergencia de state/local.json.','Sign in with your OpenMU Administrator user to open Studio and OpenMU together. If OpenMU is down, use the local emergency access from state/local.json.')}</p><form id="studio-login"><label>${uiText('Usuario','Username')}<input name="username" autocomplete="username" required></label><label>${uiText('Contraseña','Password')}<input name="password" type="password" autocomplete="current-password" required></label><button class="button primary" type="submit" ${state.busy?'disabled':''}>${state.busy?uiText('Entrando…','Signing in…'):uiText('Entrar a Studio','Sign in to Studio')}</button></form><p class="status ${state.error?'error':''}" role="status">${esc(state.notice)}</p></section><p class="credits">${uiText('Basado en','Built with')} <a href="https://github.com/MUnique/OpenMU" target="_blank" rel="noopener noreferrer">OpenMU ↗</a> · ${uiText('sven-n, MUnique y colaboradores','sven-n, MUnique and contributors')}</p></main>`;}
+function loginFormHTML(){
+ if(loginSecondFactor)return `<form id="studio-login" data-second-factor><label>${loginSecondFactor.recovery?uiText('Código de recuperación','Recovery code'):uiText('Código de la app de autenticación','Authenticator app code')}<input name="code" autocomplete="one-time-code" ${loginSecondFactor.recovery?'':'inputmode="numeric"'} required maxlength="40" autofocus></label><label class="login-check"><input name="recovery" type="checkbox" ${loginSecondFactor.recovery?'checked':''}> ${uiText('Usar un código de recuperación','Use a recovery code')}</label><button class="button primary" type="submit" ${state.busy?'disabled':''}>${state.busy?uiText('Comprobando…','Checking…'):uiText('Confirmar código','Confirm code')}</button><button class="button" type="submit" name="back" value="1" formnovalidate ${state.busy?'disabled':''}>${uiText('Volver','Back')}</button></form>`;
+ return `<form id="studio-login"><label>${uiText('Usuario','Username')}<input name="username" autocomplete="username" required></label><label>${uiText('Contraseña','Password')}<input name="password" type="password" autocomplete="current-password" required></label><button class="button primary" type="submit" ${state.busy?'disabled':''}>${state.busy?uiText('Entrando…','Signing in…'):uiText('Entrar a Studio','Sign in to Studio')}</button></form>`;
+}
+function loginHTML(){return `<main class="login-wrap"><section class="login-panel"><div class="brand-mark">MU</div><h1>${uiText('Entrar a Studio','Sign in to Studio')}</h1><p>${loginSecondFactor?uiText('Tu usuario de OpenMU tiene doble factor. Escribe el código actual de tu app de autenticación, o un código de recuperación.','Your OpenMU user has two-factor authentication. Enter the current code from your authenticator app, or a recovery code.'):uiText('Entra con tu usuario Administrator de OpenMU: abre Studio y OpenMU a la vez. Si OpenMU está caído, usa el acceso local de emergencia de state/local.json.','Sign in with your OpenMU Administrator user to open Studio and OpenMU together. If OpenMU is down, use the local emergency access from state/local.json.')}</p>${loginFormHTML()}<p class="status ${state.error?'error':''}" role="status">${esc(state.notice)}</p></section><p class="credits">${uiText('Basado en','Built with')} <a href="https://github.com/MUnique/OpenMU" target="_blank" rel="noopener noreferrer">OpenMU ↗</a> · ${uiText('sven-n, MUnique y colaboradores','sven-n, MUnique and contributors')}</p></main>`;}
 function equipmentHTML(){
  const rules=state.data?.storageRules;if(!rules)return '';
  return `<section><div class="section-head"><h2>Equipment</h2><span>${state.data.inventory.filter(i=>i.itemSlot<rules.equipmentSlots).length} equipados</span></div><div class="equipment">${Array.from({length:rules.equipmentSlots},(_,slot)=>{
@@ -876,11 +883,51 @@ function render(){
  if(searchCaret&&document.activeElement?.id==='account-search')document.activeElement.setSelectionRange(...searchCaret);
 }
 async function action(fn){try{await fn();}catch(error){message(error.message,true);render();}}
+/** The sign-in answers that need a clear message in both languages; others keep OpenMU's or Studio's text. */
+function loginStatusText(code){
+ return ({
+  twoFactorCode:uiText('Escribe el código de tu app de autenticación (o un código de recuperación).','Enter the code from your authenticator app (or a recovery code).'),
+  twoFactorInvalid:uiText('OpenMU no aceptó ese código. Escribe el código actual de tu app de autenticación.','OpenMU did not accept that code. Enter the current code from your authenticator app.'),
+  twoFactorSetup:uiText('OpenMU exige doble factor y tu usuario todavía no lo tiene: configúralo desde la página de OpenMU.','OpenMU requires two-factor authentication and your user has not set it up yet: set it up on the OpenMU page.'),
+  staleLocalPassword:uiText('Studio entró con el acceso local, pero OpenMU no acepta la contraseña de AdminPassword guardada en state/local.json. Si cambiaste tu contraseña de OpenMU, actualiza ese archivo y reinicia Studio. Hasta entonces Studio no vuelve a probarla, para no bloquear tu usuario.','Studio signed in with the local access, but OpenMU does not accept the AdminPassword saved in state/local.json. If you changed your OpenMU password, update that file and restart Studio. Until then Studio does not try it again, so your user is not locked out.'),
+  lockedOut:uiText('Studio entró con el acceso local, pero OpenMU bloqueó temporalmente ese usuario por intentos fallidos. Revisa AdminPassword en state/local.json y espera unos minutos.','Studio signed in with the local access, but OpenMU temporarily locked that user after failed attempts. Check AdminPassword in state/local.json and wait a few minutes.'),
+  unavailable:uiText('Studio entró con el acceso local. OpenMU no responde: inícialo desde Operación y conecta OpenMU después.','Studio signed in with the local access. OpenMU is not answering: start it from Operations and connect OpenMU afterwards.'),
+  unsupported:uiText('Studio entró con el acceso local. Esta versión de OpenMU no permite el acceso único: conecta OpenMU desde su página.','Studio signed in with the local access. This OpenMU version does not support single sign-on: connect OpenMU from its page.'),
+  twoFactor:uiText('Studio entró con el acceso local. Tu usuario de OpenMU necesita doble factor: conecta OpenMU desde su página.','Studio signed in with the local access. Your OpenMU user needs two-factor authentication: connect OpenMU from its page.'),
+  notAdministrator:uiText('Studio entró con el acceso local, pero ese usuario de OpenMU no es Administrator.','Studio signed in with the local access, but that OpenMU user is not an Administrator.'),
+  mismatch:uiText('Studio entró con el acceso local, pero OpenMU no aceptó la contraseña guardada.','Studio signed in with the local access, but OpenMU did not accept the saved password.'),
+  openMuOutdated:uiText('Esta versión de OpenMU no permite comprobar la sesión de Studio. Actualiza OpenMU con el parche de Studio o usa el acceso local.','This OpenMU version cannot check the Studio session. Update OpenMU with the Studio patch or use the local access.'),
+ })[code]??null;
+}
+/** A local sign-in without OpenMU says why on the next page (the OpenMU card shows it once). */
+function rememberLoginNotice(result){
+ try{
+  if(result?.via!=='local'||!result.openMu||result.openMu==='connected')return;
+  const text=loginStatusText(result.openMu);if(text)sessionStorage.setItem('studioOpenMuNotice',text);
+  message(text??'',!!text);
+ }catch{}
+}
 root.addEventListener('submit',event=>{
  if(event.target.id==='account-search-form'){event.preventDefault();if(selectionLocked())return;const form=new FormData(event.target);accountsSearchValue=String(form.get('query')??'').slice(0,60);state.accountsQuery=accountsSearchValue.trim();state.accountsOffset=0;action(loadAccounts);return;}
  if(event.target.id!=='studio-login')return;event.preventDefault();if(state.busy)return;
- const form=new FormData(event.target),username=String(form.get('username')??''),password=String(form.get('password')??''),auth=state.authGeneration;state.busy=true;render();
- action(async()=>{try{await api('login',{username,password});if(auth!==state.authGeneration)return;if(typeof location!=='undefined'&&location.pathname==='/studio/'&&!location.search){location.assign('/studio/home/');return;}state.busy=false;await boot();}finally{if(auth===state.authGeneration){state.busy=false;render();}}});
+ if(loginSecondFactor&&event.submitter?.name==='back'){loginSecondFactor=null;message('');render();return;}
+ const form=new FormData(event.target),pending=loginSecondFactor;
+ const body=pending?{username:pending.username,password:pending.password,code:String(form.get('code')??'').trim(),recovery:form.get('recovery')==='on'}:{username:String(form.get('username')??''),password:String(form.get('password')??'')};
+ if(pending)pending.recovery=body.recovery;
+ const auth=state.authGeneration;state.busy=true;render();
+ action(async()=>{try{
+  let result;
+  try{result=await api('login',body);}
+  catch(error){
+   // OpenMU asks for the second factor: keep the typed user and password in memory and ask for the code.
+   if(['twoFactorCode','twoFactorInvalid'].includes(error.code)){loginSecondFactor={username:body.username,password:body.password,recovery:body.recovery===true};}
+   else loginSecondFactor=null;
+   const known=['twoFactorCode','twoFactorInvalid','twoFactorSetup','openMuOutdated'].includes(error.code)?loginStatusText(error.code):null;
+   throw known?Object.assign(new Error(known),{status:error.status}):error;
+  }
+  loginSecondFactor=null;
+  rememberLoginNotice(result);
+  if(auth!==state.authGeneration)return;if(typeof location!=='undefined'&&location.pathname==='/studio/'&&!location.search){location.assign('/studio/home/');return;}state.busy=false;await boot();}finally{if(auth===state.authGeneration){state.busy=false;render();}}});
 });
 root.addEventListener('click',event=>{const button=event.target.closest('[data-action]');if(!button||button.disabled||gate.applying)return;action(async()=>{
  const name=button.dataset.action;if(['legacy-items-review','legacy-items-cancel','legacy-items-confirm'].includes(name)){if(selectionLocked())return;if(name==='legacy-items-confirm'){if(!state.legacyDiscardReview||!discardLegacyItemsContext(navigation))throw Error('No se pudo descartar el contexto anterior. Sigue conservado.');state.legacyDiscardReview=false;message('Contexto anterior de Items descartado. Los borradores actuales y el juego se conservan.');}else state.legacyDiscardReview=name==='legacy-items-review';render();return;}if(name==='apply'){await apply();return;}if(name==='cancel-preview'){cancelPreview();return;}
