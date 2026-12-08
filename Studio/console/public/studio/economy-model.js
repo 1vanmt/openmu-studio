@@ -5,9 +5,19 @@ export const JEWELS=['Jewel of Bless','Jewel of Soul','Jewel of Chaos','Jewel of
 const valid=samples=>(Array.isArray(samples)?samples:[]).filter(row=>row?.partial!==true&&Number.isFinite(Date.parse(row?.at))&&Number.isSafeInteger(row?.zen)&&row.zen>=0)
  .sort((a,b)=>Date.parse(a.at)-Date.parse(b.at));
 
-/** Latest value and the change against the first sample inside the window (days). */
+/**
+ * Total Zen (characters plus each Vault once). Samples from before Vault Zen was counted only hold
+ * character Zen, so once a sample includes the Vault, the older ones are left out instead of showing a false jump.
+ */
+export function totalZenReader(samples){
+ const latest=valid(samples).at(-1);
+ return Number.isSafeInteger(latest?.vaultZen)?row=>Number.isSafeInteger(row?.vaultZen)?row.zen:undefined:row=>row?.zen;
+}
+export const vaultZen=row=>Number.isSafeInteger(row?.vaultZen)&&row.vaultZen>=0?row.vaultZen:undefined;
+
+/** Latest value and the change against the first sample inside the window (days) that has a value. */
 export function trend(samples,read,{days=7,now=new Date()}={}){
- const rows=valid(samples),latest=rows.at(-1);
+ const rows=valid(samples).filter(row=>Number.isSafeInteger(read(row))),latest=rows.at(-1);
  if(!latest)return {latest:null,change:null,since:null};
  const start=now.getTime()-days*86400_000,first=rows.find(row=>Date.parse(row.at)>=start);
  const value=read(latest),base=first&&first!==latest?read(first):null;
