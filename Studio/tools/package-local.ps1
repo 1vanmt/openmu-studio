@@ -27,8 +27,16 @@ function Invoke-Git([string]$Repository, [string[]]$Arguments) {
 
 function Get-ContentHash([IO.Compression.ZipArchiveEntry]$Entry) {
     $stream = $Entry.Open()
-    try { [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)).ToLowerInvariant() }
-    finally { $stream.Dispose() }
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { -join ($sha.ComputeHash($stream) | ForEach-Object { $_.ToString('x2') }) }
+    finally { $sha.Dispose(); $stream.Dispose() }
+}
+
+function Get-RelativePath([string]$Root, [string]$Path) {
+    $prefix = [IO.Path]::GetFullPath($Root).TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+    $full = [IO.Path]::GetFullPath($Path)
+    if (-not $full.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { throw 'A packaged file is outside the bundle folder.' }
+    return $full.Substring($prefix.Length)
 }
 
 function Test-Bundle([string]$ZipPath) {
@@ -41,9 +49,10 @@ function Test-Bundle([string]$ZipPath) {
             if ($name -notmatch '^(manifest\.json|Studio/[a-zA-Z0-9_. /-]+|OpenMU/(LICENSE|studio-openmu\.patch))$' -or
                 $name -match '(^|/)(\.|\.\.)(/|$)|[ .](/|$)|//|(^|/)(\.git|state|runtime|logs|node_modules)(/|$)' -or
                 $name -match '\.(private\.|env$)|\.(exe|dll|bmd|att|dump|log)$' -or
-                !$entries.TryAdd($name, $entry)) {
+                $entries.ContainsKey($name)) {
                 throw "Unexpected archive path: $name"
             }
+            $entries.Add($name, $entry)
         }
         foreach ($required in 'manifest.json', 'Studio/console/server.ts', 'Studio/console/public/studio/index.html',
             'Studio/docs/local-setup.md', 'Studio/examples/local.example.json', 'OpenMU/LICENSE', 'OpenMU/studio-openmu.patch') {
@@ -147,22 +156,31 @@ try {
 
     $files = Get-ChildItem -LiteralPath $contents -File -Recurse | Sort-Object FullName | ForEach-Object {
         [ordered]@{
-            path = [IO.Path]::GetRelativePath($contents, $_.FullName).Replace('\', '/')
+            path = (Get-RelativePath $contents $_.FullName).Replace('\', '/')
             bytes = $_.Length
             sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
         }
     }
-    [ordered]@{
+    $manifestJson = [ordered]@{
         format = 2
         studioCommit = $studioCommit
         openMuBase = $baseCommit
         openMuCommit = $nativeCommit
         openMuTree = $nativeTree
         files = @($files)
-    } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $contents 'manifest.json') -Encoding utf8
+    } | ConvertTo-Json -Depth 4
+    [IO.File]::WriteAllText((Join-Path $contents 'manifest.json'), $manifestJson, [Text.UTF8Encoding]::new($false))
 
     $candidate = Join-Path $scratch.FullName 'candidate.zip'
-    [IO.Compression.ZipFile]::CreateFromDirectory($contents, $candidate)
+    # Entry names always use '/', which Windows PowerShell 5.1 does not do on its own.
+    $zip = [IO.Compression.ZipFile]::Open($candidate, [IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($file in Get-ChildItem -LiteralPath $contents -File -Recurse | Sort-Object FullName) {
+            $entryName = (Get-RelativePath $contents $file.FullName).Replace('\', '/')
+            [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $file.FullName, $entryName)
+        }
+    }
+    finally { $zip.Dispose() }
     [void](Test-Bundle $candidate)
     [IO.File]::Copy($candidate, $destination)
     Get-FileHash -LiteralPath $destination -Algorithm SHA256
