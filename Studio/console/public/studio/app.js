@@ -226,7 +226,7 @@ function renderOperations(openDetails){
  '<div class="workspace operations-workspace" lang="'+uiText('es','en')+'"><div class="ops-heading studio-cover studio-cover-audit"><div><h1>'+uiText('Operación','Operations')+'</h1><p class="muted">'+uiText('Estado de tu mundo, sesiones y respaldos.','World status, sessions and backups.')+'</p></div><div class="ops-header-actions">'+
  (operationState.channelsCheckedAt&&!loading?'<p class="ops-snapshot">'+uiText('Canales consultados · ','Channels checked · ')+esc(dateLabel(operationState.channelsCheckedAt))+'</p>':'')+
  '<a class="button secondary" href="#ops-directory-heading">'+uiText('Herramientas de OpenMU','OpenMU tools')+'</a><button id="operations-refresh" class="button" type="button" data-action="operations-refresh" '+(loading?'disabled':'')+'>'+uiText('↻ Actualizar','↻ Refresh')+'</button></div></div>'+
- renderChannels({page:operationState.channels,loading,error:operationState.channelError,preview:state.previewMode,open:operationState.openChannels},{t:uiText,esc,originalAdmin})+
+ renderChannels({page:operationState.channels,loading,error:operationState.channelError,preview:state.previewMode,open:operationState.openChannels,announced:operationState.announced??{}},{t:uiText,esc,originalAdmin})+
  '<div class="ops-overview" aria-busy="'+loading+'"><section class="ops-panel" aria-labelledby="ops-service-heading"><h2 id="ops-service-heading">'+uiText('Servicios locales','Local services')+'</h2>'+
  (services?'<ul class="ops-list">'+services.services.map(row=>'<li><span>'+esc(uiText(row.label,Object.hasOwn(serviceLabels,row.id)?serviceLabels[row.id]:row.label))+'</span><span class="ops-state" data-state="'+esc(row.status)+'"'+(row.detectedBy==='port'?' title="'+esc(uiText('Responde en el puerto '+row.port+'; iniciado fuera del launcher','Answers on port '+row.port+'; started outside the launcher'))+'"':'')+'>'+esc(uiText(...serviceStatus[row.status]))+'</span></li>').join('')+'</ul>':'<p class="muted">'+(loading?uiText('Consultando servicios…','Loading services…'):uiText('Sin lectura de servicios.','Service data unavailable.'))+'</p>')+
  '<p class="small muted">'+uiText('Estado de los procesos locales · ','Local process status · ')+(services?esc(dateLabel(services.checkedAt)):'—')+'</p></section>'+
@@ -751,6 +751,7 @@ function accountDetailsHTML(account,locked){
    <h3 id="selected-account-name" tabindex="-1">${esc(account.loginName)}</h3>
    ${accountStateMarkup(account.state)}
   </div>
+  ${account.banReason?.reason?'<p class="small account-ban-reason">'+uiText('Motivo del bloqueo: ','Ban reason: ')+'<strong>'+esc(account.banReason.reason)+'</strong></p>':''}
   ${account.state==='TemporarilyBanned'?'<p class="small account-ban-expiry">'+(account.temporaryBan
    ?uiText('El bloqueo vence el ','The ban ends on ')+'<strong>'+esc(dateLabel(account.temporaryBan.until))+'</strong>'+(dateLabel(account.temporaryBan.until).endsWith('.')?' ':'. ')+uiText('Studio reactivará la cuenta solo.','Studio will unban the account by itself.')
     +(account.temporaryBan.lastError?' '+uiText('El último intento falló; Studio lo reintentará cada minuto.','The last attempt failed; Studio retries every minute.'):'')
@@ -968,7 +969,7 @@ root.addEventListener('click',event=>{const button=event.target.closest('[data-a
   if(!channel?.canAnnounce)return;
   const auth=state.authGeneration;
   openChannelAnnouncement({channel,api,t:uiText,esc,originalAdmin,onSaved:()=>{
-   if(auth===state.authGeneration){operationState.notice=uiText('OpenMU envió el anuncio al canal.','OpenMU sent the announcement to the channel.');render();}
+   if(auth===state.authGeneration){operationState.notice=uiText('OpenMU envió el anuncio al canal.','OpenMU sent the announcement to the channel.');operationState.announced={...(operationState.announced??{}),[channel.id]:new Date().toLocaleTimeString(uiText('es-PE','en-US'),{hour:'2-digit',minute:'2-digit'})};render();}
   }});
   return;
  }

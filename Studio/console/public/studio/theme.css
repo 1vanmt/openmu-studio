@@ -239,3 +239,4 @@ input[type=checkbox],input[type=radio]{accent-color:var(--accent);min-height:0}
 .studio-openmu-pill{display:inline-flex;align-items:center;gap:8px;padding:9px 14px;border-radius:999px;border:1px solid rgba(255,196,92,.35);background:#0c0e13;color:#ffd99a;font-size:12px;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;box-shadow:0 10px 30px rgba(0,0,0,.5)}
 .studio-openmu-pill span{width:8px;height:8px;border-radius:50%;background:#ffb547;box-shadow:0 0 8px #ffb547}
 .studio-openmu-pill:hover{border-color:rgba(255,196,92,.6)}
+.channel-announced{margin:6px 0 0;font-size:12px;color:var(--ok,#5ee39a);text-align:right}

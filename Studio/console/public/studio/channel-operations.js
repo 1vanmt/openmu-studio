@@ -10,7 +10,7 @@ const states={
  Timeout:['Sin respuesta','Unresponsive']
 };
 
-export function renderChannels({page,loading,error,preview,open=[]}, {t,esc,originalAdmin}){
+export function renderChannels({page,loading,error,preview,open=[],announced={}}, {t,esc,originalAdmin}){
  const label=(pair)=>t(...pair);
  const rows=page?.items.map(row=>{
   const listeners=row.listeners?.length?'<ul class="channel-listeners">'+row.listeners.map(listener=>
@@ -31,6 +31,7 @@ export function renderChannels({page,loading,error,preview,open=[]}, {t,esc,orig
   return '<li class="channel-row" data-channel-state="'+esc(row.state)+'"><div><h3>'+esc(row.description)+' <small>#'+row.id+'</small></h3>'
    +'<p class="muted">'+esc(label(states[row.state]))+' · '+row.currentConnections+' / '+row.maximumConnections+' '+label(['conexiones','connections'])+'</p></div>'
    +listeners+(actions.length?'<div class="channel-controls">'+(announcement?actionButton(announcement):'')
+    +(announced[row.id]?'<p class="channel-announced" role="status">✓ '+t('Anuncio enviado a las ','Announcement sent at ')+esc(announced[row.id])+'</p>':'')
     +(maintenance.length?'<details data-channel-maintenance="'+row.id+'"'+(open.includes(String(row.id))?' open':'')+'><summary>'+t('Mantenimiento del canal','Channel maintenance')+'</summary>'
      +'<div class="channel-actions">'+maintenance.map(actionButton).join('')+'</div></details>':'')+'</div>':'')+'</li>';
  }).join('');

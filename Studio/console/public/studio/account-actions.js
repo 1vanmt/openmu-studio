@@ -3,6 +3,7 @@ export function openAccountAction({action,loginName,accountId,serverId,generatio
  const labels={create:t('Crear cuenta','Create account'),password:t('Restablecer contraseña','Reset password'),disconnect:t('Cerrar conexión','Disconnect client'),stopOffline:t('Detener Offline Helper','Stop Offline Helper')};
  if(action==='state')labels.state=targetState==='Banned'?t('Bloquear sin fecha','Ban indefinitely'):targetState==='TemporarilyBanned'?t('Bloqueo temporal','Temporary ban'):t('Reactivar cuenta','Unban account');
  const temporary=action==='state'&&targetState==='TemporarilyBanned';
+ const banning=action==='state'&&(targetState==='Banned'||targetState==='TemporarilyBanned');
  const durations=[[1,t('1 hora','1 hour')],[6,t('6 horas','6 hours')],[24,t('1 día','1 day')],[72,t('3 días','3 days')],[168,t('7 días','7 days')],[720,t('30 días','30 days')]];
  const states=action==='state'?{expectedState,targetState}:{};
  const requiresPassword=action==='create'||action==='password';
@@ -11,7 +12,8 @@ export function openAccountAction({action,loginName,accountId,serverId,generatio
  dialog.className='studio-account-review';
  dialog.setAttribute('aria-labelledby','studio-account-title');
  const nameField=action==='create'?'<label>'+t('Nombre de cuenta','Account name')+'<input name="loginName" required minlength="3" maxlength="10" pattern="[A-Za-z0-9]{3,10}" autocapitalize="none" spellcheck="false" autocomplete="off"></label><small>'+t('De 3 a 10 letras o números.','Use 3–10 letters or numbers.')+'</small>':'<p><strong>'+esc(loginName)+'</strong>'+(serverId!=null?' · Server '+serverId:'')+(characterName?' · '+esc(characterName):'')+'</p>'
-  +(temporary?'<label>'+t('Duración','Duration')+'<select name="banHours">'+durations.map(([hours,label])=>'<option value="'+hours+'"'+(hours===24?' selected':'')+'>'+label+'</option>').join('')+'</select></label><small>'+t('Al vencer, Studio reactiva la cuenta solo y lo deja en Audit History.','When it ends, Studio unbans the account by itself and records it in Audit History.')+'</small>':'');
+  +(temporary?'<label>'+t('Duración','Duration')+'<select name="banHours">'+durations.map(([hours,label])=>'<option value="'+hours+'"'+(hours===24?' selected':'')+'>'+label+'</option>').join('')+'</select></label><small>'+t('Al vencer, Studio reactiva la cuenta solo y lo deja en Audit History.','When it ends, Studio unbans the account by itself and records it in Audit History.')+'</small>':'')
+  +(banning?'<label>'+t('Motivo (opcional)','Reason (optional)')+'<input name="reason" maxlength="120" autocomplete="off" placeholder="'+t('Por ejemplo: uso de hacks en Devias','For example: hacking in Devias')+'"></label><small>'+t('Studio lo guarda y lo muestra en la ficha de la cuenta.','Studio keeps it and shows it on the account card.')+'</small>':'');
  dialog.innerHTML='<form><header><h2 id="studio-account-title">'+labels[action]+'</h2><button type="button" class="button ghost" data-close aria-label="'+t('Cerrar','Close')+'">×</button></header>'
   +'<div data-target>'+nameField+'</div><div data-confirm hidden></div><p class="small" role="status" data-status></p>'
   +'<p class="small" data-original hidden><a href="'+originalAdmin+'/login" target="_blank" rel="noopener">'+t('Iniciar sesión en OpenMU','Sign in to OpenMU')+' ↗</a></p>'
@@ -19,7 +21,7 @@ export function openAccountAction({action,loginName,accountId,serverId,generatio
  const form=dialog.querySelector('form'),status=dialog.querySelector('[data-status]'),confirm=dialog.querySelector('[data-confirm]'),target=dialog.querySelector('[data-target]'),submit=form.querySelector('[type=submit]'),original=dialog.querySelector('[data-original]');
  const opener=document.activeElement;
  const operationId=crypto.randomUUID();
- let review=null,busy=false;
+ let review=null,busy=false,reason='';
  dialog.addEventListener('cancel',event=>{if(busy)event.preventDefault();});
  dialog.addEventListener('close',()=>{dialog.remove();if(opener?.isConnected)opener.focus({preventScroll:true});});
  dialog.querySelectorAll('[data-close]').forEach(button=>button.addEventListener('click',()=>{if(!busy)dialog.close();}));
@@ -41,6 +43,7 @@ export function openAccountAction({action,loginName,accountId,serverId,generatio
      :t('La cuenta se creará vacía. El jugador podrá crear un personaje al entrar.', 'The new account is empty. The player can create a character after logging in.');
   confirm.innerHTML='<strong>'+esc(review.loginName)+'</strong>'+(review.serverId!=null?' · Server '+review.serverId:'')+(review.characterName?' · '+esc(review.characterName):'')+'<p class="small muted">'+description+'</p>'
    +(action==='state'?'<p>'+esc(stateLabel(review.beforeState))+' → '+esc(stateLabel(review.afterState))+'</p>':'')
+   +(reason?'<p class="small">'+t('Motivo: ','Reason: ')+esc(reason)+'</p>':'')
    +(!requiresPassword?'':'<label>'+t('Contraseña nueva','New password')+'<input name="password" type="password" minlength="3" maxlength="10" autocomplete="new-password" required></label><small>'+t('De 3 a 10 caracteres ASCII imprimibles.','Use 3–10 printable ASCII characters.')+'</small>');
   submit.textContent=labels[action];
   confirm.querySelector('input')?.focus();
@@ -52,7 +55,7 @@ export function openAccountAction({action,loginName,accountId,serverId,generatio
   let payload;
   if(committing){
    if(Date.parse(review.expiresAt)<=Date.now()){status.textContent=t('La revisión venció. Cierra y vuelve a abrir el formulario.','Review expired. Close and reopen the form.');submit.disabled=true;return;}
-   payload={action,loginName:review.loginName,accountId:review.accountId,serverId:review.serverId,apply:true,confirmationToken:review.confirmationToken,operationId,...(generation?{generation}: {}),...states,...(temporary?{banHours:review.banHours}:{})};
+   payload={action,loginName:review.loginName,accountId:review.accountId,serverId:review.serverId,apply:true,confirmationToken:review.confirmationToken,operationId,...(generation?{generation}: {}),...states,...(temporary?{banHours:review.banHours}:{}),...(reason?{reason}:{})};
    if(requiresPassword){
     const field=form.elements.namedItem('password');
     if(!/^[\x20-\x7e]{3,10}$/.test(field.value)){status.textContent=t('Introduce una contraseña de 3 a 10 caracteres ASCII imprimibles.','Enter 3–10 printable ASCII characters.');return;}
@@ -61,6 +64,8 @@ export function openAccountAction({action,loginName,accountId,serverId,generatio
    }
   }else{
    payload={action,loginName:loginName??String(form.elements.namedItem('loginName')?.value??''),accountId:accountId??null,serverId:serverId??null,apply:false,operationId,...(generation?{generation}: {}),...states,...(temporary?{banHours:Number(form.elements.namedItem('banHours').value)}:{})};
+   reason=banning?String(form.elements.namedItem('reason')?.value??'').replace(/\s+/g,' ').trim().slice(0,120):'';
+   if(reason)payload.reason=reason;
   }
   busy=true;submit.disabled=true;status.textContent='';
   try{

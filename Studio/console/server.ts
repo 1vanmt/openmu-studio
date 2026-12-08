@@ -24,6 +24,7 @@ import {clearAdminCookies,hasAdminCookie,openMuPasswordSignIn,openMuSignInMessag
 import {readFile,appendFile,mkdir} from 'node:fs/promises';
 import {randomBytes,timingSafeEqual,createHash} from 'node:crypto';
 import {createSessionStore,SESSION_HOURS} from './session-store';
+import {createBanReasons} from './ban-reasons';
 import {call,callWithStatus} from './mcp';
 import {catalog,text} from './catalog';
 import {globalSearch} from './global-search';
@@ -55,6 +56,7 @@ const channelActions = ['announce','restart','reload','reload-configuration','st
 const config=JSON.parse(await readFile(new URL('../state/local.json',import.meta.url),'utf8'));
 const previewMode=process.env.MU_CONSOLE_PREVIEW==='1';
 const temporaryBans=createTemporaryBans(new URL('../state/temporary-bans.json',import.meta.url));
+const banReasons=createBanReasons(previewMode?null:new URL('../state/ban-reasons.json',import.meta.url));
 const onlineHistory=createOnlineHistory(new URL('../state/online-history.json',import.meta.url));
 const economyHistory=createEconomyHistory(fileURLToPath(new URL('../state/economy-history.json',import.meta.url)));
 // The latest read-only census of saved characters; one run at a time, at most one per minute on request.
@@ -438,6 +440,7 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
       reviewedBanHours.delete(command.operationId);
       if(temporary){await temporaryBans.confirm(command.operationId);result={...result,until:(await temporaryBans.forAccount(command.accountId))?.until??null};}
       else if(command.action==='state'&&command.targetState==='Normal')await temporaryBans.drop({accountId:command.accountId!});
+      if(command.action==='state')banReasons.set(command.accountId!,command.targetState==='Normal'?null:command.reason??null,current.user,command.targetState);
       return json(result);
      }
      const status=await accountDispatches.status(request);
@@ -562,7 +565,9 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
     if(url.pathname==='/api/account'){
      const account=await call('accounts_get',{loginName:safeName(url.searchParams.get('name'))});
      const ban=account?.state==='TemporarilyBanned'?await temporaryBans.forAccount(account.id).catch(()=>null):null;
-     return json(ban?{...account,temporaryBan:{until:ban.until,lastError:ban.lastError??null}}:account);
+     const note=(account?.state==='TemporarilyBanned'||account?.state==='Banned')&&typeof account.id==='string'?banReasons.get(account.id):null;
+     const reason=note&&note.state===account.state&&(note.state!=='TemporarilyBanned'||ban)?note:null;
+     return json(account&&typeof account==='object'?{...account,...(ban?{temporaryBan:{until:ban.until,lastError:ban.lastError??null}}:{}),...(reason?{banReason:reason}:{})}:account);
     }
     if(url.pathname==='/api/character-management')return json(await readCharacterManagement(safeName(url.searchParams.get('name')),call,{skillOffset:integer(Number(url.searchParams.get('skillOffset')??0),0,100000),questOffset:integer(Number(url.searchParams.get('questOffset')??0),0,100000)}));
     if(url.pathname.startsWith('/api/world/')){

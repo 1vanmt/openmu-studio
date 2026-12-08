@@ -1,6 +1,7 @@
 import {open,readFile,unlink} from 'node:fs/promises';
 import {adminCookie,WorldAccessError} from './world-bridge';
 import {BAN_HOURS} from './temporary-bans';
+import {banReason} from './ban-reasons';
 import {openMuUrl} from './openmu-endpoint';
 
 const guid=(value:unknown)=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)&&value!=='00000000-0000-0000-0000-000000000000';
@@ -9,9 +10,13 @@ const validStateChange=(before:unknown,after:unknown)=>
  (before==='Normal'&&(after==='Banned'||after==='TemporarilyBanned'))||((before==='Banned'||before==='TemporarilyBanned')&&after==='Normal');
 
 export function accountChange(body:any){
- if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(key=>!['action','loginName','accountId','serverId','apply','confirmationToken','password','operationId','generation','expectedState','targetState','banHours'].includes(key)))
+ if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(key=>!['action','loginName','accountId','serverId','apply','confirmationToken','password','operationId','generation','expectedState','targetState','banHours','reason'].includes(key)))
   throw new WorldAccessError('Formulario de cuenta inválido.',400);
- const {action,loginName,accountId=null,serverId=null,apply,confirmationToken=null,password=null,operationId,generation=null,expectedState=null,targetState=null,banHours=null}=body;
+ const {action,loginName,accountId=null,serverId=null,apply,confirmationToken=null,password=null,operationId,generation=null,expectedState=null,targetState=null,banHours=null,reason:rawReason=null}=body;
+ // An optional note on a ban; Studio keeps it and never sends it to OpenMU.
+ let reason:string|null;
+ try{reason=banReason(rawReason);}catch(error){throw new WorldAccessError((error as Error).message,400);}
+ if(reason!==null&&!(action==='state'&&(targetState==='Banned'||targetState==='TemporarilyBanned')))throw new WorldAccessError('Formulario de cuenta inválido.',400);
  if(!['create','password','disconnect','stopOffline','state'].includes(action)||!validName(loginName)||typeof apply!=='boolean'||!guid(operationId)
   ||(action==='create'?accountId!==null:!guid(accountId))
   ||(['disconnect','stopOffline'].includes(action)?(!Number.isInteger(serverId)||serverId<0||serverId>255):serverId!==null)
@@ -21,7 +26,7 @@ export function accountChange(body:any){
   ||(action==='state'&&targetState==='TemporarilyBanned'?!BAN_HOURS.includes(banHours):banHours!==null)
   ||(apply&&['create','password'].includes(action)?(typeof password!=='string'||!/^[\x20-\x7e]{3,10}$/.test(password)):password!==null))
   throw new WorldAccessError('Revisa el nombre, el destino y los datos de la cuenta.',400);
- return {action,loginName,accountId:accountId?.toLowerCase()??null,serverId,apply,confirmationToken,password,operationId:operationId.toLowerCase(),...(generation?{generation:generation.toLowerCase()}:{}),...(action==='state'?{expectedState,targetState}:{}),...(banHours!==null?{banHours}:{})};
+ return {action,loginName,accountId:accountId?.toLowerCase()??null,serverId,apply,confirmationToken,password,operationId:operationId.toLowerCase(),...(generation?{generation:generation.toLowerCase()}:{}),...(action==='state'?{expectedState,targetState}:{}),...(banHours!==null?{banHours}:{}),...(reason!==null?{reason}:{})};
 }
 
 export async function studioAccountChange(request:Request,body:unknown,fetcher:typeof fetch=fetch){
@@ -33,7 +38,7 @@ export async function studioAccountChange(request:Request,body:unknown,fetcher:t
  try{
   const response=await fetcher(openMuUrl(host)+'/api/studio-accounts/change',{
    method:'POST',headers:{Cookie:cookie,Origin:'http://'+host+':8091','Content-Type':'application/json'},
-   body:JSON.stringify({...command,banHours:undefined}),redirect:'manual',signal:AbortSignal.timeout(20000),cache:'no-store'
+   body:JSON.stringify({...command,banHours:undefined,reason:undefined}),redirect:'manual',signal:AbortSignal.timeout(20000),cache:'no-store'
   });
   if([301,302,303,307,308,401,403].includes(response.status))throw new WorldAccessError('Abre OpenMU e inicia sesión como Administrator.',428);
   if(response.status===409)throw new WorldAccessError('La cuenta o sesión cambió, está activa o ya no se puede gestionar. Actualiza y vuelve a revisar.',409);

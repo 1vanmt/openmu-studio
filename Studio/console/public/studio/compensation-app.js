@@ -25,12 +25,12 @@ export function mountCompensation(root,{fetcher=fetch,doc=root.ownerDocument}={}
   const form=`<section class="history-card comp-form"><fieldset ${locked?'disabled':''} aria-label="${title}">
    <label class="comp-field"><span>${l('Personajes','Characters')} <small>${l(`(uno por línea o separados por comas, hasta ${MAX_RECIPIENTS})`,`(one per line or comma-separated, up to ${MAX_RECIPIENTS})`)}</small></span>
     <textarea data-comp-recipients rows="5" spellcheck="false" autocomplete="off">${esc(state.recipients)}</textarea></label>
-   <p class="comp-inline"><button type="button" class="button" data-comp-online>+ ${l('Añadir a todos los conectados','Add everyone online')}</button></p>
+   ${state.kind==='item'?`<p class="comp-inline"><button type="button" class="button" data-comp-online>+ ${l('Añadir a todos los conectados','Add everyone online')}</button></p>`:''}
    <div class="comp-reward" role="radiogroup" aria-label="${l('Recompensa','Reward')}">
     <label><input type="radio" name="comp-kind" value="zen" ${state.kind==='zen'?'checked':''}> Zen</label>
     <label><input type="radio" name="comp-kind" value="item" ${state.kind==='item'?'checked':''}> Item</label></div>
-   ${state.kind==='zen'?`<label class="comp-field"><span>${l('Zen que se suma a cada personaje','Zen added to each character')}</span><input data-comp-amount inputmode="numeric" value="${esc(state.amount)}" placeholder="1000000"></label>
-    <p class="muted small">${l('El Zen se escribe con la cuenta desconectada. Los personajes conectados se omiten.','Zen is written while the account is offline. Online characters are skipped.')}</p>`
+   ${state.kind==='zen'?`<label class="comp-field"><span>${l('Zen que se suma a cada personaje','Zen added to each character')}</span><input data-comp-amount inputmode="numeric" value="${esc(state.amount)}" placeholder="${l('Escribe la cantidad, p. ej. 1000000','Type the amount, e.g. 1000000')}"></label>
+    <p class="muted small">${l('El Zen se escribe con la cuenta desconectada. Los personajes conectados se omiten: para ellos usa Item.','Zen is written while the account is offline. Online characters are skipped: use Item for them.')}</p>`
    :`<label class="comp-field"><span>Item</span><input data-comp-item list="comp-items" value="${esc(state.itemText)}" placeholder="Jewel of Bless" autocomplete="off"></label>
     <datalist id="comp-items">${items().map(i=>`<option value="${esc(itemKey(i))}"></option>`).join('')}</datalist>
     ${quick.length?`<p class="comp-inline">${quick.map(i=>`<button type="button" class="activity-chip" data-comp-quick="${esc(itemKey(i))}">${esc(i.name)}</button>`).join('')}</p>`:''}

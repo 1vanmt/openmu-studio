@@ -14,7 +14,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 $portableTests = @('balance-overview', 'contemporary', 'item-icons', 'recipe-attempt-planner',
     'recipe-settings', 'studio-community', 'world-events', 'world-spawn-terrain',
-    'studio-recipes-by-item', 'ancient-set-overview', 'guild-leadership', 'studio-item-diagnostic', 'openmu-endpoint', 'session-store') |
+    'studio-recipes-by-item', 'ancient-set-overview', 'guild-leadership', 'studio-item-diagnostic', 'openmu-endpoint', 'session-store', 'ban-reasons') |
     ForEach-Object { "console/$_.test.ts" }
 $testFixtures = @('console/shop-test-fixtures.ts')
 $releaseEntries = @('Studio/docs/resources.md', 'Studio/docs/privacy.md', 'Studio/licenses/OpenMU-MIT.txt') +
