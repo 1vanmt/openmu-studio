@@ -45,7 +45,7 @@ export function createBanReasons(file:URL|null,{now=()=>new Date()}:{now?:()=>Da
      if(guid.test(id)&&typeof row?.reason==='string'&&typeof row.at==='string'&&typeof row.by==='string'&&banStates.includes(row.state)){try{const reason=banReason(row.reason);if(reason)rows.set(id,{reason,at:row.at,by:row.by.slice(0,100),state:row.state,operationId:guid.test(row.operationId)?row.operationId:null});}catch{}}
    if(saved?.version===1&&saved.staged&&typeof saved.staged==='object')
     for(const [operationId,row] of Object.entries<any>(saved.staged))
-     if(guid.test(operationId)&&guid.test(row?.accountId)&&typeof row.by==='string'&&[...banStates,'Normal'].includes(row.state)){try{const reason=banReason(row.reason);if(reason||row.state==='Normal')staged.set(operationId,{accountId:row.accountId,reason,by:row.by.slice(0,100),state:row.state});}catch{}}
+     if(guid.test(operationId)&&guid.test(row?.accountId)&&typeof row.by==='string'&&[...banStates,'Normal'].includes(row.state)){{let reason:string|null=null;try{reason=banReason(row.reason);}catch{}staged.set(operationId,{accountId:row.accountId,reason:row.state==='Normal'?null:reason,by:row.by.slice(0,100),state:row.state});}}
   }catch{/* no file yet */}
  }
  function save(){
@@ -87,5 +87,11 @@ export function createBanReasons(file:URL|null,{now=()=>new Date()}:{now?:()=>Da
   discard(operationId:string){if(staged.delete(operationId.toLowerCase()))save();},
   get:(accountId:string)=>rows.get(accountId.toLowerCase())??null,
   delete(accountId:string){if(rows.delete(accountId.toLowerCase()))save();},
+  /** Deletes the note only if it was written before `cutoff` (the moment a read of the account began): a stale read must not erase a newer ban's note. */
+  deleteBefore(accountId:string,cutoff:Date){
+   const key=accountId.toLowerCase(),row=rows.get(key);
+   if(row&&Date.parse(row.at)<cutoff.getTime()){rows.delete(key);save();return true;}
+   return false;
+  },
  };
 }

@@ -217,6 +217,7 @@ test('an Unknown status is not reported as not applied, only an explicit Failed 
  expect(unknown.again).toBe(true);
  expect(statusOutcome('Unknown',en).message).not.toMatch(/not applied|was not/i);
  expect(statusOutcome('Unknown',en).message).toContain('check again in a minute');
+ expect(statusOutcome('Unknown',en).message).toContain('did not receive it');
  expect(statusOutcome('Pending',es).again).toBe(true);
  expect(statusOutcome('Failed',es)).toMatchObject({tone:'error',message:expect.stringContaining('no se aplicó')});
  expect(statusOutcome('Refused',es)).toMatchObject({tone:'error',message:expect.stringContaining('no se aplicó')});

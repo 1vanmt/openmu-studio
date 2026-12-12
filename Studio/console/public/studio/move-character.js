@@ -6,15 +6,16 @@ const guid=value=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}
 
 /**
  * Maps that can be a destination: one entry per map number, so the number the server receives is unambiguous.
- * Event maps and maps whose safe zone is another map (Blood Castle, Devil Square...) are refused later, so they never appear.
+ * Offline, event maps and maps whose safe zone is another map (Blood Castle, Devil Square...) are refused by the server, so they never appear
+ * (nor do maps whose home status is unknown). An online character is moved instantly and the server allows any catalog map.
  */
-export function moveDestinations(maps){
+export function moveDestinations(maps,online=false){
  const byNumber=new Map();
  for(const map of Array.isArray(maps)?maps:[]){
   if(!guid(map?.id)||!Number.isInteger(map.number)||map.number<0||typeof map.name!=='string'||!map.name)continue;
   byNumber.set(map.number,byNumber.has(map.number)?null:map);
  }
- for(const [number,map] of byNumber)if(map&&(map.event===true||map.home===false))byNumber.set(number,null);
+ if(!online)for(const [number,map] of byNumber)if(map&&(map.event===true||map.home===false||map.home===null))byNumber.set(number,null);
  return [...byNumber.values()].filter(Boolean).sort((a,b)=>a.number-b.number);
 }
 
@@ -54,7 +55,7 @@ export function openMoveCharacter({document,api,language,opener,current,online,c
    const [catalog,access]=await Promise.all([api('move-maps'),api('world/access')]);
    if(!guid(access?.configurationId))throw new Error(t('OpenMU no devolvió la configuración del mundo.','OpenMU did not return the world configuration.'));
    configurationId=access.configurationId;
-   destinations=moveDestinations(catalog?.maps);
+   destinations=moveDestinations(catalog?.maps,online===true);
    if(!destinations.length)throw new Error(t('No hay mapas disponibles.','No maps available.'));
    select.replaceChildren(...destinations.map(map=>{const option=document.createElement('option');option.value=map.id;option.textContent=map.number+' · '+map.name;option.selected=map.number===(current?.map??0);return option;}));
    select.disabled=false;submit.disabled=false;select.focus();

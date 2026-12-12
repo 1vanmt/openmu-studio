@@ -68,8 +68,14 @@ describe('invoke outcomes',()=>{
  });
  test('a failed write whose outcome is unknown is uncertain, never "rejected"',async()=>{
   for(const status of [500,502,503,504,408,429]){
-   const error=await failure(createWorldBridge(request(),reply(status)).invoke('rates_set',{}));
+   const error=await failure(createWorldBridge(request(),reply(status)).invoke('rates_set',{apply:true}));
    expect(error.status).toBe(503);expect(error.message).toContain('Comprobar resultado');expect(error.message).not.toContain('rechazó este cambio');
+  }
+ });
+ test('a server error while preparing a review does not claim an unknown outcome',async()=>{
+  for(const status of [500,503]){
+   const error=await failure(createWorldBridge(request(),reply(status)).invoke('rates_set',{}));
+   expect(error.status).toBe(503);expect(error.message).toContain('Nothing was changed');expect(error.message).not.toContain('did not confirm whether');
   }
  });
  test('a failed read stays a plain failure',async()=>{

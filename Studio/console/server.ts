@@ -40,7 +40,7 @@ import {catalog,text} from './catalog';
 import {globalSearch} from './global-search';
 import {createOnlineHistory} from './online-history';
 import {spawnTerrainFlags,verifySpawnTerrain} from './public/studio/world-spawn-terrain.js';
-import {createTemporaryBans,liftWithApiKey,type TemporaryBan} from './temporary-bans';
+import {createTemporaryBans,liftWithApiKey,publicBan,type TemporaryBan} from './temporary-bans';
 import {runCensus,itemHolders,recheckSameId,economySample,createEconomyHistory,loadCensus,saveCensus,createCensusScheduler,type Census} from './item-census';
 import {readSystemActivity} from './system-activity';
 import {fileURLToPath} from 'node:url';
@@ -684,9 +684,10 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
     if(url.pathname==='/api/accounts'){
      const state=url.searchParams.get('state');
      if(state!==null&&!['Normal','Banned','TemporarilyBanned'].includes(state))return json({error:'Estado no permitido.'},400);
+     const readStartedAt=new Date();
      const page=await call('accounts_search',{text:(url.searchParams.get('q')??'').slice(0,60),offset:integer(Number(url.searchParams.get('offset')??0),0,100000),limit:20,...(state?{state}:{})});
      // An account seen as Normal has no ban any more: a note saved earlier must not show on a later ban made in OpenMU.
-     for(const row of Array.isArray(page?.items)?page.items:[])if(row?.state==='Normal'&&typeof row.id==='string')banReasons.delete(row.id);
+     for(const row of Array.isArray(page?.items)?page.items:[])if(row?.state==='Normal'&&typeof row.id==='string')banReasons.deleteBefore(row.id,readStartedAt);
      return json(page);
     }
     if(url.pathname==='/api/castle-siege'&&request.method==='GET'){
@@ -696,8 +697,9 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
     }
     if(url.pathname==='/api/move-maps'&&request.method==='GET'){
      // Only maps a character can really be moved to: event maps and maps whose safe zone is another map are left out.
-     const homes=await loadHomeMaps();
-     return json({maps:(await catalog()).maps.map((map:any)=>({...map,home:homes.has(map.id),event:EVENT_MAP_NUMBERS.has(map.number)}))});
+     // If the home-map query fails, still return the catalog (home unknown): online characters can go to any map; offline moves need the answer.
+     const homes=await loadHomeMaps().catch(()=>null);
+     return json({maps:(await catalog()).maps.map((map:any)=>({...map,home:homes?homes.has(map.id):null,event:EVENT_MAP_NUMBERS.has(map.number)})),homesKnown:homes!==null});
     }
     if(url.pathname==='/api/census'&&request.method==='GET')return json(censusStatus());
     if(url.pathname==='/api/census/item'&&request.method==='GET'){
@@ -711,14 +713,15 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
     }
     if(url.pathname==='/api/economy'&&request.method==='GET')return json({status:censusStatus(),samples:await economyHistory.read()});
     if(url.pathname==='/api/online-history')return json(await onlineHistory.read(Number(url.searchParams.get('hours')??24)));
-    if(url.pathname==='/api/temporary-bans')return json({items:(await temporaryBans.list()).map(row=>({loginName:row.loginName,accountId:row.accountId,until:row.until,createdAt:row.createdAt,lastError:row.lastError??null}))});
+    if(url.pathname==='/api/temporary-bans')return json({items:(await temporaryBans.list()).map(publicBan)});
     if(url.pathname==='/api/account'){
+     const readStartedAt=new Date();
      const account=await call('accounts_get',{loginName:safeName(url.searchParams.get('name'))});
      const ban=account?.state==='TemporarilyBanned'?await temporaryBans.forAccount(account.id).catch(()=>null):null;
      const note=(account?.state==='TemporarilyBanned'||account?.state==='Banned')&&typeof account.id==='string'?banReasons.get(account.id):null;
      // A temporary ban shows only the note written for that very ban; any other state change seen later clears the note.
      const reason=noteForAccount(note,account?.state,ban);
-     if(account?.state==='Normal'&&typeof account.id==='string')banReasons.delete(account.id);
+     if(account?.state==='Normal'&&typeof account.id==='string')banReasons.deleteBefore(account.id,readStartedAt);
      return json(account&&typeof account==='object'?{...account,...(ban?{temporaryBan:{until:ban.until,lastError:ban.lastError??null}}:{}),...(reason?{banReason:reason}:{})}:account);
     }
     if(url.pathname==='/api/character-management')return json(await readCharacterManagement(safeName(url.searchParams.get('name')),call,{skillOffset:integer(Number(url.searchParams.get('skillOffset')??0),0,100000),questOffset:integer(Number(url.searchParams.get('questOffset')??0),0,100000)}));
@@ -746,7 +749,7 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
    if(url.pathname==='/api/preview'&&request.method==='POST')return json(await preview(await request.json(),session,request));
    if(url.pathname==='/api/apply'&&request.method==='POST'){
     const body=await request.json() as any,id=body?.id;
-    if(!operationId(id))throw new Error('La operación no tiene una identidad válida.');
+    if(!operationId(id))return json({error:'La operación no tiene una identidad válida.',notSent:true},400);
     if(busy)return json({error:'Hay un cambio en curso. Espera a que termine.',notSent:true},409);
     busy=true;let sent=false;
     try{return await operationJournal.transaction(async tx=>{

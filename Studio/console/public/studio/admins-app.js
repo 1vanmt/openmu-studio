@@ -60,7 +60,7 @@ export function statusOutcome(outcome,t){
   case 'Failed':return {tone:'error',message:t('OpenMU registró el cambio como fallido; no se aplicó.','OpenMU recorded the change as failed; it was not applied.')};
   case 'Refused':return {tone:'error',message:t('OpenMU rechazó el cambio; no se aplicó.','OpenMU refused the change; it was not applied.')};
   case 'Pending':return {tone:'info',message:t('El cambio sigue pendiente en Auditoría. No lo repitas hasta comprobar la lista.','The change is still pending in Audit. Do not repeat it before checking the list.'),again:true};
-  case 'Unknown':return {tone:'info',message:t('OpenMU todavía no tiene registrado este cambio. Puede que aún se esté aplicando: vuelve a comprobar en un minuto y no lo repitas antes.','OpenMU has not recorded this change yet. It may still be applying: check again in a minute and do not repeat it before then.'),again:true};
+  case 'Unknown':return {tone:'info',message:t('OpenMU todavía no tiene registrado este cambio. Puede que aún se esté aplicando: vuelve a comprobar en un minuto y no lo repitas antes. Si sigue sin constar tras unos minutos, OpenMU no lo recibió.','OpenMU has not recorded this change yet. It may still be applying: check again in a minute and do not repeat it before then. If it is still unknown after a few minutes, OpenMU did not receive it.'),again:true};
   default:return {tone:'info',message:t('Resultado desconocido. Vuelve a comprobar en un minuto.','Unknown result. Check again in a minute.'),again:true};
  }
 }

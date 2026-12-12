@@ -41,6 +41,17 @@ test('banned accounts list temporary bans first with their end time',()=>{
  expect(result.list.map(row=>row.loginName+':'+(row.until??row.kind))).toEqual(['soon:2026-12-08T00:00:00Z','late:2026-12-09T00:00:00Z','gm:temporary','perm:permanent']);
 });
 
+test('a temporary ban that is not confirmed yet is flagged as pending',()=>{
+ const id=(n:number)=>'bf4ea201-0000-733a-6055-'+String(n).padStart(12,'0');
+ const result=bannedAccounts(null,{items:[{loginName:'a',id:id(1)},{loginName:'b',id:id(2)}],total:2},{items:[{accountId:id(1),until:'2026-12-09T00:00:00Z',confirmed:false},{accountId:id(2),until:'2026-12-10T00:00:00Z',confirmed:true}]});
+ expect(result.list.map(row=>row.loginName+':'+row.pending)).toEqual(['a:true','b:false']);
+});
+
+test('channel rows that share an id but disagree are all dropped',()=>{
+ const rows=channelSummary({items:[{id:0,state:'Started',currentConnections:1},{id:0,state:'Stopped'},{id:1,state:'Started'},{id:1,state:'Started'}]});
+ expect(rows.map(r=>r.id)).toEqual([1,1]);
+});
+
 test('channels keep only rows that say who they are',()=>{
  expect(channelSummary({items:[{id:0,description:'Server 0',state:'Started',currentConnections:2,maximumConnections:100},{state:'Started'},{id:1,state:'Stopped'}]}))
   .toEqual([{id:0,description:'Server 0',state:'Started',connections:2,maximum:100},{id:1,description:'Server 1',state:'Stopped',connections:null,maximum:null}]);

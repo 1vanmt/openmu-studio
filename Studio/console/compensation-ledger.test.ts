@@ -4,7 +4,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {LEDGER_BLOCK_MS,LEDGER_KEEP_MS,LEDGER_MAX_ENTRIES,createCompensationLedger,handleCompensationLedger,validCampaign,validTarget} from './compensation-ledger';
-import {campaignId,ledgerTarget} from './public/studio/compensation-model.js';
+import {campaignId,ledgerTarget,refusedBeforeSending} from './public/studio/compensation-model.js';
 
 const json=(value:unknown,status=200)=>Response.json(value,{status});
 const campaign='zen:1000000',target='character:hero';
@@ -82,4 +82,30 @@ test('the endpoint needs an Administrator and an exact body, and is read-only in
  expect((await call(post('claim',{campaign,target}),ledger,{previewMode:true}))!.status).toBe(403);
  expect((await call(post('wipe',{campaign,target}),ledger))!.status).toBe(404);
  expect(await call(new Request('http://127.0.0.1:8091/api/other'),ledger)).toBeNull();
+});
+
+test('an Administrator can release a stuck claim (logged); a delivered one stays; a non-admin cannot',async()=>{
+ const ledger=createCompensationLedger(null);
+ const info=console.info,lines:string[]=[];console.info=(...a:any[])=>{lines.push(a.join(' '));};
+ try{
+  await call(post('claim',{campaign,target}),ledger);
+  const denied=await call(post('release',{campaign,target}),ledger,{requireAdmin:async()=>{throw Object.assign(new Error('no'),{status:428});}});
+  expect(denied!.status).toBe(428);
+  expect(ledger.list(campaign)).toMatchObject([{state:'claimed'}]);
+  expect((await call(post('release',{campaign,target}),ledger))!.status).toBe(200);
+  expect(ledger.list(campaign)).toEqual([]);
+  expect(lines.some(line=>line.includes('released')&&line.includes(target))).toBe(true);
+  await call(post('claim',{campaign,target}),ledger);await call(post('confirm',{campaign,target}),ledger);
+  await call(post('release',{campaign,target}),ledger);
+  expect(ledger.list(campaign)).toMatchObject([{state:'delivered'}]);
+ }finally{console.info=info;}
+});
+
+test('only failures that certainly did not reach OpenMU free the claim',()=>{
+ expect(refusedBeforeSending({notSent:true,status:400})).toBe(true);
+ expect(refusedBeforeSending({status:428})).toBe(true);
+ expect(refusedBeforeSending({status:403})).toBe(true);
+ expect(refusedBeforeSending({status:400})).toBe(false);
+ expect(refusedBeforeSending({status:409})).toBe(false);
+ expect(refusedBeforeSending(new Error('network'))).toBe(false);
 });

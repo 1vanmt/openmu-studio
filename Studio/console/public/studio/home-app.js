@@ -92,7 +92,7 @@ export function mountHome(root,{fetcher=fetch,doc=root.ownerDocument,now=()=>new
      <p class="home-backup"><a class="plain-link" href="/studio/?section=operations">${l('Anuncios y mantenimiento','Announcements and maintenance')} →</a></p>
     </section>
     <section class="home-panel" aria-labelledby="home-bans-title"><h2 id="home-bans-title">${l('Cuentas bloqueadas','Banned accounts')} <span class="muted">${bans.total?fmt(bans.total):''}</span></h2>
-     ${bans.list.length?`<ol class="home-list">${bans.list.slice(0,6).map(row=>`<li><a href="/studio/?${esc(new URLSearchParams({account:row.loginName,accountId:row.id}).toString())}"><strong>${esc(row.loginName)}</strong></a><small>${row.kind==='temporary'?(row.until?l('vence ','ends ')+esc(time(new Date(row.until))):l('temporal sin fecha','temporary, no end date')):l('sin fecha','indefinite')}</small></li>`).join('')}</ol>`
+     ${bans.list.length?`<ol class="home-list">${bans.list.slice(0,6).map(row=>`<li><a href="/studio/?${esc(new URLSearchParams({account:row.loginName,accountId:row.id}).toString())}"><strong>${esc(row.loginName)}</strong></a><small>${row.kind==='temporary'?(row.until?l('vence ','ends ')+esc(time(new Date(row.until)))+(row.pending?' · '+l('pendiente de comprobar','pending check'):''):l('temporal sin fecha','temporary, no end date')):l('sin fecha','indefinite')}</small></li>`).join('')}</ol>`
       :`<p class="muted">${state.loading?'…':state.banned?l('Ninguna cuenta bloqueada.','No banned accounts.'):l('Sin lectura de bloqueos.','No ban reading.')}</p>`}
     </section>
    </div>

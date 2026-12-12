@@ -1,6 +1,6 @@
 // Read-only census of every saved character: who holds which Item, possible duplicates, and economy totals.
 // It reads accounts page by page and each character once; nothing is written to OpenMU.
-import {readFile,writeFile,rename,mkdir} from 'node:fs/promises';
+import {readFile,writeFile,rename,mkdir,rm} from 'node:fs/promises';
 import {dirname} from 'node:path';
 
 type Call=(tool:string,args:Record<string,unknown>)=>Promise<any>;
@@ -214,7 +214,12 @@ export async function loadCensus(path:string):Promise<Census|null>{
 }
 export async function saveCensus(path:string,census:Census){
  const body=JSON.stringify({schemaVersion:1,census});
- if(body.length>CENSUS_FILE_LIMIT)return false;
+ if(body.length>CENSUS_FILE_LIMIT){
+  // Do not leave an older census on disk: after a restart it would be shown as the latest one.
+  await rm(path,{force:true}).catch(()=>{});
+  console.warn('Censo demasiado grande para guardarlo; se quitó el censo guardado anterior.');
+  return false;
+ }
  await mkdir(dirname(path),{recursive:true});
  await writeFile(path+'.tmp',body);await rename(path+'.tmp',path);
  return true;

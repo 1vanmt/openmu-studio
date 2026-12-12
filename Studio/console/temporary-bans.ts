@@ -6,6 +6,8 @@
 import {readFile,rename,writeFile} from 'node:fs/promises';
 
 export type TemporaryBan={loginName:string,accountId:string,until:string,operationId:string,createdAt:string,confirmed:boolean,lastError?:string};
+/** What the list endpoint shows: `confirmed` is false while the ban is only reserved and OpenMU has not been checked. */
+export const publicBan=(row:TemporaryBan)=>({loginName:row.loginName,accountId:row.accountId,until:row.until,createdAt:row.createdAt,confirmed:row.confirmed===true,lastError:row.lastError??null});
 type Call=(tool:string,args:Record<string,unknown>)=>Promise<any>;
 export type Lift=(ban:TemporaryBan)=>Promise<void>;
 type Log=(entry:Record<string,unknown>)=>Promise<void>;

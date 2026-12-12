@@ -84,7 +84,7 @@ export async function handleCompensationLedger(request:Request,url:URL,ctx:{ledg
   await ctx.requireAdmin();
   if(action==='claim')ctx.ledger.claim(body.campaign,body.target);
   else if(action==='confirm')ctx.ledger.confirm(body.campaign,body.target);
-  else ctx.ledger.release(body.campaign,body.target);
+  else{ctx.ledger.release(body.campaign,body.target);console.info('Compensation ledger: claim released by an Administrator for',body.campaign,body.target);}
   return ctx.json({ok:true});
  }catch(error){
   if(error instanceof LedgerRefusal)return ctx.json({error:error.message,...(error.at?{at:error.at}:{})},error.status);

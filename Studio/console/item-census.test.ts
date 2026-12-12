@@ -161,6 +161,19 @@ test('the scheduler retries incomplete censuses at most three times, then resume
  expect(waits.at(-1)).toBe(CENSUS_SCHEDULE.intervalMs);
 });
 
+test('a census too large to save removes the older saved one so it is not shown as latest after a restart',async()=>{
+ const folder=await mkdtemp(join(tmpdir(),'studio-census-'));
+ const warn=console.warn;console.warn=()=>{};
+ try{
+  const file=join(folder,'census-latest.json');
+  expect(await saveCensus(file,sample())).toBe(true);
+  expect(await Bun.file(file).exists()).toBe(true);
+  expect(await saveCensus(file,sample({partial:['x'.repeat(17*1024*1024)]}))).toBe(false);
+  expect(await Bun.file(file).exists()).toBe(false);
+  expect(await loadCensus(file)).toBeNull();
+ }finally{console.warn=warn;await rm(folder,{recursive:true,force:true});}
+});
+
 test('the last census is saved and restored after a Studio restart; a damaged file is set aside',async()=>{
  const folder=await mkdtemp(join(tmpdir(),'studio-census-'));
  try{

@@ -32,3 +32,9 @@ test('move destinations drop event maps and maps whose safe zone is another map'
  const maps=[{id:id(0),name:'Lorencia',number:0,home:true,event:false},{id:id(11),name:'Blood Castle 1',number:11,home:false,event:false},{id:id(24),name:'Kalima 1',number:24,home:true,event:true},{id:id(3),name:'Noria',number:3,home:true,event:false}];
  expect(moveDestinations(maps).map(m=>m.name)).toEqual(['Lorencia','Noria']);
 });
+test('an online character can be moved to event and non-home maps; offline still filters them',()=>{
+ const id=(n:number)=>'aaaaaaaa-0000-0000-0000-'+String(n).padStart(12,'0');
+ const maps=[{id:id(0),name:'Lorencia',number:0,home:true,event:false},{id:id(11),name:'Blood Castle 1',number:11,home:false,event:false},{id:id(24),name:'Kalima 1',number:24,home:true,event:true},{id:id(3),name:'Noria',number:3,home:null,event:false}];
+ expect(moveDestinations(maps,true).map(m=>m.name)).toEqual(['Lorencia','Blood Castle 1','Noria','Kalima 1'].sort((a,b)=>maps.find(m=>m.name===a)!.number-maps.find(m=>m.name===b)!.number));
+ expect(moveDestinations(maps,false).map(m=>m.name)).toEqual(['Lorencia']);
+});

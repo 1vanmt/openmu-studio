@@ -821,7 +821,7 @@ function accountRowHTML(row,account,locked){
  const countLabel=count===1?uiText('1 personaje','1 character'):
   `${count===100?'100+':count} ${uiText('personajes','characters')}`;
  return `<button type="button" class="account-row${selected?' selected':''}" data-action="select-account" data-account="${esc(row.loginName)}" data-account-id="${esc(row.id)}" aria-pressed="${selected}" ${locked?'disabled':''}>
-  <span class="account-row-name"><strong>${esc(row.loginName)}</strong>${typeof (row.eMail??row.email)==='string'&&(row.eMail??row.email)?'<small class="account-row-mail">'+esc(row.eMail??row.email)+'</small>':''}${known?'<small>'+esc(countLabel)+'</small>':''}</span>
+  <span class="account-row-name"><strong>${esc(row.loginName)}</strong>${!state.previewMode&&typeof (row.eMail??row.email)==='string'&&(row.eMail??row.email)?'<small class="account-row-mail">'+esc(row.eMail??row.email)+'</small>':''}${known?'<small>'+esc(countLabel)+'</small>':''}</span>
   ${accountStateMarkup(row.state)}<span class="account-row-arrow" aria-hidden="true">›</span>
  </button>`;
 }
@@ -830,7 +830,7 @@ function temporaryBansHTML(locked){
  if(state.temporaryBansError)return '<p class="small muted account-temp-bans">'+uiText('No se pudo leer la lista de bloqueos temporales: ','Could not read the temporary bans: ')+esc(state.temporaryBansError)+'</p>';
  const rows=state.temporaryBans;
  if(!rows)return '';
- return `<details class="account-temp-bans" ${rows.length?'open':''}><summary>${uiText('Bloqueos temporales activos','Active temporary bans')} · ${rows.length}</summary>${rows.length?'<ul class="ops-list">'+rows.map(row=>`<li><button type="button" class="button ghost" data-action="select-account" data-account="${esc(row.loginName)}" data-account-id="${esc(row.accountId)}" ${locked?'disabled':''}>${esc(row.loginName)}</button><span>${uiText('Hasta el ','Until ')}${esc(dateLabel(row.until))}${row.lastError?' · '+uiText('último intento fallido','last attempt failed'):''}</span></li>`).join('')+'</ul>':'<p class="small muted">'+uiText('No hay bloqueos temporales activos.','There are no active temporary bans.')+'</p>'}</details>`;
+ return `<details class="account-temp-bans" ${rows.length?'open':''}><summary>${uiText('Bloqueos temporales activos','Active temporary bans')} · ${rows.filter(row=>row.confirmed!==false).length}${rows.some(row=>row.confirmed===false)?' + '+rows.filter(row=>row.confirmed===false).length+' '+uiText('pendiente de comprobar','pending check'):''}</summary>${rows.length?'<ul class="ops-list">'+rows.map(row=>`<li><button type="button" class="button ghost" data-action="select-account" data-account="${esc(row.loginName)}" data-account-id="${esc(row.accountId)}" ${locked?'disabled':''}>${esc(row.loginName)}</button><span>${uiText('Hasta el ','Until ')}${esc(dateLabel(row.until))}${row.confirmed===false?' · '+uiText('pendiente de comprobar','pending check'):''}${row.lastError?' · '+uiText('último intento fallido','last attempt failed'):''}</span></li>`).join('')+'</ul>':'<p class="small muted">'+uiText('No hay bloqueos temporales activos.','There are no active temporary bans.')+'</p>'}</details>`;
 }
 function accountsHTML(){
  const locked=selectionLocked(),account=state.account;

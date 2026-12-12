@@ -2,7 +2,7 @@ import {renderStudioSidebar} from './studio-sidebar.js';
 import {studioSignInNotice} from './studio-sign-in-notice.js';
 import {bindStudioLanguage,STUDIO_LANGUAGE_EVENT,studioLanguage} from './navigation-state.js';
 import {escapeHistory as esc} from './history-model.js';
-import {MAX_RECIPIENTS,COIN_TYPES,parseRecipients,onlineCharacters,onlineAccounts,readReward,compensationRequest,rewardLabel,compensationSummary,liveZenChange,coinRecipients,coinRequest,coinChange,campaignId,ledgerTarget} from './compensation-model.js';
+import {refusedBeforeSending,MAX_RECIPIENTS,COIN_TYPES,parseRecipients,onlineCharacters,onlineAccounts,readReward,compensationRequest,rewardLabel,compensationSummary,liveZenChange,coinRecipients,coinRequest,coinChange,campaignId,ledgerTarget} from './compensation-model.js';
 
 const QUICK_ITEMS=[[14,13],[14,14],[12,15],[14,16],[14,22]];
 const STATUS={ready:['Listo','Ready','good'],skipped:['Omitido','Skipped','muted'],pending:['Sin enviar','Not sent','muted'],applied:['Entregado','Delivered','good'],failed:['Revisar','Check','bad'],working:['Enviando…','Sending…','muted']};
@@ -51,7 +51,7 @@ export function mountCompensation(root,{fetcher=fetch,doc=root.ownerDocument}={}
     const change=row.before!==undefined?`${row.before.toLocaleString('es')} → ${row.after.toLocaleString('es')} ${unit}${row.live?l(' (en el juego)',' (in game)'):''}`:row.title??'';
     const link=row.accountId?`/studio/?${new URLSearchParams({account:row.name}).toString()}`:`/studio/activity/?${new URLSearchParams({character:row.name}).toString()}`;
     const via=row.from&&row.from.some(name=>name.toLowerCase()!==row.name.toLowerCase())?` <span class="muted small">(${esc(row.from.join(', '))})</span>`:'';
-    return `<tr><td><a class="plain-link" href="${esc(link)}">${esc(row.name)}</a>${via}</td><td>${esc(change)}</td><td><span class="activity-state ${tone}">${language==='en'?en:es}</span>${row.message?` <span class="muted small">${esc(row.message)}</span>`:''}</td></tr>`;}).join('')}</tbody></table>
+    return `<tr><td><a class="plain-link" href="${esc(link)}">${esc(row.name)}</a>${via}</td><td>${esc(change)}</td><td><span class="activity-state ${tone}">${language==='en'?en:es}</span>${row.message?` <span class="muted small">${esc(row.message)}</span>`:''}${row.release?` <button type="button" class="button ghost" data-comp-release="${state.rows.indexOf(row)}">${l('Liberar reserva','Release claim')}</button>`:''}</td></tr>`;}).join('')}</tbody></table>
    <p class="muted small">${l('Cada entrega es una operación propia en Actividad e Historial. Las revisiones vencen en 4 minutos; si vencen, empieza de nuevo.','Each delivery is its own operation in Activity and History. Reviews expire after 4 minutes; if they do, start over.')}</p></section>`:'';
   const head=`<header class="history-heading studio-cover studio-cover-wizard home-heading"><div><p class="home-eyebrow">${l('Zen, Items, WCoin o Goblin Points para muchos jugadores','Zen, Items, WCoin or Goblin Points for many players')}</p><h1>${title}</h1><p>${l('Revisa la lista completa antes de entregar. Studio envía un cambio por personaje (o por cuenta, para WCoin y Goblin Points) y comprueba cada uno.','Review the whole list before delivering. Studio sends one change per character (or per account, for WCoin and Goblin Points) and checks each one.')}</p></div></header>`;
   const notes=(state.signIn?studioSignInNotice(state.signIn,hostname,(es,en)=>l(es,en)):'')
@@ -97,7 +97,7 @@ export function mountCompensation(root,{fetcher=fetch,doc=root.ownerDocument}={}
   for(const row of state.rows){
    if(row.status!=='working')continue;
    const earlierAt=earlierDelivery(recent.find(entry=>entry.name.toLowerCase()==='account:'+row.name.toLowerCase()&&entry.reward===label)?.at,ledger.get(ledgerTarget('account',row.name)));
-   if(earlierAt){row.status='skipped';row.message=L(`Ya recibió ${label} (o se está entregando) a las ${clock(earlierAt)}. Si de verdad corresponde otra vez, ajústalo desde Cash Shop.`,`Already received ${label} (or it is being delivered) at ${clock(earlierAt)}. If it really applies again, adjust it from Cash Shop.`);draw();continue;}
+   if(earlierAt){row.status='skipped';row.release=claimedRelease(ledger,ledgerTarget('account',row.name));row.message=L(`Ya recibió ${label} (o se está entregando) a las ${clock(earlierAt)}. Si de verdad corresponde otra vez, ajústalo desde Cash Shop.`,`Already received ${label} (or it is being delivered) at ${clock(earlierAt)}. If it really applies again, adjust it from Cash Shop.`);draw();continue;}
    try{
     row.operationId=doc.defaultView.crypto.randomUUID();
     const preview=await api('/api/studio-cash-shop/coins',coinRequest(state.reward,row,row.operationId));
@@ -127,7 +127,7 @@ export function mountCompensation(root,{fetcher=fetch,doc=root.ownerDocument}={}
      row.name=character?.character?.name??row.name;
      const earlierAt=earlierDelivery(recent.find(entry=>entry.name.toLowerCase()===row.name.toLowerCase()&&entry.reward===label)?.at,ledger.get(ledgerTarget('character',row.name)));
      const plan=earlierAt?{skip:L(`Ya recibió ${label} (o se está entregando) a las ${clock(earlierAt)}. Si de verdad corresponde otra vez, entrégalo desde su ficha.`,`Already received ${label} (or it is being delivered) at ${clock(earlierAt)}. If it really applies again, deliver it from its sheet.`)}:compensationRequest(state.reward,character,lang());
-     if(plan.skip){row.status='skipped';row.message=plan.skip;}
+     if(plan.skip){row.status='skipped';row.message=plan.skip;if(earlierAt)row.release=claimedRelease(ledger,ledgerTarget('character',row.name));}
      else{const preview=await api('/api/preview',plan.body);row.id=preview.id;row.title=preview.title;const ends=Date.parse(preview.expiresAt);if(Number.isFinite(ends)&&(!state.expiresAt||ends<state.expiresAt))state.expiresAt=ends;
       const live=plan.live?liveZenChange(preview,state.reward.amount,lang()):null;row.before=live?live.before:plan.before;row.after=live?live.after:plan.after;row.live=!!live;row.status='ready';}
     }catch(error){row.status='skipped';row.message=/not found/i.test(error.message)?L('No existe un personaje con ese nombre.','No character has that name.'):error.message;}
@@ -182,7 +182,7 @@ export function mountCompensation(root,{fetcher=fetch,doc=root.ownerDocument}={}
      await release();
      row.status='skipped';row.message=L('No se aplicó: ','Not applied: ')+error.message;continue;
     }
-    if(error.notSent){
+    if(refusedBeforeSending(error)){
      // Refused before anything reached OpenMU: the character keeps its place for a later try.
      await release();
      row.status='pending';row.message=L('No se envió: ','Not sent: ')+error.message;continue;
@@ -197,11 +197,13 @@ export function mountCompensation(root,{fetcher=fetch,doc=root.ownerDocument}={}
   for(const row of state.rows)if(row.status==='working')row.status='pending';
   state.busy=false;draw();
  }
+ // A claim that never became delivered: the send may have happened or not, so releasing it is the admin's decision after checking History.
+ const claimedRelease=(ledger,target)=>ledger.claimed?.has(target)?{campaign:campaignId(state.reward),target}:null;
  const clock=at=>new Date(at).toLocaleTimeString(lang()==='en'?'en-US':'es',{hour:'2-digit',minute:'2-digit'});
  const earlierDelivery=(...times)=>times.filter(Number.isFinite).sort((a,b)=>b-a)[0]??null;
  // Rows the server already holds for this reward (another browser, or a delivery still being checked).
  async function loadLedger(){
-  try{const data=await api('/api/studio-compensation/ledger?'+new URLSearchParams({campaign:campaignId(state.reward)}));return new Map((Array.isArray(data?.entries)?data.entries:[]).map(row=>[row.target,row.at]));}
+  try{const data=await api('/api/studio-compensation/ledger?'+new URLSearchParams({campaign:campaignId(state.reward)}));const entries=Array.isArray(data?.entries)?data.entries:[],map=new Map(entries.map(row=>[row.target,row.at]));map.claimed=new Set(entries.filter(row=>row.state==='claimed').map(row=>row.target));return map;}
   catch{return new Map();}
  }
  // Deliveries made from this browser in the last 24 hours, so a reload or a pasted list cannot pay twice by accident.
@@ -214,6 +216,16 @@ export function mountCompensation(root,{fetcher=fetch,doc=root.ownerDocument}={}
   try{doc.defaultView.localStorage.setItem(STORE,JSON.stringify([...deliveredRecently(),{name,reward,at:Date.now()}].slice(-500)));}catch{}
  }
  doc.defaultView.addEventListener('beforeunload',event=>{if(state.busy&&state.rows.some(row=>row.status==='working'||row.status==='pending')){event.preventDefault();event.returnValue='';}});
+ async function releaseClaim(row){
+  if(!row?.release||state.busy)return;
+  const ask=doc.defaultView.confirm(L(`¿Liberar la reserva de ${row.name}? Hazlo solo después de comprobar en Historial que NO recibió esta entrega; si la recibió, volverá a recibirla. Queda registrado.`,`Release the claim for ${row.name}? Only do this after checking History that it did NOT receive this delivery; if it did, it will receive it again. This is logged.`));
+  if(!ask)return;
+  try{
+   await api('/api/studio-compensation/release',row.release);
+   row.release=null;row.message=L('Reserva liberada. Pulsa Empezar de nuevo y revisa otra vez para entregarla.','Claim released. Select Start over and review again to deliver it.');
+  }catch(error){state.error=error.message;}
+  draw();
+ }
  async function addOnline(){
   readForm();state.error='';
   try{
@@ -230,6 +242,7 @@ export function mountCompensation(root,{fetcher=fetch,doc=root.ownerDocument}={}
   if(t.closest('[data-comp-review]'))void review();
   else if(t.closest('[data-comp-apply]'))void apply();
   else if(t.closest('[data-comp-online]'))void addOnline();
+  else if(t.closest('[data-comp-release]'))void releaseClaim(state.rows[Number(t.closest('[data-comp-release]').dataset.compRelease)]);
   else if(t.closest('[data-comp-reset]')){
    // Never offer a second delivery by accident: characters that already received this reward leave the list.
    // For WCoin and Goblin Points, also drop the characters that led to a delivered account.

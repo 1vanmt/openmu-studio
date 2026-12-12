@@ -16,6 +16,8 @@ export function campaignId(reward){
  if(reward?.kind==='item')return `item:${String(reward.itemId).toLowerCase()}:${reward.level??0}`;
  throw new Error('Reward without campaign.');
 }
+/** A failed call that certainly did not reach OpenMU: the server says so (notSent) or refused the sign-in/permission first. */
+export const refusedBeforeSending=error=>error?.notSent===true||error?.status===428||error?.status===403;
 export const ledgerTarget=(kind,name)=>`${kind}:${String(name).toLowerCase()}`;
 
 /** Unique character names from free text (commas, spaces or lines). Invalid names are reported, never guessed. */

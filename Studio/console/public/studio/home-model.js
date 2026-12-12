@@ -68,9 +68,10 @@ export function onlineChart(history,{now=new Date(),width=320,height=72}={}){
 
 /** Banned accounts, temporary ones first with their end time from Studio's ledger. */
 export function bannedAccounts(permanent,temporary,ledger){
- const ends=new Map((Array.isArray(record(ledger)?.items)?ledger.items:[]).filter(row=>typeof row?.accountId==='string'&&Number.isFinite(Date.parse(row?.until))).map(row=>[row.accountId.toLowerCase(),row.until]));
+ const found=(Array.isArray(record(ledger)?.items)?ledger.items:[]).filter(row=>typeof row?.accountId==='string'&&Number.isFinite(Date.parse(row?.until)));
+ const ends=new Map(found.map(row=>[row.accountId.toLowerCase(),row.until])),pending=new Set(found.filter(row=>row.confirmed===false).map(row=>row.accountId.toLowerCase()));
  const rows=(page,kind)=>(Array.isArray(record(page)?.items)?page.items:[]).filter(row=>typeof row?.loginName==='string'&&typeof row?.id==='string')
-  .map(row=>({loginName:row.loginName,id:row.id,kind,until:kind==='temporary'?ends.get(row.id.toLowerCase())??null:null}));
+  .map(row=>({loginName:row.loginName,id:row.id,kind,until:kind==='temporary'?ends.get(row.id.toLowerCase())??null:null,pending:kind==='temporary'&&pending.has(row.id.toLowerCase())}));
  const list=[...rows(temporary,'temporary').sort((a,b)=>(a.until?Date.parse(a.until):Infinity)-(b.until?Date.parse(b.until):Infinity)),...rows(permanent,'permanent')];
  return {total:(pageTotal(permanent)??0)+(pageTotal(temporary)??0),list};
 }
@@ -80,7 +81,10 @@ export const UNLIMITED_CONNECTIONS=2147483647;
 
 export function channelSummary(page){
  const rows=Array.isArray(record(page)?.items)?page.items:[];
- return rows.filter(row=>Number.isInteger(row?.id)&&typeof row?.state==='string')
+ // Two rows that share an id and disagree cannot be trusted: drop every row of that id.
+ const seen=new Map();
+ for(const row of rows)if(Number.isInteger(row?.id)){const key=JSON.stringify([row.state,row.description,row.currentConnections,row.maximumConnections]);seen.set(row.id,seen.has(row.id)&&seen.get(row.id)!==key?null:key);}
+ return rows.filter(row=>Number.isInteger(row?.id)&&typeof row?.state==='string'&&seen.get(row.id)!==null)
   .map(row=>({id:row.id,description:typeof row.description==='string'?row.description:'Server '+row.id,state:row.state,
    connections:Number.isSafeInteger(row.currentConnections)?row.currentConnections:null,maximum:Number.isSafeInteger(row.maximumConnections)&&row.maximumConnections>0&&row.maximumConnections<UNLIMITED_CONNECTIONS?row.maximumConnections:null}));
 }
