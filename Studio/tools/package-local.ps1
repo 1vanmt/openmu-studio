@@ -14,7 +14,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 $portableTests = @('contemporary', 'item-icons', 'recipe-attempt-planner',
     'recipe-settings', 'studio-community', 'world-events', 'world-spawn-terrain',
-    'studio-recipes-by-item', 'ancient-set-overview', 'guild-leadership', 'studio-item-diagnostic', 'openmu-endpoint', 'session-store', 'ban-reasons', 'stats-reset', 'logs', 'openmu-launcher', 'openmu-launcher-view', 'studio-backup-export', 'admins', 'studio-navigation', 'plugins', 'post-json', 'studio-session-check', 'operation-journal', 'operation-manual', 'studio-pending-audit', 'history-recovery', 'cash-shop-coins') |
+    'studio-recipes-by-item', 'ancient-set-overview', 'guild-leadership', 'studio-item-diagnostic', 'openmu-endpoint', 'session-store', 'ban-reasons', 'stats-reset', 'logs', 'openmu-launcher', 'openmu-launcher-view', 'studio-backup-export', 'admins', 'studio-navigation', 'plugins', 'post-json', 'studio-session-check', 'operation-journal', 'operation-manual', 'studio-pending-audit', 'history-recovery', 'cash-shop-coins', 'studio-accounts-read', 'system-activity') |
     ForEach-Object { "console/$_.test.ts" }
 $testFixtures = @('console/shop-test-fixtures.ts')
 $releaseEntries = @('Studio/docs/resources.md', 'Studio/docs/privacy.md', 'Studio/licenses/OpenMU-MIT.txt') +

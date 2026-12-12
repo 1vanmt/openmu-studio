@@ -106,12 +106,14 @@ function filteredSessionResults(online){
  const count=online.total>online.items.length
   ?uiText(`${rows.length} coincidencias en esta página · ${online.total} sesiones en total`,`${rows.length} matches on this page · ${online.total} sessions in total`)
   :uiText(`${rows.length} de ${online.total} sesiones`,`${rows.length} of ${online.total} sessions`);
- return sessionResults(rows,sessionLabels(),count);
+ // The search box only sees the sessions loaded on this page; say so instead of implying a search of every session.
+ const note=online.total>online.items.length?`<p class="small muted session-scope-note">${uiText(`Esta búsqueda solo revisa las ${online.items.length} sesiones de esta página. Usa Anterior y Siguiente para ver las demás (${online.total} en total).`,`This search only looks at the ${online.items.length} sessions on this page. Use Previous and Next to see the rest (${online.total} in total).`)}</p>`:'';
+ return sessionResults(rows,sessionLabels(),count,note);
 }
-function sessionResults(rows,labels,count){
- if(!rows.length)return `<p class="small muted">${count}</p><p class="ops-empty">${uiText('Ninguna sesión coincide con los filtros.','No sessions match these filters.')}</p>`;
+function sessionResults(rows,labels,count,note=''){
+ if(!rows.length)return `<p class="small muted">${count}</p>${note}<p class="ops-empty">${uiText('Ninguna sesión coincide con los filtros.','No sessions match these filters.')}</p>`;
  const headers=[uiText('Cuenta','Account'),uiText('Personaje','Character'),uiText('Sesión','Session'),'Server',uiText('Mapa (número)','Map (number)'),'Level',uiText('Acción','Action')];
- return `<p class="small muted">${count}</p><div class="ops-table"><table><thead><tr>${headers.map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>{
+ return `<p class="small muted">${count}</p>${note}<div class="ops-table"><table><thead><tr>${headers.map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>{
   const kind=sessionKind(row);
   const link=kind==='playing'&&/^[a-zA-Z0-9]{3,10}$/.test(row.account)&&/^[a-zA-Z0-9]{3,10}$/.test(row.character)
    ?'/studio/?'+new URLSearchParams({account:row.account,name:row.character}):null;
@@ -235,7 +237,7 @@ function renderOperations(openDetails){
  '<p class="small muted">'+uiText('Estado de los procesos locales · ','Local process status · ')+(services?esc(dateLabel(services.checkedAt)):'—')+'</p></section>'+
  renderOperationsDiagnostics(loading)+renderOperationsBackups(services,loading)+'</div>'+
  renderMaintenanceDetails({diagnostics:operationState.diagnostics,services,loading,open:openDetails,exportState:operationState.exportState},{t:uiText,esc,dateLabel,originalAdmin})+
- '<section class="ops-panel" aria-labelledby="ops-online-heading" aria-busy="'+loading+'"><div class="ops-section-head"><div><h2 id="ops-online-heading">'+uiText('Cuentas conectadas','Connected accounts')+'</h2><p class="muted">'+uiText('Sesiones registradas por OpenMU. Online Accounts muestra Offline Helper y Bots cuando están disponibles.','Sessions recorded by OpenMU. Online Accounts shows Offline Helper and Bots when available.')+'</p></div><a href="'+originalAdmin+'/logged-in" class="plain-link">'+uiText('Abrir Online Accounts ↗','Open Online Accounts ↗')+'</a></div>'+
+ '<section class="ops-panel" aria-labelledby="ops-online-heading" aria-busy="'+loading+'"><div class="ops-section-head"><div><h2 id="ops-online-heading">'+uiText('Cuentas conectadas','Connected accounts')+'</h2><p class="muted">'+uiText('Sesiones de jugador registradas por OpenMU. Las sesiones de Offline Helper se listan aparte, en su propio panel.','Player sessions recorded by OpenMU. Offline Helper sessions are listed separately, in their own panel.')+'</p></div><a href="'+originalAdmin+'/logged-in" class="plain-link">'+uiText('Abrir Online Accounts ↗','Open Online Accounts ↗')+'</a></div>'+
  (online?(rows.length?sessionTable(online)+sessionPages(online):'<p class="ops-empty">'+uiText('No hay cuentas conectadas en esta consulta.','No accounts are connected in this snapshot.')+'</p>')
   :'<p class="ops-empty">'+(loading?uiText('Consultando sesiones…','Loading sessions…'):operationState.sessionError?esc(operationState.sessionError.message):uiText('No se pudo consultar la lista de sesiones.','Unable to load sessions.'))
    +(operationState.sessionError?.status===428?' <a href="'+originalAdmin+'/login?returnUrl=logged-in" target="_blank" rel="noopener">'+uiText('Iniciar sesión en OpenMU','Sign in to OpenMU')+' ↗</a>':'')+'</p>')+
@@ -287,6 +289,7 @@ async function loadOperations({fromRefresh=false,offset=operationState.offset}={
  if(operationState.online&&offset>0&&!operationState.online.items.length)await loadOperations({fromRefresh,offset:0});
 }
 function renderOperationsShell(openDetails){
+ if(typeof document!=='undefined')document.title='Mi MU Studio · '+uiText('Operación','Operations');
  return '<section class="studio-shell operations-shell">'+renderStudioSidebar({active:'operations',hostname:typeof location!=='undefined'?location.hostname:undefined,language:uiText('es','en'),navigation:'items'})+renderOperations(openDetails)+'</section>';
 }
 const context=()=>({generation:state.selectionGeneration,identity:identity(),action:state.previewAction,...(state.previewAction==='itemBatch'?{catalog:state.gift?.id,level:state.giftLevel,quantity:giftQuantity(),vault:state.giftVault,options:giftOptions(),ancient:state.giftAncient}:state.previewAction==='item'?{catalog:state.gift?.id,options:giftOptions(),ancient:state.giftAncient,vault:state.giftVault,fenrir:state.fenrir}:state.previewAction==='itemRemove'?{selection:state.selected,payload:state.previewPayload}:['equipment','equipmentAncient','equipmentHarmony','equipmentSockets'].includes(state.previewAction)?{selection:state.selected,options:optionDraft(),ancient:ancientDraft(),harmony:harmonyDraft(),sockets:socketDraft(),payload:state.previewPayload}:{selection:state.selected,destination:state.destination,slot:destinationSlot(state.data,state.selected,state.destination,state.slot)})});

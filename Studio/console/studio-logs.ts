@@ -52,6 +52,19 @@ export function projectTail(data:any){
  return {available:true,entries,scannedFiles,skippedFiles,partial:data.partial===true,truncated:data.truncated===true,matches:Number.isSafeInteger(data.matches)?data.matches:entries.length};
 }
 
+/**
+ * OpenMU filters by exact level, so "warning" would hide errors. A warning filter means warning and above:
+ * Studio asks for both levels and merges them newest first, within the same limit.
+ */
+export function mergeTails(first:ReturnType<typeof projectTail>,second:ReturnType<typeof projectTail>,limit:number){
+ if(!first.available||!second.available)return first.available?first:second;
+ const stamp=(entry:{timestamp:string|null})=>entry.timestamp?Date.parse(entry.timestamp):-Infinity;
+ const all=[...first.entries,...second.entries].sort((a,b)=>stamp(b)-stamp(a));
+ return {available:true as const,entries:all.slice(0,limit),scannedFiles:[...new Set([...first.scannedFiles,...second.scannedFiles])],
+  skippedFiles:[...new Set([...first.skippedFiles,...second.skippedFiles])].slice(0,5),partial:first.partial||second.partial,
+  truncated:first.truncated||second.truncated||all.length>limit,matches:first.matches+second.matches};
+}
+
 async function logsGet<T>(request:Request,path:string,params:URLSearchParams,project:(value:any)=>T,fetcher:typeof fetch=fetch){
  const host=request.headers.get('host')?.split(':')[0];
  if(host!=='127.0.0.1'&&host!=='localhost')throw new WorldAccessError('Host no permitido.');
@@ -77,7 +90,13 @@ export async function handleStudioLogs(request:Request,url:URL,ctx:{json:(value:
    if([...url.searchParams.keys()].length)throw invalid();
    return ctx.json(await logsGet(request,'files',new URLSearchParams(),projectFiles,fetcher));
   }
-  return ctx.json(await logsGet(request,'tail',logsQuery(url.searchParams),projectTail,fetcher));
+  const query=logsQuery(url.searchParams);
+  if(query.get('level')==='warning'){
+   const errors=new URLSearchParams(query);errors.set('level','error');
+   const [warnings,above]=await Promise.all([logsGet(request,'tail',query,projectTail,fetcher),logsGet(request,'tail',errors,projectTail,fetcher)]);
+   return ctx.json(mergeTails(warnings,above,Number(query.get('limit'))));
+  }
+  return ctx.json(await logsGet(request,'tail',query,projectTail,fetcher));
  }catch(error){
   if(error instanceof WorldAccessError)return ctx.json({error:error.message},error.status);
   throw error;

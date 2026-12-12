@@ -40,7 +40,8 @@ import {globalSearch} from './global-search';
 import {createOnlineHistory} from './online-history';
 import {spawnTerrainFlags,verifySpawnTerrain} from './public/studio/world-spawn-terrain.js';
 import {createTemporaryBans,liftWithApiKey,type TemporaryBan} from './temporary-bans';
-import {runCensus,itemHolders,recheckSameId,economySample,createEconomyHistory,type Census} from './item-census';
+import {runCensus,itemHolders,recheckSameId,economySample,createEconomyHistory,loadCensus,saveCensus,createCensusScheduler,type Census} from './item-census';
+import {readSystemActivity} from './system-activity';
 import {fileURLToPath} from 'node:url';
 import {creationOptions,itemCapabilityRequest,prepareItemCreation} from './item-creation';
 import {prepareKundunBatch,validateKundunBatchRequest,verifyKundunBatchPreview} from './kundun-batch';
@@ -66,12 +67,14 @@ const banReasons=createBanReasons(previewMode?null:new URL('../state/ban-reasons
 const onlineHistory=createOnlineHistory(new URL('../state/online-history.json',import.meta.url));
 const economyHistory=createEconomyHistory(fileURLToPath(new URL('../state/economy-history.json',import.meta.url)));
 // The latest read-only census of saved characters; one run at a time, at most one per minute on request.
-let census:Census|null=null,censusRun:Promise<Census>|null=null,censusError='';
+const censusFile=fileURLToPath(new URL('../state/census-latest.json',import.meta.url));
+let census:Census|null=await loadCensus(censusFile),censusRun:Promise<Census>|null=null,censusError='';
+let censusSchedule:ReturnType<typeof createCensusScheduler>|null=null;
 const holderChecks=new Map<string,Promise<any>>();
 function refreshCensus(){
  if(censusRun)return censusRun;
- censusRun=runCensus(call).then(async result=>{census=result;censusError='';try{await economyHistory.append(economySample(result));}catch{}return result;})
-  .catch(error=>{censusError=cleanError(error);throw error;}).finally(()=>{censusRun=null;});
+ censusRun=runCensus(call).then(async result=>{census=result;censusError='';try{await economyHistory.append(economySample(result));}catch{}try{await saveCensus(censusFile,result);}catch{}censusSchedule?.after(true);return result;})
+  .catch(error=>{censusError=cleanError(error);censusSchedule?.after(false);throw error;}).finally(()=>{censusRun=null;});
  return censusRun;
 }
 const censusStatus=()=>({at:census?.at??null,durationMs:census?.durationMs??null,accounts:census?.accounts??null,characters:census?.characters??null,
@@ -711,6 +714,7 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
     if(url.pathname==='/api/game-rules')return json(await createWorldBridge(request).invoke('game_rules_read'));
     if(url.pathname==='/api/character-reset')return json(await readCharacterReset(url.searchParams,createWorldBridge(request).invoke));
     if(url.pathname==='/api/atlas')return json(await atlas());
+    if(url.pathname==='/api/activity/system')return json({items:await readSystemActivity(logFile)});
     if(url.pathname==='/api/history'){let entries=[];try{entries=(await readFile(logFile,'utf8')).trim().split('\n').filter(Boolean).slice(-60).map(l=>JSON.parse(l)).reverse();}catch{}return json({items:entries});}
    }
    if(url.pathname==='/api/preview'&&request.method==='POST')return json(await preview(await request.json(),session,request));
@@ -850,8 +854,9 @@ if(!previewMode){
  setTimeout(sampleOnline,3000);
  setInterval(sampleOnline,5*60_000);
  setInterval(sweepBans,60_000);
- // Census for Economy and Item holders: shortly after start, then every 6 hours.
- setTimeout(()=>void refreshCensus().catch(error=>console.warn('Censo: '+cleanError(error))),30_000);
- setInterval(()=>void refreshCensus().catch(()=>{}),6*3600_000);
+ // Census for Economy and Item holders: shortly after start when none is saved, then every 6 hours. A census cut short by a
+ // restarting OpenMU is retried after 10 minutes (at most 3 times in a row). The last census is kept in state/census-latest.json.
+ censusSchedule=createCensusScheduler({run:()=>refreshCensus().catch(error=>{console.warn('Censo: '+cleanError(error));throw error;}),current:()=>census});
+ censusSchedule.start();
 }
 

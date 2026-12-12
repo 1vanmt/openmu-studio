@@ -129,6 +129,9 @@ const rowsFor={
   return {account:row.account,serverId:row.serverId,kind:row.kind,accountId:row.accountId,generation:row.generation,character:row.character,map:row.map,level:row.level};
  },
  channels:(row:any)=>{
+  // Structure is strict: a row that is not shaped like a channel is dropped. Capability flags that contradict the live
+  // numbers (for example canRestart with players connected, when OpenMU read CurrentConnections twice) never fail the page:
+  // the flag is switched off and the row is marked.
   if(!serverNumber(row?.id)||!bounded(row.description,200)||!channelStates.includes(row.state)
    ||!integerOrNone(row.currentConnections,2147483647)||row.currentConnections===null
    ||!integerOrNone(row.maximumConnections,2147483647)||row.maximumConnections===null
@@ -137,23 +140,36 @@ const rowsFor={
    ||(row.canStart!==undefined&&typeof row.canStart!=='boolean')||(row.canStop!==undefined&&typeof row.canStop!=='boolean')
    ||!(row.listeners===null||Array.isArray(row.listeners)&&row.listeners.length<=25
     &&row.listeners.every((entry:any)=>Number.isInteger(entry?.port)&&entry.port>=1&&entry.port<=65535&&typeof entry.bound==='boolean')
-    &&new Set(row.listeners.map((entry:any)=>entry.port)).size===row.listeners.length)
-   ||row.canAnnounce!==(row.state==='Started'&&row.instanceId!==null&&row.listeners?.some((entry:any)=>entry.bound)===true)
-   ||((row.canRestart===true||row.canReload===true||row.canReloadConfiguration===true||row.canStop===true)&&(!row.canAnnounce||row.currentConnections!==0||!row.listeners.every((entry:any)=>entry.bound)))
-   ||(row.canStart===true&&(row.state!=='Stopped'||row.currentConnections!==0||row.instanceId!==null||!guid(row.powerRevision)||!row.listeners?.length||row.listeners.some((entry:any)=>entry.bound)))
-   ||(row.canStop===true&&row.powerRevision!==row.instanceId))throw Error();
+    &&new Set(row.listeners.map((entry:any)=>entry.port)).size===row.listeners.length))throw Error();
+  const listeners=row.listeners as {port:number,bound:boolean}[]|null;
+  const announce=row.state==='Started'&&row.instanceId!==null&&listeners?.some(entry=>entry.bound)===true;
+  const idle=announce&&row.currentConnections===0&&listeners!.every(entry=>entry.bound);
+  const startable=row.state==='Stopped'&&row.currentConnections===0&&row.instanceId===null&&guid(row.powerRevision)&&!!listeners?.length&&listeners.every(entry=>!entry.bound);
+  const canAnnounce=row.canAnnounce===true&&announce;
+  const canRestart=row.canRestart===true&&canAnnounce&&idle,canReload=row.canReload===true&&canAnnounce&&idle,canReloadConfiguration=row.canReloadConfiguration===true&&canAnnounce&&idle;
+  const canStop=row.canStop===true&&canAnnounce&&idle&&row.powerRevision===row.instanceId,canStart=row.canStart===true&&startable;
+  const inconsistent=canAnnounce!==row.canAnnounce||canRestart!==(row.canRestart===true)||canReload!==(row.canReload===true)||canReloadConfiguration!==(row.canReloadConfiguration===true)
+   ||canStop!==(row.canStop===true)||canStart!==(row.canStart===true);
   return {id:row.id,description:row.description,state:row.state,currentConnections:row.currentConnections,maximumConnections:row.maximumConnections,
-   instanceId:row.instanceId,canAnnounce:row.canAnnounce,...(row.canRestart===undefined?{}:{canRestart:row.canRestart}),...(row.canReload===undefined?{}:{canReload:row.canReload}),...(row.canReloadConfiguration===undefined?{}:{canReloadConfiguration:row.canReloadConfiguration}),
-   ...(row.powerRevision===undefined?{}:{powerRevision:row.powerRevision,canStart:row.canStart===true,canStop:row.canStop===true}),listeners:row.listeners?.map((entry:any)=>({port:entry.port,bound:entry.bound}))??null};
+   instanceId:row.instanceId,canAnnounce,...(row.canRestart===undefined?{}:{canRestart}),...(row.canReload===undefined?{}:{canReload}),...(row.canReloadConfiguration===undefined?{}:{canReloadConfiguration}),
+   ...(row.powerRevision===undefined?{}:{powerRevision:row.powerRevision,canStart,canStop}),listeners:listeners?.map(entry=>({port:entry.port,bound:entry.bound}))??null,
+   ...(inconsistent?{inconsistent:true}:{})};
  },
  'offline-sessions':(row:any)=>{
   if(!guid(row?.accountId)||!bounded(row.loginName,10)||!bounded(row.characterName,32)||!guid(row.generation)||!date(row.startedAt)||!Number.isInteger(row.serverId)||row.serverId<0||row.serverId>255)throw Error();
   return {accountId:row.accountId,loginName:row.loginName,characterName:row.characterName,generation:row.generation,startedAt:row.startedAt,serverId:row.serverId};
  },
  audit:(row:any)=>{
-  if(!guid(row?.id)||!date(row.startedAt)||!(row.completedAt===null||date(row.completedAt))||!bounded(row.principalName,256)
-   ||!bounded(row.frontend,64)||!bounded(row.operation,160)||!['Pending','Succeeded','Failed','Refused','Recorded'].includes(row.outcome))throw Error();
-  return {id:row.id,startedAt:row.startedAt,completedAt:row.completedAt,principalName:row.principalName,frontend:row.frontend,operation:row.operation,outcome:row.outcome};
+  // Only the identity and the dates must be valid. Overlong text is cut and the row is marked, so one odd entry never hides the page.
+  if(!guid(row?.id)||!date(row.startedAt)||!(row.completedAt===null||date(row.completedAt))||!['Pending','Succeeded','Failed','Refused','Recorded'].includes(row.outcome))throw Error();
+  let truncated=false;
+  const cut=(value:unknown,max:number)=>{
+   const text=typeof value==='string'&&value.length>0?value:'—';
+   if(text.length<=max)return text;
+   truncated=true;return text.slice(0,max-1)+'…';
+  };
+  const principalName=cut(row.principalName,256),frontend=cut(row.frontend,64),operation=cut(row.operation,160);
+  return {id:row.id,startedAt:row.startedAt,completedAt:row.completedAt,principalName,frontend,operation,outcome:row.outcome,...(truncated?{truncated:true}:{})};
  }
 };
 async function studioAccountGet<T>(request:Request,path:string,params:URLSearchParams,fetcher:typeof fetch,project:(value:any)=>T){
@@ -195,25 +211,40 @@ export async function studioAccountRead(request:Request,kind:keyof typeof rowsFo
  return studioAccountGet(request,kind,query,fetcher,value=>{
   if(value?.offset!==paging.offset||value.limit!==paging.limit||!Number.isSafeInteger(value.total)||value.total<0||!Array.isArray(value.items)
    ||value.items.length!==Math.max(0,Math.min(value.total-paging.offset,paging.limit)))throw Error();
-  const items=value.items.map(rowsFor[kind]);
-  if(kind==='audit'&&items.some((row:any)=>(operation!==null&&row.operation!==operation)||(outcome!==null&&row.outcome!==outcome)
+  // Channels and audit rows are shown one by one: a row that cannot be read is counted in `skipped`, the rest still appear.
+  let skipped=0;
+  const tolerant=kind==='channels'||kind==='audit';
+  const items:any[]=[];
+  for(const raw of value.items){
+   try{items.push(rowsFor[kind](raw));}catch(error){if(!tolerant)throw error;skipped++;}
+  }
+  if(kind==='audit'&&items.some((row:any)=>!row.truncated&&(operation!==null&&row.operation!==operation)||(outcome!==null&&row.outcome!==outcome)
    ||(first!==null&&Date.parse(row.startedAt)<first)||(last!==null&&Date.parse(row.startedAt)>=last)))throw Error();
-  const unique=kind==='connected-sessions'?new Set<string>(items.map((row:any)=>row.account.toLowerCase()))
-   :kind==='channels'?new Set<number>(items.map((row:any)=>row.id)):null;
+  if(kind==='channels'){
+   const seen=new Set<number>();
+   for(let index=items.length-1;index>=0;index--){if(seen.has(items[index].id)){items.splice(index,1);skipped++;}else seen.add(items[index].id);}
+  }
+  const unique=kind==='connected-sessions'?new Set<string>(items.map((row:any)=>row.account.toLowerCase())):null;
   if(unique&&unique.size!==items.length)throw Error();
-  return {...paging,total:value.total,items};
+  return {...paging,total:value.total,items,...(skipped?{skipped}:{})};
  });
 }
 
-const auditProjection=(value:any)=>value&&typeof value==='object'&&!Array.isArray(value)&&JSON.stringify(value).length<=16384;
+/** Details larger than 16 KB are replaced by a marker instead of failing the whole entry. */
+const auditProjection=(value:any)=>{
+ if(value===null||value===undefined)return null;
+ if(typeof value!=='object'||Array.isArray(value))return {truncated:true,reason:'unsupported'};
+ const size=JSON.stringify(value).length;
+ return size<=16384?value:{truncated:true,characters:size};
+};
 export async function studioAuditDetail(request:Request,params:URLSearchParams,fetcher:typeof fetch=fetch){
  const id=params.get('id');
  if(!id||!guid(id)||[...params.keys()].length!==1)throw new WorldAccessError('Elige un registro de Auditoría válido.',400);
  return studioAccountGet(request,'audit/detail',params,fetcher,value=>{
   const entry=rowsFor.audit(value?.entry);
   const details=value.details;
-  if(entry.id.toLowerCase()!==id.toLowerCase()||!(details===null||auditProjection(details?.arguments)&&auditProjection(details?.result)))throw Error();
-  return {entry,details:details===null?null:{arguments:details.arguments,result:details.result}};
+  if(entry.id.toLowerCase()!==id.toLowerCase())throw Error();
+  return {entry,details:details===null||details===undefined?null:{arguments:auditProjection(details.arguments),result:auditProjection(details.result)}};
  });
 }
 
