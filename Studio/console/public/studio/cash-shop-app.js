@@ -173,7 +173,7 @@ function render(focus=''){
  if(state.failure&&![401,428,404].includes(state.failure))availability=t('OpenMU no pudo responder a la consulta.','OpenMU could not return this information.');
  const listScroll=root.querySelector('.cash-shop-list')?.scrollTop;
  root.innerHTML='<div class="history-shell">'+renderStudioSidebar({active:'cashShop',hostname:location.hostname,language:studioLanguage(document)})
-  +'<main class="history-main"><header class="history-topbar"><span>Studio / Cash Shop</span><span>'+(isBalances||state.preview?t('Solo lectura','Read only'):t('Catálogo guardado','Saved catalog'))+'</span></header>'
+  +'<main class="history-main"><header class="history-topbar"><span>Studio / Cash Shop</span><span>'+(state.preview?t('Solo lectura','Read only'):isBalances?t('Saldos por cuenta','Account balances'):t('Catálogo guardado','Saved catalog'))+'</span></header>'
   +'<div class="history-content cash-shop-workspace"><header class="history-heading studio-cover studio-cover-economy"><div><h1>Cash Shop</h1><p>'+description+'</p></div><div class="cash-shop-header-links">'
   +'<a class="button" href="'+original+(isBalances?(account?'/accounts/'+encodeURIComponent(account)+'/cash-shop':'/accounts'):'/cash-shop-catalog')+'" target="_blank" rel="noopener">'+t('Abrir en OpenMU','Open in OpenMU')+' ↗</a>'
   +((!isBalances||account&&accountId)?'<button class="button" type="button" data-cash-refresh'+(state.loading?' disabled':'')+'>'+t('Actualizar','Refresh')+'</button>':'')+'</div></header><nav class="cash-shop-tabs" aria-label="Cash Shop"><a class="button" href="'+catalogHref+'"'+(!isBalances?' aria-current="page"':'')+'>'

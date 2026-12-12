@@ -88,7 +88,7 @@ const labels={
  studio_guild_notice:['Editar aviso de Guild','Edit guild notice'],
  studio_guild_rank:['Cambiar cargo de Guild','Change guild rank'],
  studio_guild_leadership:['Transferir Guild Master','Transfer Guild Master'],
- studio_cash_shop_edit:['Editar precio y venta de Cash Shop','Edit Cash Shop price and sale status'],
+ studio_cash_shop_edit:['Editar precio y venta de Cash Shop','Edit Cash Shop price and sale status'],studio_cash_shop_coins:['Ajustar WCoin o Goblin Points','Adjust WCoin or Goblin Points'],studio_audit_close_pending:['Cerrar operación pendiente','Close pending operation'],players_add_money:['Dar Zen a un personaje conectado','Give Zen to an online character'],
  studio_channel_reload_configuration:['Recargar configuración del canal','Reload channel configuration'],
  studio_channel_reload:['Recargar condiciones de Drops','Reload Drop conditions'],
  studio_channel_announcement:['Enviar anuncio de canal','Send channel announcement'],
