@@ -27,3 +27,8 @@ test('move destinations skip maps whose number is shared by variants',()=>{
  const maps=[{id:id(3),name:'Noria',number:3},{id:id(0),name:'Lorencia',number:0},{id:id(9),name:'Event',number:9},{id:id(10),name:'Event 2',number:9},{id:'bad',name:'X',number:4}];
  expect(moveDestinations(maps).map(m=>m.name)).toEqual(['Lorencia','Noria']);
 });
+test('move destinations drop event maps and maps whose safe zone is another map',()=>{
+ const id=(n:number)=>'aaaaaaaa-0000-0000-0000-'+String(n).padStart(12,'0');
+ const maps=[{id:id(0),name:'Lorencia',number:0,home:true,event:false},{id:id(11),name:'Blood Castle 1',number:11,home:false,event:false},{id:id(24),name:'Kalima 1',number:24,home:true,event:true},{id:id(3),name:'Noria',number:3,home:true,event:false}];
+ expect(moveDestinations(maps).map(m=>m.name)).toEqual(['Lorencia','Noria']);
+});
