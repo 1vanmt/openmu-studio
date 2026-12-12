@@ -99,3 +99,15 @@ describe('compensation with WCoin and Goblin Points',()=>{
   expect(()=>coinChange({before:side(5),after:side(305,{coinType:'WCoinP'})},reward,target)).toThrow();
  });
 });
+
+describe('compensation in English',()=>{
+ test('the same refusals are available in English and default to Spanish',()=>{
+  expect(()=>readReward({kind:'zen',amount:'0'},[],'en')).toThrow('Enter a Zen amount');
+  expect(()=>readReward({kind:'zen',amount:'0'})).toThrow('Indica una cantidad');
+  expect(()=>readReward({kind:'coins',coinType:'Zen',amount:'5'},[],'en')).toThrow('Choose WCoin');
+  expect(compensationRequest({kind:'zen',amount:1000},{...offline('Hero',0),online:true,canUseLive:false},'en').skip).toMatch(/character selection/);
+  expect(compensationRequest({kind:'zen',amount:1000},offline('Hero',1999999500),'en').skip).toMatch(/maximum Zen/);
+  expect(()=>liveZenChange({before:{},after:{money:1}},1,'en')).toThrow('in-game Zen');
+  expect(coinRecipients([{entry:'Nobody',account:null}],'en').skipped[0].message).toContain('No account or character');
+ });
+});

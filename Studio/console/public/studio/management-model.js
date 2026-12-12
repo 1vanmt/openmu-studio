@@ -142,7 +142,7 @@ export function worldPreviewFields(result,body,verify,state=null,language='es'){
   return result;
  }
  if(body.action==='worldRate'){const key=body.rate==='experience'?'ExperienceRate':'MasterExperienceRate';fields[body.rate==='money'?'Zen':body.rate==='experience'?'EXP':'Master EXP']=`${body.rate==='money'?before:before[key]} → ${body.value}`;}
- if(body.action==='worldDrop'){fields['Probabilidad del grupo']=`${before.Chance*100}% → ${body.chance*100}%`;if(body.addItemId)fields['Agregar Item']=body.addItemId;if(body.removeItemId)fields['Retirar Item']=body.removeItemId;}
+ if(body.action==='worldDrop'){fields['Probabilidad del grupo']=`${Number((before.Chance*100).toPrecision(10))}% → ${Number((body.chance*100).toPrecision(10))}%`;if(body.addItemId)fields['Agregar Item']=body.addItemId;if(body.removeItemId)fields['Retirar Item']=body.removeItemId;}
  if(body.action==='worldSpawn'){fields['Rectángulo']=`(${before.X1}, ${before.Y1})–(${before.X2}, ${before.Y2}) → (${body.x1}, ${body.y1})–(${body.x2}, ${body.y2})`;fields['Cantidad']=`${before.Quantity} → ${body.quantity}`;}
  if(body.action==='worldRespawn')fields['Reaparición']=`${before.RespawnDelay} → ${body.seconds} s · todas sus apariciones`;
  if(body.action==='worldShop'){fields['NPC']=body.npcNumber;fields['Item Level']=`${before.Level} → ${body.level}`;if(body.quantity!=null)fields['Cantidad']=`${before.Durability} → ${body.quantity}`;}
@@ -169,7 +169,7 @@ export function worldPreviewFields(result,body,verify,state=null,language='es'){
   }else{
    const source=draft('drop-create');
    fields['Regla de Drop']=row.description;
-   fields['Probabilidad del grupo']=`${row.chance*100}%`;
+   fields['Probabilidad del grupo']=`${Number((row.chance*100).toPrecision(10))}%`;
    fields['Asignación']=row.monsterDefinitionId?`${source?.monster?.id===row.monsterDefinitionId?worldText(source.monster.name)||row.monsterDefinitionId:row.monsterDefinitionId} · todas sus apariciones`:'Mapa seleccionado';
    const affected=result.dependencies?.mapIds;
    if(Array.isArray(affected)&&affected.length&&affected.every(mapGuid))fields['Mapas con apariciones']=affected.map(mapName).join(', ');

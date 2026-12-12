@@ -20,6 +20,8 @@ const controls=/[\u0000-\u001f\u007f-\u009f]/u;
 const invalid=()=>new WorldAccessError('Los datos de la consulta de Guilds y Rankings son inválidos.',400);
 const login=()=>new WorldAccessError('Inicia sesión como Administrator en OpenMU.',428);
 const unavailable=()=>new WorldAccessError('No se pudo consultar Guilds y Rankings en OpenMU.',503);
+/** A write whose outcome OpenMU did not confirm: it may or may not have been applied. */
+const unconfirmed=()=>new WorldAccessError('OpenMU no confirmó el cambio de Guild. Comprueba la Guild y Auditoría antes de repetir. / OpenMU did not confirm the Guild change. Check the Guild and Audit before repeating.',503);
 
 export function communityQuery(view:string,params:URLSearchParams){
  if(!Object.hasOwn(routes,view))throw new WorldAccessError('Consulta de Guilds y Rankings no disponible.',404);
@@ -70,19 +72,19 @@ export async function studioCommunityRead(request:Request,view:string,params:URL
 export async function studioCommunityNotice(request:Request,value:unknown,fetcher:typeof fetch=fetch){
  const command=guildNoticeCommand(value);
  const result=await postCommunityChange(request,'notice',command,fetcher);
- try{return verifyGuildNoticeChange(result,command);}catch{throw unavailable();}
+ try{return verifyGuildNoticeChange(result,command);}catch{throw unconfirmed();}
 }
 
 export async function studioCommunityRank(request:Request,value:unknown,fetcher:typeof fetch=fetch){
  const command=guildRankCommand(value);
  const result=await postCommunityChange(request,'rank',command,fetcher);
- try{return verifyGuildRankChange(result,command);}catch{throw unavailable();}
+ try{return verifyGuildRankChange(result,command);}catch{throw unconfirmed();}
 }
 
 export async function studioCommunityLeadership(request:Request,value:unknown,fetcher:typeof fetch=fetch){
  const command=guildLeadershipCommand(value);
  const result=await postCommunityChange(request,'leadership',command,fetcher);
- try{return verifyGuildLeadershipChange(result,command);}catch{throw unavailable();}
+ try{return verifyGuildLeadershipChange(result,command);}catch{throw unconfirmed();}
 }
 
 async function postCommunityChange(request:Request,view:'notice'|'rank'|'leadership',command:unknown,fetcher:typeof fetch){
@@ -100,10 +102,10 @@ async function postCommunityChange(request:Request,view:'notice'|'rank'|'leaders
   if(response.status===409)throw new WorldAccessError(view==='notice'
    ?'El aviso o la Guild cambiaron. Actualiza la ficha antes de volver a revisar.'
    :'El miembro, la conexión o el cargo cambió. Actualiza la ficha antes de volver a revisar.',409);
-  if(!response.ok)throw unavailable();
+  if(!response.ok)throw unconfirmed();
   return await response.json();
  }catch(error){
   if(error instanceof WorldAccessError)throw error;
-  throw unavailable();
+  throw unconfirmed();
  }
 }

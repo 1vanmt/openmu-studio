@@ -14,6 +14,7 @@ import {handleDispatchMarker,studioClosePending,type MarkerReviews} from './stud
 import {handleStudioLogs} from './studio-logs';
 import {handleStudioAdmins} from './studio-admins';
 import {handleStudioPlugins} from './studio-plugins';
+import {createCompensationLedger,handleCompensationLedger} from './compensation-ledger';
 import {createOpenMuLauncher} from './openmu-launcher';
 import {createBackupExporter} from './studio-backup-export';
 import {createRecoveryService} from './studio-recovery';
@@ -109,6 +110,7 @@ const serverName=typeof config.ServerName==='string'&&config.ServerName.trim()?c
 const ownerId=createHash('sha256').update('openmu-studio-owner-v1\0'+config.AdminUser).digest('hex');
 const operationJournal=createOperationJournal(new URL(previewMode?'../state/console-operations-preview/':'../state/console-operations/',import.meta.url));
 const accountDispatches=accountDispatch(new URL('../state/studio-account-dispatch.id',import.meta.url));
+const compensationLedger=createCompensationLedger(previewMode?null:new URL('../state/studio-compensation-ledger.json',import.meta.url));
 const backupExporter=createBackupExporter({port:openMuPort,log:entry=>banLog(entry),readAccess:request=>createWorldBridge(request).invoke('world_access')});
 const openMuLauncher=createOpenMuLauncher({config,port:openMuPort,log:entry=>banLog(entry),
  assertIdle:()=>operationJournal.transaction(async tx=>{tx.assertClear();await accountDispatches.assertClear();})});
@@ -454,7 +456,7 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
     catch(error){return json({connected:error instanceof WorldAccessError&&error.status===428?false:null});}
    }
    if(url.pathname==='/api/session')return json({user:current.user,ownerId,preview:previewMode,serverName,openMuPort});
-   if(previewMode&&request.method!=='GET'&&['/api/preview','/api/apply','/api/studio-accounts/change','/api/studio-accounts/status','/api/studio-accounts/announce','/api/studio-accounts/restart','/api/studio-accounts/reload','/api/studio-accounts/start','/api/studio-accounts/stop','/api/world/events/schedule','/api/studio-cash-shop/edit','/api/studio-accounts/close-pending','/api/studio-accounts/dispatch/clear','/api/studio-cash-shop/coins'].includes(url.pathname))return json({error:'Esta versión de prueba permite consultar. Los cambios se hacen en el panel principal.'},403);
+   if(previewMode&&request.method!=='GET'&&['/api/preview','/api/apply','/api/studio-accounts/change','/api/studio-accounts/status','/api/studio-accounts/announce','/api/studio-accounts/restart','/api/studio-accounts/reload','/api/studio-accounts/start','/api/studio-accounts/stop','/api/world/events/schedule','/api/studio-cash-shop/edit','/api/studio-definitions/recipe','/api/studio-accounts/close-pending','/api/studio-accounts/dispatch/clear','/api/studio-cash-shop/coins'].includes(url.pathname))return json({error:'Esta versión de prueba permite consultar. Los cambios se hacen en el panel principal.'},403);
    {const adminsResponse=await handleStudioAdmins(request,url,{json,onApplied:(path,result)=>{
     // OpenMU ended that user's sessions; end the Studio ones at once instead of at the next check.
     if(path==='users/change'&&result.action==='create')return null;
@@ -463,7 +465,8 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
     const ended=sessions.revokeUser({userId:result.userId,loginName:result.loginName});
     return {studioSessionsEnded:ended,...(localPasswordStale?{localPasswordStale:true}:{})};
    }});if(adminsResponse)return adminsResponse;}
-   {const pluginsResponse=await handleStudioPlugins(request,url,{json,previewMode,assertClear:async()=>{await operationJournal.transaction(async tx=>tx.assertClear());await accountDispatches.assertClear();}});if(pluginsResponse)return pluginsResponse;}
+   {const ledgerResponse=await handleCompensationLedger(request,url,{ledger:compensationLedger,json,previewMode,requireAdmin:async()=>{worldAccess(await createWorldBridge(request).invoke('world_access'));}});if(ledgerResponse)return ledgerResponse;}
+   {const pluginsResponse=await handleStudioPlugins(request,url,{json,previewMode,assertClear:async()=>{await operationJournal.transaction(async tx=>tx.assertClear());await accountDispatches.assertClear();},serialize:run=>operationJournal.transaction(async tx=>{tx.assertClear();await accountDispatches.assertClear();return run();}),record:entry=>banLog(entry)});if(pluginsResponse)return pluginsResponse;}
    if(url.pathname.startsWith('/api/operations/')){
     const operationPath=url.pathname.slice('/api/operations/'.length);
     if(operationPath==='recovery'||operationPath.startsWith('recovery/'))return await handleRecovery(request,{session,ownerId,readOnly:previewMode,json,readAccess:async()=>{
@@ -780,7 +783,7 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
   if(Object.hasOwn(recoveryPaths,url.pathname))return new Response(Bun.file(new URL('./public/'+recoveryPaths[url.pathname],import.meta.url)),{headers});
   const catalogPaths:Record<string,string>={
    '/studio/community':'studio/community.html','/studio/community/':'studio/community.html',
-   '/studio/home':'studio/home.html','/studio/home/':'studio/home.html','/studio/home-app.js':'studio/home-app.js','/studio/home-model.js':'studio/home-model.js','/studio/home.css':'studio/home.css','/studio/option-labels.js':'studio/option-labels.js','/studio/activity':'studio/activity.html','/studio/activity/':'studio/activity.html','/studio/activity-app.js':'studio/activity-app.js','/studio/activity-model.js':'studio/activity-model.js','/studio/compensation':'studio/compensation.html','/studio/compensation/':'studio/compensation.html','/studio/compensation-app.js':'studio/compensation-app.js','/studio/compensation-model.js':'studio/compensation-model.js','/studio/economy':'studio/economy.html','/studio/economy/':'studio/economy.html','/studio/economy-app.js':'studio/economy-app.js','/studio/economy-model.js':'studio/economy-model.js','/studio/castle-siege':'studio/castle-siege.html','/studio/castle-siege/':'studio/castle-siege.html','/studio/castle-siege-app.js':'studio/castle-siege-app.js','/studio/openmu-tasks.js':'studio/openmu-tasks.js','/studio/rules':'studio/rules.html','/studio/rules/':'studio/rules.html','/studio/rules-app.js':'studio/rules-app.js','/studio/rules-model.js':'studio/rules-model.js',
+   '/studio/home':'studio/home.html','/studio/home/':'studio/home.html','/studio/home-app.js':'studio/home-app.js','/studio/home-model.js':'studio/home-model.js','/studio/home.css':'studio/home.css','/studio/option-labels.js':'studio/option-labels.js','/studio/activity':'studio/activity.html','/studio/activity/':'studio/activity.html','/studio/activity-app.js':'studio/activity-app.js','/studio/activity-model.js':'studio/activity-model.js','/studio/compensation':'studio/compensation.html','/studio/compensation/':'studio/compensation.html','/studio/compensation-app.js':'studio/compensation-app.js','/studio/compensation-model.js':'studio/compensation-model.js','/studio/economy':'studio/economy.html','/studio/economy/':'studio/economy.html','/studio/economy-app.js':'studio/economy-app.js','/studio/economy-model.js':'studio/economy-model.js','/studio/castle-siege':'studio/castle-siege.html','/studio/castle-siege/':'studio/castle-siege.html','/studio/castle-siege-app.js':'studio/castle-siege-app.js','/studio/castle-siege-model.js':'studio/castle-siege-model.js','/studio/openmu-tasks.js':'studio/openmu-tasks.js','/studio/rules':'studio/rules.html','/studio/rules/':'studio/rules.html','/studio/rules-app.js':'studio/rules-app.js','/studio/rules-model.js':'studio/rules-model.js',
    '/studio/community-app.js':'studio/community-app.js','/studio/community-model.js':'studio/community-model.js','/studio/community.css':'studio/community.css',
    '/studio/guild-notice-model.js':'studio/guild-notice-model.js','/studio/guild-notice-editor.js':'studio/guild-notice-editor.js',
    '/studio/guild-rank-model.js':'studio/guild-rank-model.js','/studio/guild-rank-editor.js':'studio/guild-rank-editor.js',

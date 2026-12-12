@@ -22,3 +22,14 @@ test('enabled Reset lists its requirements',()=>{
  const r=rows(rulesSections({...saved,reset:{feature:'enabled',requiredLevel:400,levelAfterReset:10,resetLimit:null,requiredMoney:1000000,multiplyRequiredMoneyByResetCount:true,resetStats:true,pointsPerReset:1500,moveHome:true}},'en')!,'Reset');
  expect(r['Required Level']).toBe('400');expect(r['Reset limit']).toBe('No limit');expect(r['Required Zen']).toBe('1,000,000 × Resets');
 });
+
+test('Reset hints separate "disabled", "enabled without saved rules" and "unconfirmed", and point to Plugins',()=>{
+ const reset=(feature:string)=>rulesSections({...saved,reset:{feature}},'es')!.find(s=>s.title==='Reset')!;
+ expect(reset('disabled').hint).toContain('Plugins');
+ expect(reset('unconfigured').hint).toContain('activo');
+ expect(reset('unconfigured').hint).not.toContain('desactivado');
+ expect(reset('unavailable').hint).toContain('No se pudo confirmar');
+ expect(reset('enabled').hint).toBe('');
+ expect(reset('disabled').link).toBe('/studio/plugins/');
+ expect(rulesSections({...saved,reset:{feature:'disabled'}},'en')!.find(s=>s.title==='Reset')!.hint).toContain('configured in Plugins');
+});
