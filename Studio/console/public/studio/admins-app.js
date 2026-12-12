@@ -1,4 +1,4 @@
-import {renderStudioSidebar} from './studio-sidebar.js';
+import {openMuOrigin,renderStudioSidebar} from './studio-sidebar.js';
 import {studioSignInNotice} from './studio-sign-in-notice.js';
 import {bindStudioLanguage,STUDIO_LANGUAGE_EVENT,renderStudioLanguage,studioLanguage} from './navigation-state.js';
 import {ADMIN_ROLES,API_KEY_ROLES,PASSWORD_MAX,PASSWORD_MIN,escapeAdmins as esc,loginNameValid,passwordProblem,toolGroupsValid,userActions} from './admins-model.js';
@@ -10,6 +10,93 @@ const passwordMessages={
  control:['La contraseña contiene caracteres no válidos.','The password contains invalid characters.'],
  mismatch:['Las dos contraseñas no coinciden.','The two passwords do not match.'],
 };
+
+// OpenMU's own refusals are English; known ones are shown in both languages, anything else as OpenMU wrote it.
+const refusalMessages=[
+ [/^The last enabled Administrator can't be demoted or deleted\.?$/,'Es el último Administrator activo: no se puede bajar de rol ni eliminar.','It is the last enabled Administrator: it cannot be demoted or deleted.'],
+ [/^The last user can't be deleted\.?$/,'No se puede eliminar el último usuario.','The last user cannot be deleted.'],
+ [/^A user with this login name already exists\.?$/,'Ya existe un usuario con ese nombre.','A user with this login name already exists.'],
+ [/^This admin user no longer exists\. Refresh the list\.?$/,'Este usuario ya no existe. Actualiza la lista.','This admin user no longer exists. Refresh the list.'],
+ [/^The bootstrap user is defined by the configuration and can't be modified here\.?$/,'El usuario de arranque se define en la configuración y no se puede modificar aquí.','The bootstrap user is defined by the configuration and cannot be modified here.'],
+ [/^You can't change your own role, password or second factor, or delete yourself here\. Use My account for your own password\.?$/,'No puedes cambiar tu propio rol, contraseña o doble factor ni eliminarte aquí. Usa Mi cuenta para tu contraseña.','You cannot change your own role, password or second factor, or delete yourself here. Use My account for your own password.'],
+ [/^The user already has this role\.?$/,'El usuario ya tiene ese rol.','The user already has this role.'],
+ [/^This user has no second factor to reset\.?$/,'Este usuario no tiene doble factor que quitar.','This user has no second factor to reset.'],
+ [/^The password of the bootstrap user is defined by the configuration and can't be changed here\.?$/,'La contraseña del usuario de arranque se define en la configuración y no se cambia aquí.','The password of the bootstrap user is defined by the configuration and cannot be changed here.'],
+ [/^This user is temporarily locked out\. Wait and try again\.?$/,'Este usuario está bloqueado temporalmente. Espera e inténtalo de nuevo.','This user is temporarily locked out. Wait and try again.'],
+ [/^The current password is not correct\.?$/,'La contraseña actual no es correcta.','The current password is not correct.'],
+ [/^Use (\d+) to (\d+) characters for the password\.?$/,(a,b)=>'La contraseña necesita de '+a+' a '+b+' caracteres.',(a,b)=>'The password needs '+a+' to '+b+' characters.'],
+ [/^Use 3 to 100 characters which are allowed in a login name\.?$/,'Usa de 3 a 100 caracteres permitidos en un nombre de usuario.','Use 3 to 100 characters which are allowed in a login name.'],
+ [/^Use 3 to 100 characters for the name\.?$/,'El nombre necesita de 3 a 100 caracteres.','The name needs 3 to 100 characters.'],
+ [/^Use a comma separated list of tool names or area_\* patterns\.?$/,'Usa una lista separada por comas de herramientas o áreas (area_*).','Use a comma separated list of tool names or area_* patterns.'],
+ [/^This API key no longer exists\. Refresh the list\.?$/,'Esta API key ya no existe. Actualiza la lista.','This API key no longer exists. Refresh the list.'],
+ [/^The API key already has this state\.?$/,'La API key ya tiene ese estado.','The API key already has this state.'],
+ [/^The API key already has these tool groups\.?$/,'La API key ya tiene esos grupos de herramientas.','The API key already has these tool groups.'],
+ [/^The persistence outcome could not be confirmed\. Check the current state before retrying\.?$/,'No se pudo confirmar si el cambio se guardó. Comprueba el estado actual antes de repetirlo.','The persistence outcome could not be confirmed. Check the current state before retrying.'],
+ [/^This operation ID has already been used\. Request a new review\.?$/,'Esta revisión ya se usó. Pide una revisión nueva.','This operation ID has already been used. Request a new review.'],
+ [/^There are too many (admin users|API keys) to list here\.?$/,'Hay demasiados elementos para listarlos aquí.','There are too many items to list here.'],
+ [/^Studio requires a signed-in Administrator user\.?$/,'Studio necesita un usuario Administrator con sesión abierta en OpenMU.','Studio requires a signed-in Administrator user.'],
+ [/^The signed-in user no longer exists\.?$/,'El usuario con sesión ya no existe.','The signed-in user no longer exists.'],
+];
+
+/** Shows an OpenMU refusal in the page language when it is a known one; otherwise the message as received. */
+export function localizeRefusal(message,t){
+ const text=String(message??'').trim();
+ for(const [pattern,es,en] of refusalMessages){
+  const match=pattern.exec(text);
+  if(!match)continue;
+  const args=match.slice(1);
+  return t(typeof es==='function'?es(...args):es,typeof en==='function'?en(...args):en);
+ }
+ return text;
+}
+
+/**
+ * What the status check says. OpenMU answers Unknown while it has no record yet, and the change can still be
+ * applied later, so only an explicit Failed or Refused is shown as not applied.
+ */
+export function statusOutcome(outcome,t){
+ switch(outcome){
+  case 'Succeeded':return {tone:'good',message:t('OpenMU registró el cambio como completado.','OpenMU recorded the change as completed.')};
+  case 'Failed':return {tone:'error',message:t('OpenMU registró el cambio como fallido; no se aplicó.','OpenMU recorded the change as failed; it was not applied.')};
+  case 'Refused':return {tone:'error',message:t('OpenMU rechazó el cambio; no se aplicó.','OpenMU refused the change; it was not applied.')};
+  case 'Pending':return {tone:'info',message:t('El cambio sigue pendiente en Auditoría. No lo repitas hasta comprobar la lista.','The change is still pending in Audit. Do not repeat it before checking the list.'),again:true};
+  case 'Unknown':return {tone:'info',message:t('OpenMU todavía no tiene registrado este cambio. Puede que aún se esté aplicando: vuelve a comprobar en un minuto y no lo repitas antes.','OpenMU has not recorded this change yet. It may still be applying: check again in a minute and do not repeat it before then.'),again:true};
+  default:return {tone:'info',message:t('Resultado desconocido. Vuelve a comprobar en un minuto.','Unknown result. Check again in a minute.'),again:true};
+ }
+}
+
+const FORM_NAMES='[data-admins-form]';
+/** Reads what is typed in every form of the page, so a redraw can put it back. */
+export function captureForms(root){
+ const saved={};
+ for(const form of root.querySelectorAll(FORM_NAMES)){
+  const values={};
+  for(const field of form.querySelectorAll('input[name],select[name],textarea[name]'))values[field.name]=field.value;
+  saved[form.dataset.adminsForm]=values;
+ }
+ return saved;
+}
+/** Puts captured values back into the freshly drawn forms. Unknown forms or options are ignored. */
+export function restoreForms(root,saved){
+ for(const form of root.querySelectorAll(FORM_NAMES)){
+  const values=saved[form.dataset.adminsForm];
+  if(!values)continue;
+  for(const field of form.querySelectorAll('input[name],select[name],textarea[name]')){
+   if(typeof values[field.name]!=='string')continue;
+   if(field.tagName==='SELECT'&&![...field.options].some(option=>option.value===values[field.name]))continue;
+   field.value=values[field.name];
+  }
+ }
+}
+const PASSWORD_FIELDS=['password','confirmation','currentPassword','newPassword'];
+/** The same memory without any password field. */
+export function withoutPasswords(saved){
+ const clean={};
+ for(const [form,values] of Object.entries(saved)){
+  clean[form]=Object.fromEntries(Object.entries(values).filter(([name])=>!PASSWORD_FIELDS.includes(name)));
+ }
+ return clean;
+}
 
 /** Plain text of one review, for the confirmation card. Never includes a password or key. */
 export function reviewLines(pending,t){
@@ -149,7 +236,7 @@ function meMarkup(state,t,original){
    ...(me.isTwoFactorEnabled?[[t('Códigos de recuperación restantes','Remaining recovery codes'),String(me.remainingRecoveryCodes)]]:[]),
    [t('Último acceso','Last login'),dateText(me.lastLoginAt,t)]].map(([key,value])=>'<div><dt>'+key+'</dt><dd>'+esc(value)+'</dd></div>').join('')+'</dl>'
   +'<p>'+t('El doble factor se configura con una app de autenticación y códigos de recuperación en la página de OpenMU.','The second factor is set up with an authenticator app and recovery codes on the OpenMU page.')+'</p>'
-  +'<a class="button" href="'+esc(original)+'/account/security" target="_blank" rel="noopener">'+t('Gestionar doble factor en OpenMU','Manage second factor in OpenMU')+' ↗</a></section>';
+  +'<a class="button" data-openmu-port href="'+esc(original)+'/account/security" target="_blank" rel="noopener">'+t('Gestionar doble factor en OpenMU','Manage second factor in OpenMU')+' ↗</a></section>';
  const form=me.canChangePassword?'<form class="history-card admins-editor" data-admins-form="own-password"><h3>'+t('Cambiar mi contraseña','Change my password')+'</h3>'
   +'<p>'+t('OpenMU comprueba tu contraseña actual. Al cambiarla se cierran todas tus sesiones y tendrás que volver a conectar OpenMU.','OpenMU checks your current password. Changing it ends all your sessions and you will have to connect OpenMU again.')+'</p>'
   +'<div class="admins-grid">'+'<label>'+t('Contraseña actual','Current password')+'<input type="password" name="currentPassword" autocomplete="current-password" maxlength="512" required spellcheck="false"></label>'
@@ -179,7 +266,7 @@ function resultMarkup(state,t){
 }
 
 /** The whole page as markup; pure so it can be tested without a browser. */
-export function renderAdminsPage(state,{t,host='127.0.0.1',language='es',original='http://127.0.0.1:8090'}){
+export function renderAdminsPage(state,{t,host='127.0.0.1',language='es',original=openMuOrigin(host)}){
  const tab=ADMIN_TABS.includes(state.tab)?state.tab:'users';
  const tabs=[['users',t('Administradores','Admin users')],['keys','API keys'],['me',t('Mi cuenta','My account')]];
  const content=tab==='users'?usersMarkup(state,t):tab==='keys'?keysMarkup(state,t):meMarkup(state,t,original);
@@ -188,7 +275,7 @@ export function renderAdminsPage(state,{t,host='127.0.0.1',language='es',origina
   +'<main class="history-main"><header class="history-topbar"><span>Studio / '+t('Administradores','Admin users')+'</span><span>OpenMU local</span></header><div class="history-content">'
   +'<header class="history-heading studio-cover"><div><h1 id="admins-title" tabindex="-1">'+t('Administradores','Admin users')+'</h1><p>'
   +t('Usuarios del panel de OpenMU, API keys y tu propia cuenta. Cada cambio se revisa y se confirma, y queda en Auditoría sin contraseñas ni claves.','OpenMU panel users, API keys and your own account. Every change is reviewed and confirmed, and recorded in Audit without passwords or keys.')
-  +'</p></div><div class="audit-links"><a class="button" href="'+esc(original+originalPath)+'" target="_blank" rel="noopener">'+t('Página original de OpenMU','Original OpenMU page')+' ↗</a>'
+  +'</p></div><div class="audit-links"><a class="button" data-openmu-port data-openmu-path="'+esc(originalPath)+'" href="'+esc(original+originalPath)+'" target="_blank" rel="noopener">'+t('Página original de OpenMU','Original OpenMU page')+' ↗</a>'
   +button('refresh',t('Actualizar','Refresh'),{disabled:state.loading||state.busy})+'</div></header>'
   +studioSignInNotice(state.accessStatus,host,t)
   +'<div class="admins-tabs" role="tablist" aria-label="'+t('Secciones','Sections')+'">'+tabs.map(([key,label])=>'<button type="button" role="tab" id="admins-tab-'+key+'" class="button'+(key===tab?' primary':'')+'" aria-selected="'+(key===tab)+'" aria-controls="admins-panel" data-admins-tab="'+key+'"'+(state.pending?' disabled':'')+'>'+label+'</button>').join('')+'</div>'
@@ -201,17 +288,24 @@ export function renderAdminsPage(state,{t,host='127.0.0.1',language='es',origina
 
 export function mountAdmins(root,fetcher=fetch){
  const doc=root.ownerDocument,win=doc.defaultView,host=win.location.hostname==='localhost'?'localhost':'127.0.0.1';
- const original='http://'+host+':'+(win.studioOpenMu?.port??8090);
  bindStudioLanguage(doc);
  const requested=new URLSearchParams(win.location.search).get('tab');
  const state={tab:ADMIN_TABS.includes(requested)?requested:'users',users:null,keys:null,me:null,loading:false,busy:false,failure:null,accessStatus:0,pending:null,result:null,editor:null,createdKey:null};
  // Typed passwords stay only in this closure between the review and the apply, and are dropped afterwards.
  let held=null,disposed=false,ticket=0;
+ // What is typed in the forms survives redraws (errors, language switch, loading). Passwords stay in this closure only
+ // and are dropped as soon as a review is prepared, the tab changes or the page is left.
+ let typed={};
  const t=(es,en)=>studioLanguage(doc)==='en'?en:es;
  const draw=()=>{
   if(disposed)return;
-  root.innerHTML=renderAdminsPage(state,{t,host,language:studioLanguage(doc),original});
+  const focused=doc.activeElement,focusName=root.contains(focused)?focused.name:'',focusForm=focused?.closest?.('[data-admins-form]')?.dataset.adminsForm;
+  typed={...typed,...captureForms(root)};
+  // The OpenMU port is read now, not at mount: the session answer can arrive after the page was first drawn.
+  root.innerHTML=renderAdminsPage(state,{t,host,language:studioLanguage(doc),original:openMuOrigin(host)});
+  restoreForms(root,typed);
   renderStudioLanguage(doc);
+  if(focusName&&focusForm&&!root.contains(doc.activeElement))root.querySelector('[data-admins-form="'+focusForm+'"] [name="'+focusName+'"]')?.focus();
  };
  async function api(path,body){
   const response=await fetcher('/api/studio-admins/'+path,body===undefined
@@ -219,7 +313,7 @@ export function mountAdmins(root,fetcher=fetch){
    :{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   let data=null;
   try{data=await response.json();}catch{}
-  if(!response.ok){const error=new Error(typeof data?.error==='string'?data.error:t('OpenMU no respondió como se esperaba.','OpenMU did not answer as expected.'));error.status=response.status;throw error;}
+  if(!response.ok){const error=new Error(typeof data?.error==='string'?localizeRefusal(data.error,t):t('OpenMU no respondió como se esperaba.','OpenMU did not answer as expected.'));error.status=response.status;throw error;}
   return data;
  }
  const loader={users:'users',keys:'api-keys',me:'me'};
@@ -239,6 +333,8 @@ export function mountAdmins(root,fetcher=fetch){
  }
  const fail=message=>{state.result={tone:'error',message};draw();};
  async function prepare(kind,body,secret=null){
+  // The review hides the forms: keep the typed text except passwords, which only travel with the apply.
+  typed=withoutPasswords({...typed,...captureForms(root)});
   state.busy=true;state.result=null;draw();
   const operationId=win.crypto.randomUUID();
   const path={user:'users/change',key:'api-keys/change',own:'me/password'}[kind];
@@ -247,6 +343,8 @@ export function mountAdmins(root,fetcher=fetch){
    if(disposed)return;
    held=secret;
    state.pending={kind,body,operationId,review};
+   // From here the secret lives only in `held`; the forms keep the rest of what was typed.
+   typed=withoutPasswords(typed);
   }catch(error){
    held=null;
    state.accessStatus=[401,428].includes(error.status)?error.status:state.accessStatus;
@@ -262,7 +360,7 @@ export function mountAdmins(root,fetcher=fetch){
   try{
    const result=await api(path,{...pending.body,...(secret??{}),operationId:pending.operationId,apply:true,confirmationToken:pending.review.confirmationToken});
    if(disposed)return;
-   state.pending=null;state.editor=null;
+   state.pending=null;state.editor=null;typed={};
    if(result.createdKey){state.createdKey={name:result.name,key:result.createdKey,copied:null};}
    // state/local.json keeps the old OpenMU password of the local access; Studio never rewrites that file.
    const localFile=result.localPasswordStale===true?' '+t('Importante: state/local.json todavía tiene la contraseña anterior en AdminPassword. Actualízala allí y reinicia Studio; hasta entonces Studio no la usa para entrar en OpenMU.','Important: state/local.json still has the old password in AdminPassword. Update it there and restart Studio; until then Studio does not use it to sign in to OpenMU.'):'';
@@ -286,15 +384,15 @@ export function mountAdmins(root,fetcher=fetch){
   state.busy=true;draw();
   try{
    const value=await api('status',{operationId});
-   const outcome={Succeeded:t('OpenMU registró el cambio como completado.','OpenMU recorded the change as completed.'),Failed:t('OpenMU registró el cambio como fallido; no se aplicó.','OpenMU recorded the change as failed; it was not applied.'),
-    Refused:t('OpenMU rechazó el cambio.','OpenMU refused the change.'),Pending:t('El cambio sigue pendiente en Auditoría. No lo repitas hasta comprobar la lista.','The change is still pending in Audit. Do not repeat it before checking the list.'),
-    Unknown:t('OpenMU no tiene registro de este cambio; no se aplicó.','OpenMU has no record of this change; it was not applied.')}[value?.outcome]??t('Resultado desconocido.','Unknown result.');
-   state.result={tone:value?.outcome==='Succeeded'?'good':'error',message:outcome,...(value?.outcome==='Pending'?{checkOperationId:operationId}:{})};
+   const outcome=statusOutcome(value?.outcome,t);
+   state.result={tone:outcome.tone,message:outcome.message,...(outcome.again?{checkOperationId:operationId}:{})};
   }catch(error){state.result={tone:'error',message:error.message,checkOperationId:operationId};}
   finally{state.busy=false;draw();}
   if(!disposed&&state.result?.tone==='good')void load();
  }
- function cancelReview(){held=null;state.pending=null;state.result=null;draw();}
+ // Each editor starts empty: what was typed in a closed or replaced editor must not leak into the next one.
+ function dropEditorForms(){typed=Object.fromEntries(Object.entries(typed).filter(([name])=>!['role','password','groups'].includes(name)));}
+ function cancelReview(){held=null;typed=withoutPasswords(typed);state.pending=null;state.result=null;draw();}
  function submit(event){
   const form=event.target.closest('[data-admins-form]');
   if(!form)return;
@@ -343,7 +441,7 @@ export function mountAdmins(root,fetcher=fetch){
  function click(event){
   const tab=event.target.closest('[data-admins-tab]')?.dataset.adminsTab;
   if(tab&&!state.pending&&ADMIN_TABS.includes(tab)){
-   state.tab=tab;state.editor=null;state.result=null;
+   state.tab=tab;state.editor=null;state.result=null;typed={};
    const url=new URL(win.location.href);url.searchParams.set('tab',tab);win.history.replaceState(null,'',url);
    void load();return;
   }
@@ -357,8 +455,8 @@ export function mountAdmins(root,fetcher=fetch){
   else if(action==='check-status')void checkStatus();
   else if(action==='copy-key')void copyKey();
   else if(action==='close-key'){state.createdKey=null;draw();}
-  else if(action==='close-editor'){state.editor=null;draw();}
-  else if(action==='edit-role'||action==='edit-password'||action==='edit-groups'){state.editor={type:action.slice(5),id};state.result=null;draw();root.querySelector('.admins-editor input,.admins-editor select')?.focus();}
+  else if(action==='close-editor'){state.editor=null;dropEditorForms();draw();}
+  else if(action==='edit-role'||action==='edit-password'||action==='edit-groups'){state.editor={type:action.slice(5),id};state.result=null;dropEditorForms();draw();root.querySelector('.admins-editor input,.admins-editor select')?.focus();}
   else if(action==='review-reset-2fa')void prepare('user',{action:'resetTwoFactor',userId:id});
   else if(action==='review-delete-user')void prepare('user',{action:'delete',userId:id});
   else if(action==='review-enable-key')void prepare('key',{action:'enable',apiKeyId:id});
@@ -369,7 +467,7 @@ export function mountAdmins(root,fetcher=fetch){
  root.addEventListener('submit',submit);
  doc.addEventListener(STUDIO_LANGUAGE_EVENT,draw);
  // Leaving the page drops a shown key and any held password.
- const forget=()=>{held=null;state.createdKey=null;};
+ const forget=()=>{held=null;typed={};state.createdKey=null;};
  win.addEventListener('pagehide',forget);
  const ready=load();
  return {ready,load,dispose(){disposed=true;forget();root.removeEventListener('click',click);root.removeEventListener('submit',submit);doc.removeEventListener(STUDIO_LANGUAGE_EVENT,draw);win.removeEventListener('pagehide',forget);}};

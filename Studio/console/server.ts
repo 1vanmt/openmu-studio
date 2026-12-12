@@ -48,12 +48,9 @@ import {worldProfile} from './world-profile';
 import {maintenance} from './maintenance';
 import {studioMaintenance} from './studio-maintenance';
 import {readCharacterReset} from './character-reset';
-import {packageGuide} from './package-guide';
 import {openMuPort} from './openmu-endpoint';
 import {prepareProgression} from './progression';
-import {balanceOverview} from './balance-overview';
 import {atlas} from './atlas';
-import {acquisitionAtlas} from './atlas-acquisition';
 import {prepareEquipment,prepareInventoryMove,prepareAncient} from './equipment';
 import {prepareHarmony} from './equipment-harmony';
 import {prepareSockets} from './equipment-sockets';
@@ -453,7 +450,7 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
     try{await studioAccountRead(request,'channels',new URLSearchParams());return json({connected:true});}
     catch(error){return json({connected:error instanceof WorldAccessError&&error.status===428?false:null});}
    }
-   if(url.pathname==='/api/session')return json({user:current.user,ownerId,preview:previewMode,serverName,openMuPort});
+   if(url.pathname==='/api/session')return json({user:current.user,expiresAt:current.expires,ownerId,preview:previewMode,serverName,openMuPort});
    if(previewMode&&request.method!=='GET'&&['/api/preview','/api/apply','/api/studio-accounts/change','/api/studio-accounts/status','/api/studio-accounts/announce','/api/studio-accounts/restart','/api/studio-accounts/reload','/api/studio-accounts/start','/api/studio-accounts/stop','/api/world/events/schedule','/api/studio-cash-shop/edit','/api/studio-accounts/close-pending','/api/studio-accounts/dispatch/clear','/api/studio-cash-shop/coins'].includes(url.pathname))return json({error:'Esta versión de prueba permite consultar. Los cambios se hacen en el panel principal.'},403);
    {const adminsResponse=await handleStudioAdmins(request,url,{json,onApplied:(path,result)=>{
     // OpenMU ended that user's sessions; end the Studio ones at once instead of at the next check.
@@ -713,10 +710,7 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
     if(url.pathname==='/api/studio-maintenance')return json(await studioMaintenance(request,url.searchParams));
     if(url.pathname==='/api/game-rules')return json(await createWorldBridge(request).invoke('game_rules_read'));
     if(url.pathname==='/api/character-reset')return json(await readCharacterReset(url.searchParams,createWorldBridge(request).invoke));
-    if(url.pathname==='/api/package-guide')return json(packageGuide());
-    if(url.pathname==='/api/balance-overview')return json(await balanceOverview(config.BalanceFixtureCharacters));
     if(url.pathname==='/api/atlas')return json(await atlas());
-    if(url.pathname==='/api/atlas/acquisition')return json(await acquisitionAtlas());
     if(url.pathname==='/api/history'){let entries=[];try{entries=(await readFile(logFile,'utf8')).trim().split('\n').filter(Boolean).slice(-60).map(l=>JSON.parse(l)).reverse();}catch{}return json({items:entries});}
    }
    if(url.pathname==='/api/preview'&&request.method==='POST')return json(await preview(await request.json(),session,request));
@@ -830,7 +824,7 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
   // The classic panel was retired: its address opens Studio.
   if(url.pathname==='/'||url.pathname==='/index.html')return new Response(null,{status:302,headers:{...headers,Location:'/studio/home/'}});
   if(paths[url.pathname])return new Response(Bun.file(new URL('./public/'+paths[url.pathname],import.meta.url)),{headers});
-  if(['/studio/contemporary.css','/studio/theme.css','/studio/contemporary.js','/studio/studio-sign-in-notice.js','/studio/openmu-launcher.js','/studio/openmu-launcher.css','/studio/studio-jump.js','/studio/global-search-model.js','/studio/move-character.js'].includes(url.pathname)){
+  if(['/studio/contemporary.css','/studio/theme.css','/studio/contemporary.js','/studio/studio-sign-in-notice.js','/studio/session-expiry.js','/studio/openmu-launcher.js','/studio/openmu-launcher.css','/studio/studio-jump.js','/studio/global-search-model.js','/studio/move-character.js'].includes(url.pathname)){
    return new Response(Bun.file(new URL('./public'+url.pathname,import.meta.url)),{headers});
   }
   // Cinzel (SIL OFL 1.1, see Studio/licenses/Cinzel-OFL.txt) for display titles.

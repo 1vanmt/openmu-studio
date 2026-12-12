@@ -1,13 +1,25 @@
-const searchTerms={
- accounts:'personaje equipo character equipment inventory vault',
- world:'mapa map spawns drops warps gates eventos events cajas boxes',
- definitions:'item skill clase class recipe mezcla crafting jewel',
+// Extra words (Spanish and English) for every sidebar section; the section's own name always matches too.
+export const searchTerms={
+ home:'inicio resumen salud estado panel principal home overview health status dashboard',
+ accounts:'cuentas personaje equipo accounts character equipment inventory vault ficha',
+ operations:'canales channels servidor server sesiones sessions mantenimiento maintenance jugadores en línea online restart reiniciar',
+ activity:'actividad movimiento jugadores conectados online presencia activity history players logins',
+ audit:'operaciones operations responsables filtros csv auditoría audit cambios changes registro',
+ logs:'registros logs errores errors servidor server consola console diagnóstico diagnostics',
+ admins:'administradores usuarios del panel admin users api keys claves contraseña password roles viewer operator administrator 2fa doble factor',
+ compensation:'compensación compensacion regalo gift reembolso refund devolver restore entrega zen items mail',
+ community:'guild gremio alianza alliance ranking comunidad community',
+ castleSiege:'castle siege castillo asedio guerra war gremio dueño owner tax impuestos',
+ economy:'economía economia zen dinero money inflación inflation precios prices circulación circulation wcoin',
+ world:'mapa map spawns drops warps gates eventos events cajas boxes monstruos monsters',
+ rules:'reglas rules experiencia exp rates multiplicador multiplier resets nivel level configuración config',
+ definitions:'catálogo catalog item skill clase class recipe receta mezcla crafting jewel definiciones',
  shops:'npc vender tienda shop mercader merchant hanzo',
- cashShop:'monedas currencies paquetes packages precios prices',
- community:'guild gremio alianza alliance ranking',
- operations:'canales channels servidor server sesiones sessions mantenimiento',
- audit:'operaciones operations responsables filtros csv',
- history:'operaciones operations respaldo backup recuperación recovery',
+ cashShop:'monedas currencies paquetes packages precios prices wcoin goblin',
+ plugins:'plugins contenido content extensiones extensions mods paquetes packages',
+ history:'historial history operaciones operations respaldo backup recuperación recovery mantenimiento',
+ openMuPanel:'openmu panel original clásico classic admin avanzado advanced',
+ guide:'guía guide jugador player ayuda help wiki manual',
 };
 import {searchEntries,searchHeading} from './global-search-model.js';
 

@@ -43,6 +43,3 @@ export function normalizeAcquisition(value: unknown) {
       ...result,message:'Configuración persistida guardada. No confirma compras, Drops, Recipes o disponibilidad actual probados en juego.'};
   } catch {return unavailable();}
 }
-export async function acquisitionAtlas(read: () => Promise<unknown> = () => Bun.file(new URL('../state/atlas-acquisition-audit.json',import.meta.url)).json()) {
-  try {return normalizeAcquisition(await read());} catch {return unavailable();}
-}
