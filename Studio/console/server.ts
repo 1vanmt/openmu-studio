@@ -34,7 +34,7 @@ import {checkOpenMuSession,cookieHeaderFrom,createLocalSignIn,principalMatches,s
 import {readFile,appendFile,mkdir} from 'node:fs/promises';
 import {randomBytes,timingSafeEqual,createHash} from 'node:crypto';
 import {createSessionStore,SESSION_HOURS,type StudioPrincipal,type StudioSession} from './session-store';
-import {createBanReasons} from './ban-reasons';
+import {createBanReasons,noteForAccount} from './ban-reasons';
 import {call,callWithStatus} from './mcp';
 import {catalog,text} from './catalog';
 import {globalSearch} from './global-search';
@@ -163,14 +163,14 @@ let homeMaps:Promise<Set<string>>|undefined;
 // Event maps whose default safe zone may still be the map itself: Kalima 1-7, Land of Trials, Kanturu event, Silent Map,
 // Balgass Refuge and Illusion Temple 1-6. The SafezoneMap check covers Blood Castle, Chaos Castle, Devil Square and others.
 const EVENT_MAP_NUMBERS=new Set([24,25,26,27,28,29,36,31,39,40,42,45,46,47,48,49,50]);
+const loadHomeMaps=()=>(homeMaps??=call('config_query',{type:'GameMapDefinition',fields:'Number,SafezoneMap',limit:100}).then(page=>new Set<string>(page.items.filter((m:any)=>m.SafezoneMap?.$ref===m.id).map((m:any)=>m.id)))).catch(error=>{homeMaps=undefined;throw error;});
 async function requireWalkableTile(request:Request,mapNumber:number,x:number,y:number){
  const maps=(await catalog()).maps.filter((m:any)=>m.number===mapNumber);
  if(maps.length!==1)throw new Error('Ese mapa tiene variantes. Sin conexión elige otro mapa o espera a que el jugador entre.');
  // Offline, only ordinary town or field maps: their safe zone is the map itself. Event maps (Blood Castle, Devil
  // Square, Kalima, Doppelganger…) send players elsewhere and would be entered without their event. Illusion Temple
  // keeps its own safe zone, so it and other event maps are excluded by number.
- homeMaps??=call('config_query',{type:'GameMapDefinition',fields:'Number,SafezoneMap',limit:100}).then(page=>new Set<string>(page.items.filter((m:any)=>m.SafezoneMap?.$ref===m.id).map((m:any)=>m.id)));
- const homes=await homeMaps.catch(error=>{homeMaps=undefined;throw error;});
+ const homes=await loadHomeMaps();
  if(!homes.has(maps[0].id)||EVENT_MAP_NUMBERS.has(mapNumber))throw new Error('Sin conexión solo puedes moverlo a un mapa normal (no de evento). Para este mapa, espera a que el jugador entre.');
  const bridge=createWorldBridge(request),access=await bridge.invoke('world_access',{});
  const scope={configurationId:access?.configurationId,mapDefinitionId:maps[0].id};
@@ -515,7 +515,15 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
     return json({error:'Ruta de recuperación no disponible.'},404);
    }
    if(url.pathname==='/api/studio-accounts/status'&&request.method==='POST'){
-    return await operationJournal.transaction(async()=>json(await accountDispatches.status(request,fetch,true)));
+    return await operationJournal.transaction(async()=>{
+     const status=await accountDispatches.status(request,fetch,true);
+     // A change whose answer was lost: once Audit History settles that exact operation, finish what the answer would have done.
+     if(!status.pending&&status.operationId){
+      if(status.outcome==='Succeeded'){banReasons.commit(status.operationId);await temporaryBans.confirm(status.operationId);}
+      else{banReasons.discard(status.operationId);await temporaryBans.drop({operationId:status.operationId});}
+     }
+     return json(status);
+    });
    }
    if((url.pathname==='/api/studio-accounts/dispatch/preview'||url.pathname==='/api/studio-accounts/dispatch/clear')&&request.method==='POST'){
     if(url.search)throw new WorldAccessError('El marcador no admite parámetros.',400);
@@ -554,12 +562,17 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
       // The end time is stored before OpenMU applies the ban, so Studio can always lift it later.
       if(temporary)await temporaryBans.reserve({loginName:command.loginName,accountId:command.accountId!,operationId:command.operationId,hours:command.banHours!,until:reviewed?.until});
       let result:any;
+      // The note waits next to the dispatch marker: if OpenMU's answer is lost, "Comprobar resultado" still saves it.
+      if(command.action==='state')banReasons.stage(command.operationId,command.accountId!,command.targetState==='Normal'?null:command.reason??null,current.user,command.targetState!);
       try{result=await accountDispatches.run(command.operationId,()=>studioAccountChange(request,command));}
-      catch(error){if(temporary&&error instanceof WorldAccessError&&[400,409,428].includes(error.status))await temporaryBans.drop({operationId:command.operationId});throw error;}
+      catch(error){
+       if(error instanceof WorldAccessError&&[400,409,428].includes(error.status)){banReasons.discard(command.operationId);if(temporary)await temporaryBans.drop({operationId:command.operationId});}
+       throw error;
+      }
       reviewedBanHours.delete(command.operationId);
       if(temporary){await temporaryBans.confirm(command.operationId);result={...result,until:(await temporaryBans.forAccount(command.accountId))?.until??null};}
       else if(command.action==='state'&&command.targetState==='Normal')await temporaryBans.drop({accountId:command.accountId!});
-      if(command.action==='state')banReasons.set(command.accountId!,command.targetState==='Normal'?null:command.reason??null,current.user,command.targetState);
+      if(command.action==='state')banReasons.commit(command.operationId);
       return json(result);
      }
      const status=await accountDispatches.status(request);
@@ -670,13 +683,21 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
     if(url.pathname==='/api/search')return json(await globalSearch(url.searchParams.get('q'),call,async()=>(await catalog()).items));
     if(url.pathname==='/api/accounts'){
      const state=url.searchParams.get('state');
-     if(state!==null&&!['Banned','TemporarilyBanned'].includes(state))return json({error:'Estado no permitido.'},400);
-     return json(await call('accounts_search',{text:(url.searchParams.get('q')??'').slice(0,60),offset:integer(Number(url.searchParams.get('offset')??0),0,100000),limit:20,...(state?{state}:{})}));
+     if(state!==null&&!['Normal','Banned','TemporarilyBanned'].includes(state))return json({error:'Estado no permitido.'},400);
+     const page=await call('accounts_search',{text:(url.searchParams.get('q')??'').slice(0,60),offset:integer(Number(url.searchParams.get('offset')??0),0,100000),limit:20,...(state?{state}:{})});
+     // An account seen as Normal has no ban any more: a note saved earlier must not show on a later ban made in OpenMU.
+     for(const row of Array.isArray(page?.items)?page.items:[])if(row?.state==='Normal'&&typeof row.id==='string')banReasons.delete(row.id);
+     return json(page);
     }
     if(url.pathname==='/api/castle-siege'&&request.method==='GET'){
      // Read-only: changes stay in OpenMU's own Castle Siege page.
      try{return json(await callWithStatus('castle_siege_get',{serverId:0}));}
      catch(error){return json({error:cleanError(error),needsPermission:/castle_siege_get|not allowed|forbidden|denied|403/i.test(String((error as Error)?.message??error))},502);}
+    }
+    if(url.pathname==='/api/move-maps'&&request.method==='GET'){
+     // Only maps a character can really be moved to: event maps and maps whose safe zone is another map are left out.
+     const homes=await loadHomeMaps();
+     return json({maps:(await catalog()).maps.map((map:any)=>({...map,home:homes.has(map.id),event:EVENT_MAP_NUMBERS.has(map.number)}))});
     }
     if(url.pathname==='/api/census'&&request.method==='GET')return json(censusStatus());
     if(url.pathname==='/api/census/item'&&request.method==='GET'){
@@ -695,7 +716,9 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
      const account=await call('accounts_get',{loginName:safeName(url.searchParams.get('name'))});
      const ban=account?.state==='TemporarilyBanned'?await temporaryBans.forAccount(account.id).catch(()=>null):null;
      const note=(account?.state==='TemporarilyBanned'||account?.state==='Banned')&&typeof account.id==='string'?banReasons.get(account.id):null;
-     const reason=note&&note.state===account.state&&(note.state!=='TemporarilyBanned'||ban)?note:null;
+     // A temporary ban shows only the note written for that very ban; any other state change seen later clears the note.
+     const reason=noteForAccount(note,account?.state,ban);
+     if(account?.state==='Normal'&&typeof account.id==='string')banReasons.delete(account.id);
      return json(account&&typeof account==='object'?{...account,...(ban?{temporaryBan:{until:ban.until,lastError:ban.lastError??null}}:{}),...(reason?{banReason:reason}:{})}:account);
     }
     if(url.pathname==='/api/character-management')return json(await readCharacterManagement(safeName(url.searchParams.get('name')),call,{skillOffset:integer(Number(url.searchParams.get('skillOffset')??0),0,100000),questOffset:integer(Number(url.searchParams.get('questOffset')??0),0,100000)}));

@@ -4,13 +4,17 @@ import {openSpawnTerrain} from './world-spawn-terrain.js';
 
 const guid=value=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 
-/** Maps that can be a destination: one entry per map number, so the number the server receives is unambiguous. */
+/**
+ * Maps that can be a destination: one entry per map number, so the number the server receives is unambiguous.
+ * Event maps and maps whose safe zone is another map (Blood Castle, Devil Square...) are refused later, so they never appear.
+ */
 export function moveDestinations(maps){
  const byNumber=new Map();
  for(const map of Array.isArray(maps)?maps:[]){
   if(!guid(map?.id)||!Number.isInteger(map.number)||map.number<0||typeof map.name!=='string'||!map.name)continue;
   byNumber.set(map.number,byNumber.has(map.number)?null:map);
  }
+ for(const [number,map] of byNumber)if(map&&(map.event===true||map.home===false))byNumber.set(number,null);
  return [...byNumber.values()].filter(Boolean).sort((a,b)=>a.number-b.number);
 }
 
@@ -47,7 +51,7 @@ export function openMoveCharacter({document,api,language,opener,current,online,c
  dialog.showModal();
  (async()=>{
   try{
-   const [catalog,access]=await Promise.all([api('catalog'),api('world/access')]);
+   const [catalog,access]=await Promise.all([api('move-maps'),api('world/access')]);
    if(!guid(access?.configurationId))throw new Error(t('OpenMU no devolvió la configuración del mundo.','OpenMU did not return the world configuration.'));
    configurationId=access.configurationId;
    destinations=moveDestinations(catalog?.maps);

@@ -1,11 +1,14 @@
 export function openAccountAction({action,loginName,accountId,serverId,generation,characterName,expectedState,targetState,stateLabel,api,esc,t,onSaved,originalAdmin}){
  if(document.getElementById('studio-account-review'))return;
- const labels={create:t('Crear cuenta','Create account'),password:t('Restablecer contraseña','Reset password'),disconnect:t('Cerrar conexión','Disconnect client'),stopOffline:t('Detener Offline Helper','Stop Offline Helper')};
- if(action==='state')labels.state=targetState==='Banned'?t('Bloquear sin fecha','Ban indefinitely'):targetState==='TemporarilyBanned'?t('Bloqueo temporal','Temporary ban'):t('Reactivar cuenta','Unban account');
- const temporary=action==='state'&&targetState==='TemporarilyBanned';
- const banning=action==='state'&&(targetState==='Banned'||targetState==='TemporarilyBanned');
+ const labels={disconnectBan:t('Desconectar y bloquear','Disconnect and ban'),create:t('Crear cuenta','Create account'),password:t('Restablecer contraseña','Reset password'),disconnect:t('Cerrar conexión','Disconnect client'),stopOffline:t('Detener Offline Helper','Stop Offline Helper')};
+ if(action==='state'||action==='disconnectBan'){const text=targetState==='Banned'?t('Bloquear sin fecha','Ban indefinitely'):targetState==='TemporarilyBanned'?t('Bloqueo temporal','Temporary ban'):t('Reactivar cuenta','Unban account');if(action==='state')labels.state=text;else labels.disconnectBan=targetState==='TemporarilyBanned'?t('Desconectar y bloqueo temporal','Disconnect and temporary ban'):t('Desconectar y bloquear sin fecha','Disconnect and ban indefinitely');}
+ const moderation=action==='state'||action==='disconnectBan';
+ const temporary=moderation&&targetState==='TemporarilyBanned';
+ const banning=moderation&&(targetState==='Banned'||targetState==='TemporarilyBanned');
  const durations=[[1,t('1 hora','1 hour')],[6,t('6 horas','6 hours')],[24,t('1 día','1 day')],[72,t('3 días','3 days')],[168,t('7 días','7 days')],[720,t('30 días','30 days')]];
  const states=action==='state'?{expectedState,targetState}:{};
+ // Disconnect and ban: the connection is closed first and the ban is reviewed and applied right after, in this same dialog.
+ const composite=action==='disconnectBan';
  const requiresPassword=action==='create'||action==='password';
  const dialog=document.createElement('dialog');
  dialog.id='studio-account-review';
@@ -20,8 +23,8 @@ export function openAccountAction({action,loginName,accountId,serverId,generatio
   +'<footer><button type="button" class="button" data-close>'+t('Cancelar','Cancel')+'</button><button type="submit" class="button primary">'+t('Revisar','Review')+'</button></footer></form>';
  const form=dialog.querySelector('form'),status=dialog.querySelector('[data-status]'),confirm=dialog.querySelector('[data-confirm]'),target=dialog.querySelector('[data-target]'),submit=form.querySelector('[type=submit]'),original=dialog.querySelector('[data-original]');
  const opener=document.activeElement;
- const operationId=crypto.randomUUID();
- let review=null,busy=false,reason='';
+ let operationId=crypto.randomUUID();
+ let review=null,busy=false,reason='',stage='disconnect',banReview=null;
  dialog.addEventListener('cancel',event=>{if(busy)event.preventDefault();});
  dialog.addEventListener('close',()=>{dialog.remove();if(opener?.isConnected)opener.focus({preventScroll:true});});
  dialog.querySelectorAll('[data-close]').forEach(button=>button.addEventListener('click',()=>{if(!busy)dialog.close();}));
@@ -30,6 +33,8 @@ export function openAccountAction({action,loginName,accountId,serverId,generatio
   confirm.hidden=false;
   const description=action==='stopOffline'
    ?t('OpenMU guardará el progreso y detendrá esta sesión.','OpenMU will save progress and stop this session.')
+   :composite
+   ?(temporary?t('Se cerrará la conexión del jugador y enseguida se bloqueará la cuenta hasta el ','The player’s connection will close, then the account is banned until ')+new Intl.DateTimeFormat(t('es-PE','en-US'),{dateStyle:'short',timeStyle:'short'}).format(new Date(Date.now()+Number(form.elements.namedItem('banHours').value)*3600_000)).replace(/\.?$/,'.'):t('Se cerrará la conexión del jugador y enseguida se bloqueará la cuenta sin fecha.','The player’s connection will close, then the account is banned indefinitely.'))+' '+t('Si el jugador vuelve a entrar entre los dos pasos, Studio lo avisará y no bloqueará nada a medias.','If the player reconnects between the two steps, Studio tells you and nothing is left half done.')
    :action==='disconnect'
    ?t('Se cerrará esta conexión de juego. Si el jugador se reconecta, revisa la nueva sesión.', 'This game connection will close. Review the new session if the player reconnects.')
    :action==='password'
@@ -42,20 +47,35 @@ export function openAccountAction({action,loginName,accountId,serverId,generatio
       :t('La cuenta podrá volver a entrar al juego.','The account will be able to sign in to the game again.')
      :t('La cuenta se creará vacía. El jugador podrá crear un personaje al entrar.', 'The new account is empty. The player can create a character after logging in.');
   confirm.innerHTML='<strong>'+esc(review.loginName)+'</strong>'+(review.serverId!=null?' · Server '+review.serverId:'')+(review.characterName?' · '+esc(review.characterName):'')+'<p class="small muted">'+description+'</p>'
-   +(action==='state'?'<p>'+esc(stateLabel(review.beforeState))+' → '+esc(stateLabel(review.afterState))+'</p>':'')
+   +(action==='state'?'<p>'+esc(stateLabel(review.beforeState))+' → '+esc(stateLabel(review.afterState))+'</p>':composite?'<p>'+t('1. Cerrar conexión · 2. ','1. Disconnect · 2. ')+esc(stateLabel(expectedState))+' → '+esc(stateLabel(targetState))+'</p>':'')
    +(reason?'<p class="small">'+t('Motivo: ','Reason: ')+esc(reason)+'</p>':'')
    +(!requiresPassword?'':'<label>'+t('Contraseña nueva','New password')+'<input name="password" type="password" minlength="3" maxlength="10" autocomplete="new-password" required></label><small>'+t('De 3 a 10 caracteres ASCII imprimibles.','Use 3–10 printable ASCII characters.')+'</small>');
   submit.textContent=labels[action];
   confirm.querySelector('input')?.focus();
+ }
+ // The ban half of "disconnect and ban": reviewed and applied right after the connection closes.
+ async function banAfterDisconnect(){
+  stage='ban';
+  operationId=crypto.randomUUID();
+  const base={action:'state',loginName:review.loginName,accountId:review.accountId,serverId:null,operationId,expectedState,targetState,...(temporary?{banHours:review.banHours}:{}),...(reason?{reason}:{})};
+  let banReview;
+  try{banReview=await api('studio-accounts/change',{...base,apply:false});}
+  catch(error){
+   // The connection is already closed: the likely cause is that the player came back before the ban could be reviewed.
+   const race=error.status===409||error.status===503;
+   throw Object.assign(new Error(t('La conexión se cerró, pero la cuenta no se bloqueó: ','The connection closed, but the account was not banned: ')+(race?t('el jugador pudo volver a entrar antes del bloqueo. Revisa la cuenta y vuelve a pulsar «Desconectar y bloquear».','the player may have reconnected before the ban. Check the account and select “Disconnect and ban” again.'):error.message)),{status:error.status,banReviewFailed:true});
+  }
+  return api('studio-accounts/change',{...base,apply:true,confirmationToken:banReview.confirmationToken});
  }
  form.addEventListener('submit',async event=>{
   event.preventDefault();
   if(busy||submit.disabled)return;
   const committing=review!==null;
   let payload;
+  const apiAction=composite?'disconnect':action;
   if(committing){
    if(Date.parse(review.expiresAt)<=Date.now()){status.textContent=t('La revisión venció. Cierra y vuelve a abrir el formulario.','Review expired. Close and reopen the form.');submit.disabled=true;return;}
-   payload={action,loginName:review.loginName,accountId:review.accountId,serverId:review.serverId,apply:true,confirmationToken:review.confirmationToken,operationId,...(generation?{generation}: {}),...states,...(temporary?{banHours:review.banHours}:{}),...(reason?{reason}:{})};
+   payload={action:apiAction,loginName:review.loginName,accountId:review.accountId,serverId:review.serverId,apply:true,confirmationToken:review.confirmationToken,operationId,...(generation?{generation}: {}),...states,...(temporary&&!composite?{banHours:review.banHours}:{}),...(reason&&!composite?{reason}:{})};
    if(requiresPassword){
     const field=form.elements.namedItem('password');
     if(!/^[\x20-\x7e]{3,10}$/.test(field.value)){status.textContent=t('Introduce una contraseña de 3 a 10 caracteres ASCII imprimibles.','Enter 3–10 printable ASCII characters.');return;}
@@ -63,21 +83,31 @@ export function openAccountAction({action,loginName,accountId,serverId,generatio
     field.value='';
    }
   }else{
-   payload={action,loginName:loginName??String(form.elements.namedItem('loginName')?.value??''),accountId:accountId??null,serverId:serverId??null,apply:false,operationId,...(generation?{generation}: {}),...states,...(temporary?{banHours:Number(form.elements.namedItem('banHours').value)}:{})};
+   payload={action:apiAction,loginName:loginName??String(form.elements.namedItem('loginName')?.value??''),accountId:accountId??null,serverId:serverId??null,apply:false,operationId,...(generation?{generation}: {}),...states,...(temporary&&!composite?{banHours:Number(form.elements.namedItem('banHours').value)}:{})};
    reason=banning?String(form.elements.namedItem('reason')?.value??'').replace(/\s+/g,' ').trim().slice(0,120):'';
-   if(reason)payload.reason=reason;
+   if(reason&&!composite)payload.reason=reason;
   }
   busy=true;submit.disabled=true;status.textContent='';
   try{
    const result=await api('studio-accounts/change',payload);
+   if(committing&&composite){
+    status.textContent=t('Conexión cerrada. Bloqueando la cuenta…','Connection closed. Banning the account…');
+    const banned=await banAfterDisconnect();
+    busy=false;dialog.close();await onSaved({loginName:review.loginName,accountId:review.accountId,afterState:targetState,until:banned?.until});return;
+   }
    if(committing){busy=false;dialog.close();await onSaved(result);return;}
+   if(composite&&temporary)result.banHours=Number(form.elements.namedItem('banHours').value);
    review=result;
    if(form.elements.namedItem('loginName'))form.elements.namedItem('loginName').disabled=true;
    showReview();
   }catch(error){
    status.textContent=error.message;
    original.hidden=error.status!==428;
-   if(error.status===409||error.status===503||committing){
+   if(error.banReviewFailed){
+    confirm.hidden=false;
+    // Nothing was banned: a fresh review is needed, so the form cannot be submitted again.
+    confirm.replaceChildren();submit.hidden=true;
+   }else if(error.status===409||error.status===503||committing){
     const recovery=document.createElement('button');
     recovery.type='button';
     recovery.className='button';
@@ -91,13 +121,15 @@ export function openAccountAction({action,loginName,accountId,serverId,generatio
       const result=await api('studio-accounts/status',{});
       const exactSuccess=committing&&result.operationId===operationId&&result.outcome==='Succeeded'&&!result.pending;
       status.textContent=result.pending?t('Audit History aún no confirma el resultado.','Audit History has not confirmed the outcome yet.')
-       :exactSuccess?t('OpenMU confirma que la operación se aplicó.','OpenMU confirms the operation succeeded.')
+       :exactSuccess?(composite&&stage==='disconnect'?t('OpenMU confirma que la conexión se cerró. Vuelve a pulsar «Desconectar y bloquear» para bloquear la cuenta.','OpenMU confirms the connection closed. Select “Disconnect and ban” again to ban the account.'):t('OpenMU confirma que la operación se aplicó.','OpenMU confirms the operation succeeded.'))
        :t('No hay una operación pendiente. Actualiza antes de revisar otra.','There is no pending operation. Refresh before reviewing another.');
       if(!result.pending) {
        recovery.remove();
-       if(action==='state'&&exactSuccess){
+       // The change did happen, so the page refreshes exactly as if the answer had arrived.
+       if(exactSuccess&&!(composite&&stage==='disconnect')){
         dialog.close();
-        await onSaved({loginName,accountId,afterState:targetState});
+        const created=action==='create'?String(form.elements.namedItem('loginName')?.value??''):loginName;
+        await onSaved(action==='state'||composite?{loginName,accountId,afterState:targetState}:{loginName:created,accountId,confirmed:true});
        }
       }
      }catch(failure){status.textContent=failure.message;original.hidden=failure.status!==428;}
