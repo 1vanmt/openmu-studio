@@ -9,6 +9,9 @@ const STATUS={ready:['Listo','Ready','good'],skipped:['Omitido','Skipped','muted
 
 export function mountCompensation(root,{fetcher=fetch,doc=root.ownerDocument}={}){
  const lang=()=>studioLanguage(doc),hostname=doc.defaultView.location.hostname;
+ // Messages kept as both languages, so they follow a later language switch.
+ const both=(es,en)=>({es,en}),shown=value=>value&&typeof value==='object'?(lang()==='en'?value.en:value.es):value??'';
+ const timeOf=at=>new Date(at).toLocaleTimeString(lang()==='en'?'en':'es',{hour:'2-digit',minute:'2-digit'});
  const state={catalog:null,catalogStatus:0,recipients:'',kind:'zen',amount:'',coinType:'WCoinC',itemText:'',level:'',reward:null,rows:[],busy:false,expiresAt:null,error:'',notice:'',signIn:0};
  root.innerHTML=`<div class="history-shell home-shell">${renderStudioSidebar({active:'compensation',hostname,language:lang()})}
   <main class="history-main"><div class="history-topbar"><span data-comp-topbar></span></div><div class="history-content home-content" data-comp-content aria-live="polite"></div></main></div>`;
@@ -51,11 +54,11 @@ export function mountCompensation(root,{fetcher=fetch,doc=root.ownerDocument}={}
     const change=row.before!==undefined?`${row.before.toLocaleString('es')} → ${row.after.toLocaleString('es')} ${unit}${row.live?l(' (en el juego)',' (in game)'):''}`:row.title??'';
     const link=row.accountId?`/studio/?${new URLSearchParams({account:row.name}).toString()}`:`/studio/activity/?${new URLSearchParams({character:row.name}).toString()}`;
     const via=row.from&&row.from.some(name=>name.toLowerCase()!==row.name.toLowerCase())?` <span class="muted small">(${esc(row.from.join(', '))})</span>`:'';
-    return `<tr><td><a class="plain-link" href="${esc(link)}">${esc(row.name)}</a>${via}</td><td>${esc(change)}</td><td><span class="activity-state ${tone}">${language==='en'?en:es}</span>${row.message?` <span class="muted small">${esc(row.message)}</span>`:''}</td></tr>`;}).join('')}</tbody></table>
+    return `<tr><td><a class="plain-link" href="${esc(link)}">${esc(row.name)}</a>${via}</td><td>${esc(change)}</td><td><span class="activity-state ${tone}">${language==='en'?en:es}</span>${row.message?` <span class="muted small">${esc(shown(row.message))}</span>`:''}</td></tr>`;}).join('')}</tbody></table>
    <p class="muted small">${l('Cada entrega es una operación propia en Actividad e Historial. Las revisiones vencen en 4 minutos; si vencen, empieza de nuevo.','Each delivery is its own operation in Activity and History. Reviews expire after 4 minutes; if they do, start over.')}</p></section>`:'';
   const head=`<header class="history-heading studio-cover studio-cover-wizard home-heading"><div><p class="home-eyebrow">${l('Zen, Items, WCoin o Goblin Points para muchos jugadores','Zen, Items, WCoin or Goblin Points for many players')}</p><h1>${title}</h1><p>${l('Revisa la lista completa antes de entregar. Studio envía un cambio por personaje (o por cuenta, para WCoin y Goblin Points) y comprueba cada uno.','Review the whole list before delivering. Studio sends one change per character (or per account, for WCoin and Goblin Points) and checks each one.')}</p></div></header>`;
   const notes=(state.signIn?studioSignInNotice(state.signIn,hostname,(es,en)=>l(es,en)):'')
-   +(state.error?`<p class="home-alert" role="alert">${esc(state.error)}</p>`:'')+(state.notice?`<p class="muted" role="status">${esc(state.notice)}</p>`:'');
+   +(shown(state.error)?`<p class="home-alert" role="alert">${esc(shown(state.error))}</p>`:'')+(shown(state.notice)?`<p class="muted" role="status">${esc(shown(state.notice))}</p>`:'');
   content.innerHTML=head+notes+form+actions+table;
  }
  async function api(path,body){
@@ -97,7 +100,7 @@ export function mountCompensation(root,{fetcher=fetch,doc=root.ownerDocument}={}
   for(const row of state.rows){
    if(row.status!=='working')continue;
    const earlier=recent.find(entry=>entry.name.toLowerCase()==='account:'+row.name.toLowerCase()&&entry.reward===label);
-   if(earlier){row.status='skipped';row.message=`Ya recibió ${label} desde esta pantalla a las ${new Date(earlier.at).toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'})}. Si de verdad corresponde otra vez, ajústalo desde Cash Shop.`;draw();continue;}
+   if(earlier){row.status='skipped';row.message=both(`Ya recibió ${label} desde esta pantalla a las ${timeOf(earlier.at)}. Si de verdad corresponde otra vez, ajústalo desde Cash Shop.`,`Already received ${label} from this page at ${timeOf(earlier.at)}. If it is really due again, adjust it from Cash Shop.`);draw();continue;}
    try{
     row.operationId=doc.defaultView.crypto.randomUUID();
     const preview=await api('/api/studio-cash-shop/coins',coinRequest(state.reward,row,row.operationId));
@@ -112,10 +115,11 @@ export function mountCompensation(root,{fetcher=fetch,doc=root.ownerDocument}={}
   readForm();state.error='';state.notice='';
   try{
    const parsed=parseRecipients(state.recipients);
-   if(parsed.invalid.length)throw new Error('Nombres no válidos: '+parsed.invalid.slice(0,5).join(', '));
-   if(parsed.overLimit)throw new Error(`Máximo ${MAX_RECIPIENTS} personajes por entrega.`);
-   if(!parsed.names.length)throw new Error('Escribe al menos un personaje.');
-   if(parsed.duplicates.length)state.notice='Se repetían y se revisan una sola vez: '+parsed.duplicates.slice(0,5).join(', ')+'.';
+   const invalid=parsed.invalid.slice(0,5).join(', '),duplicates=parsed.duplicates.slice(0,5).join(', ');
+   if(parsed.invalid.length)throw Object.assign(new Error('Nombres no válidos: '+invalid),{both:both('Nombres no válidos: '+invalid,'Invalid names: '+invalid)});
+   if(parsed.overLimit)throw Object.assign(new Error(`Máximo ${MAX_RECIPIENTS} personajes por entrega.`),{both:both(`Máximo ${MAX_RECIPIENTS} personajes por entrega.`,`At most ${MAX_RECIPIENTS} characters per delivery.`)});
+   if(!parsed.names.length)throw Object.assign(new Error('Escribe al menos un personaje.'),{both:both('Escribe al menos un personaje.','Type at least one character.')});
+   if(parsed.duplicates.length)state.notice=both('Se repetían y se revisan una sola vez: '+duplicates+'.','Repeated names are reviewed once: '+duplicates+'.');
    const item=items().find(i=>itemKey(i)===state.itemText.trim())??items().find(i=>i.name.toLowerCase()===state.itemText.trim().toLowerCase());
    state.reward=readReward({kind:state.kind,amount:state.amount,itemId:item?.id,level:state.level,coinType:state.coinType},items());
    if(state.reward.kind==='coins'){await reviewCoins(parsed);state.busy=false;draw();if(state.expiresAt)setTimeout(()=>{if(!state.busy)draw();},Math.max(0,state.expiresAt-Date.now())+500);return;}
@@ -126,14 +130,14 @@ export function mountCompensation(root,{fetcher=fetch,doc=root.ownerDocument}={}
      const character=await api('/api/character?'+new URLSearchParams({name:row.name}));
      row.name=character?.character?.name??row.name;
      const earlier=recent.find(entry=>entry.name.toLowerCase()===row.name.toLowerCase()&&entry.reward===label);
-     const plan=earlier?{skip:`Ya recibió ${label} desde esta pantalla a las ${new Date(earlier.at).toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'})}. Si de verdad corresponde otra vez, entrégalo desde su ficha.`}:compensationRequest(state.reward,character);
+     const plan=earlier?{skip:both(`Ya recibió ${label} desde esta pantalla a las ${timeOf(earlier.at)}. Si de verdad corresponde otra vez, entrégalo desde su ficha.`,`Already received ${label} from this page at ${timeOf(earlier.at)}. If it is really due again, deliver it from the character page.`)}:compensationRequest(state.reward,character);
      if(plan.skip){row.status='skipped';row.message=plan.skip;}
      else{const preview=await api('/api/preview',plan.body);row.id=preview.id;row.title=preview.title;const ends=Date.parse(preview.expiresAt);if(Number.isFinite(ends)&&(!state.expiresAt||ends<state.expiresAt))state.expiresAt=ends;
       const live=plan.live?liveZenChange(preview,state.reward.amount):null;row.before=live?live.before:plan.before;row.after=live?live.after:plan.after;row.live=!!live;row.status='ready';}
-    }catch(error){row.status='skipped';row.message=/not found/i.test(error.message)?'No existe un personaje con ese nombre.':error.message;}
+    }catch(error){row.status='skipped';row.message=/not found/i.test(error.message)?both('No existe un personaje con ese nombre.','No character has that name.'):error.message;}
     draw();
    }
-  }catch(error){state.error=error.message;state.rows=[];}
+  }catch(error){state.error=error.both??error.message;state.rows=[];}
   state.busy=false;draw();
   if(state.expiresAt)setTimeout(()=>{if(!state.busy)draw();},Math.max(0,state.expiresAt-Date.now())+500);
  }
@@ -148,27 +152,31 @@ export function mountCompensation(root,{fetcher=fetch,doc=root.ownerDocument}={}
    try{
     if(row.accountId){
      const done=await api('/api/studio-cash-shop/coins',coinRequest(state.reward,row,row.operationId,{apply:true,confirmationToken:row.token}));
-     if(done?.status!=='applied')throw new Error('OpenMU no confirmó el ajuste. Revisa Auditoría antes de repetir.');
-     row.status='applied';row.message=done.historyRecorded===false?'Aplicado; el movimiento no quedó en la lista de Cash Shop (sí en Auditoría).':'';
+     if(done?.status!=='applied')throw new Error(shown(both('OpenMU no confirmó el ajuste. Revisa Auditoría antes de repetir.','OpenMU did not confirm the change. Check Audit before repeating.')));
+     row.status='applied';
+     row.message=done.saved===false?both('Aplicado en el juego, pero OpenMU aún no pudo guardarlo: se guardará con el próximo guardado de la cuenta. No lo repitas.','Applied in the game, but OpenMU could not save it yet: the account’s next save stores it. Do not repeat it.')
+      :done.historyRecorded===false?both('Aplicado; el movimiento no quedó en la lista de Cash Shop (sí en Auditoría).','Applied; the movement is missing from the Cash Shop list (it is in Audit).'):'';
      rememberDelivery('account:'+row.name,rewardLabel(state.reward));
     }else{
      const done=await api('/api/apply',{id:row.id});
      const resolved=done?.operation?.status==='resolved';
-     row.status='applied';row.message=resolved?'':'Enviado; la lectura de comprobación sigue pendiente en Historial.';
+     row.status='applied';
+     row.message=done?.notSaved?both('Aplicado en el juego, pero OpenMU aún no pudo guardarlo: se guardará con el próximo guardado del personaje. No lo repitas.','Applied in the game, but OpenMU could not save it yet: the character’s next save stores it. Do not repeat it.')
+      :resolved?'':both('Enviado; la lectura de comprobación sigue pendiente en Historial.','Sent; the check read is still pending in History.');
      rememberDelivery(row.name,rewardLabel(state.reward));
     }
    }catch(error){
     if(row.accountId&&[400,409,428].includes(error.status)){
      // OpenMU refused it without changing the balance; that account can be reviewed again later.
-     row.status='skipped';row.message='No se aplicó: '+error.message;continue;
+     row.status='skipped';row.message=both('No se aplicó: '+error.message,'Not applied: '+error.message);continue;
     }
     if(error.notSent){
      // Refused before anything reached OpenMU: the character keeps its place for a later try.
-     row.status='pending';row.message='No se envió: '+error.message;continue;
+     row.status='pending';row.message=both('No se envió: '+error.message,'Not sent: '+error.message);continue;
     }
     // Sent but without a verifiable receipt: stop, because that operation must be checked first.
     row.status='failed';row.message=error.message;
-    state.error='Se detuvo la entrega. Revisa Historial antes de repetir; los personajes sin enviar no recibieron nada.';
+    state.error=both('Se detuvo la entrega. Revisa Historial antes de repetir; los personajes sin enviar no recibieron nada.','Delivery stopped. Check History before repeating; characters not sent received nothing.');
     break;
    }
    draw();
@@ -192,7 +200,7 @@ export function mountCompensation(root,{fetcher=fetch,doc=root.ownerDocument}={}
    const page=await api('/api/online'),names=state.kind==='coins'?onlineAccounts(page):onlineCharacters(page);
    const current=parseRecipients(state.recipients).names;
    state.recipients=[...current,...names.filter(n=>!current.some(c=>c.toLowerCase()===n.toLowerCase()))].join('\n');
-   state.notice=names.length?`${names.length} conectados añadidos.`:state.kind==='coins'?'No hay cuentas conectadas con datos en vivo.':'No hay personajes conectados con datos en vivo.';
+   state.notice=names.length?both(`${names.length} conectados añadidos.`,`${names.length} online added.`):state.kind==='coins'?both('No hay cuentas conectadas con datos en vivo.','No online accounts with live data.'):both('No hay personajes conectados con datos en vivo.','No online characters with live data.');
   }catch(error){state.error=error.message;}
   draw();
  }
@@ -208,7 +216,9 @@ export function mountCompensation(root,{fetcher=fetch,doc=root.ownerDocument}={}
    const delivered=new Set(state.rows.filter(row=>row.status==='applied').flatMap(row=>[row.name,...(row.from??[])]).map(name=>name.toLowerCase())),unsure=state.rows.filter(row=>row.status==='failed').flatMap(row=>[row.name,...(row.from??[]).filter(name=>name.toLowerCase()!==row.name.toLowerCase())]);
    for(const name of unsure)delivered.add(name.toLowerCase());
    state.recipients=parseRecipients(state.recipients).names.filter(name=>!delivered.has(name.toLowerCase())).join('\n');
-   state.notice=(delivered.size>unsure.length?`Se quitaron de la lista ${delivered.size-unsure.length} personajes que ya recibieron la entrega. `:'')+(unsure.length?`También se quitó ${unsure.join(', ')}: comprueba en Historial si recibió algo antes de volver a añadirlo.`:'');
+   const removed=delivered.size-unsure.length,unsureNames=unsure.join(', ');
+   state.notice=both((removed>0?`Se quitaron de la lista ${removed} personajes que ya recibieron la entrega. `:'')+(unsure.length?`También se quitó ${unsureNames}: comprueba en Historial si recibió algo antes de volver a añadirlo.`:''),
+    (removed>0?`Removed ${removed} characters that already received the delivery. `:'')+(unsure.length?`Also removed ${unsureNames}: check History for anything they received before adding them again.`:''));
    state.rows=[];state.reward=null;state.error='';draw();}
   else if(t.closest('[data-comp-quick]')){readForm();state.itemText=t.closest('[data-comp-quick]').dataset.compQuick;draw();}
   else if(t.closest('[data-studio-recheck]'))void loadCatalog();

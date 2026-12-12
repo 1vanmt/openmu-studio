@@ -17,16 +17,18 @@ async function blocked(journal:OperationJournal,...path:('dispatched'|'uncertain
  await journal.transaction(async tx=>{await tx.create(receipt);for(const status of path)await tx.transition(receipt.id,status);});
  return receipt;
 }
+// Manual resolution needs the receipt to be at least 10 minutes old; tests run 11 minutes "later".
+const settled=()=>Date.now()+11*60_000;
 function setup({access=administrator as any,session='s1'}={}){
- const journal=createMemoryOperationJournal(),reviews:ManualReviews=new Map();let currentAccess=access;
+ const journal=createMemoryOperationJournal(),reviews:ManualReviews=new Map();let currentAccess=access,pendingAudit:number|null=0,clock=settled;
  const call=async(path:string,body:any,options:{session?:string,readOnly?:boolean}={})=>{
   const response=await handleManualResolution(new Request('http://127.0.0.1:8091/api/operations/manual/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),{
-   journal,reviews,session:options.session??session,ownerId:owner,json,readOnly:options.readOnly,
-   readAccess:async()=>currentAccess,readContext:async()=>({saved:{level:1},savedCheck:'not_applicable',audit:[]}),
+   journal,reviews,session:options.session??session,ownerId:owner,json,readOnly:options.readOnly,now:()=>clock(),
+   readAccess:async()=>currentAccess,readContext:async()=>({saved:{level:1},savedCheck:'not_applicable',audit:[],pendingAudit}),
   });
   return {status:response.status,body:await response.json() as any};
  };
- return {journal,reviews,call,setAccess:(value:any)=>{currentAccess=value;}};
+ return {journal,reviews,call,setAccess:(value:any)=>{currentAccess=value;},setPendingAudit:(value:number|null)=>{pendingAudit=value;},setClock:(value:()=>number)=>{clock=value;}};
 }
 
 describe('manual resolution review',()=>{
@@ -89,6 +91,32 @@ describe('manual resolution review',()=>{
   await call('cancel',{token});
   expect(reviews.size).toBe(0);
   await expect(call('apply',{token,id:receipt.id,outcome:'applied',note:'Revisado a mano'})).rejects.toThrow('venció');
+ });
+ test('a receipt younger than 10 minutes cannot be resolved by hand',async()=>{
+  const {journal,call,setClock}=setup(),receipt=await blocked(journal,'dispatched');
+  setClock(()=>Date.now()+9*60_000);
+  await expect(call('preview',{id:receipt.id})).rejects.toThrow('demasiado reciente');
+  setClock(settled);
+  const token=(await call('preview',{id:receipt.id})).body.review.token;
+  setClock(()=>Date.now()+5*60_000);
+  await expect(call('apply',{token,id:receipt.id,outcome:'not_applied',note:'No llegó a OpenMU'})).rejects.toThrow('demasiado reciente');
+  await journal.transaction(tx=>expect(tx.get(receipt.id,owner)!.status).toBe('dispatched'));
+ });
+ test('a Pending or unreadable OpenMU Audit blocks the review and the decision',async()=>{
+  const {journal,call,setPendingAudit}=setup(),receipt=await blocked(journal,'dispatched','uncertain');
+  setPendingAudit(1);
+  await expect(call('preview',{id:receipt.id})).rejects.toThrow('Pending');
+  setPendingAudit(null);
+  await expect(call('preview',{id:receipt.id})).rejects.toThrow('Auditoría');
+  setPendingAudit(0);
+  const token=(await call('preview',{id:receipt.id})).body.review.token;
+  // The original attempt is still running when the Administrator confirms: refused, and the token is spent.
+  setPendingAudit(1);
+  const body={token,id:receipt.id,outcome:'not_applied',note:'No llegó a OpenMU'};
+  await expect(call('apply',body)).rejects.toThrow('Pending');
+  setPendingAudit(0);
+  await expect(call('apply',body)).rejects.toThrow('venció');
+  await journal.transaction(tx=>expect(tx.get(receipt.id,owner)!.status).toBe('uncertain'));
  });
  test('saved-state copies are bounded and drop secret-looking fields',()=>{
   expect(boundedSaved({name:'Hero',password:'x',sessionId:'y',items:Array.from({length:80},(_,i)=>i)})).toEqual({name:'Hero',items:Array.from({length:50},(_,i)=>i)});

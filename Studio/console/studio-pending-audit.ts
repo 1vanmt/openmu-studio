@@ -53,13 +53,18 @@ export async function studioClosePending(request:Request,body:unknown,fetcher:ty
  }catch(error){if(error instanceof WorldAccessError)throw error;throw uncertain();}
 }
 
-type MarkerReview={token:string;session:string;operationId:string;outcome:string;expires:number};
+type MarkerReview={token:string;session:string;principalId:string;cookieKey:string;operationId:string;outcome:string;expires:number};
 export type MarkerReviews=Map<string,MarkerReview>;
 type Marker={current():Promise<string|null>;clear(expected:string):Promise<void>};
+type MarkerAccess={principalId:string;cookieKey:string};
+type LateCompletion={id:string;outcome:string;completedAt:string|null}|null;
 
 /** Clears the dispatch marker only after OpenMU's audit history shows its exact attempt finished. */
-export async function handleDispatchMarker(request:Request,{marker,reviews,session,json,readDetail=(id:string)=>studioAuditDetail(request,new URLSearchParams({id})),now=Date.now}:{
- marker:Marker;reviews:MarkerReviews;session:string;json:(body:any,status?:number)=>Response;readDetail?:(id:string)=>Promise<{entry:{id:string;outcome:string;operation:string;startedAt:string;completedAt:string|null;principalName:string}}>;now?:()=>number;
+export async function handleDispatchMarker(request:Request,{marker,reviews,session,json,readAccess,readDetail=(id:string)=>studioAuditDetail(request,new URLSearchParams({id})),now=Date.now}:{
+ marker:Marker;reviews:MarkerReviews;session:string;json:(body:any,status?:number)=>Response;
+ /** The OpenMU Administrator behind this request; the review token is bound to it and to its cookie, like manual resolution. */
+ readAccess:()=>Promise<MarkerAccess>;
+ readDetail?:(id:string)=>Promise<{entry:{id:string;outcome:string;operation:string;startedAt:string;completedAt:string|null;principalName:string};lateCompletion?:LateCompletion}>;now?:()=>number;
 }){
  const path=new URL(request.url).pathname,body=await request.json() as any;
  for(const [key,review]of reviews)if(review.expires<=now())reviews.delete(key);
@@ -67,18 +72,21 @@ export async function handleDispatchMarker(request:Request,{marker,reviews,sessi
   if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).length)throw new WorldAccessError('La revisión del marcador no admite datos.',400);
   const operationId=await marker.current();
   if(!operationId)return json({pending:false});
-  let entry=null;
-  try{entry=(await readDetail(operationId)).entry;}catch(error){if(!(error instanceof WorldAccessError&&error.status===404))throw error;}
-  if(!entry||!terminalOutcomes.includes(entry.outcome))return json({pending:true,operationId,entry,clearable:false});
+  let entry=null,lateCompletion:LateCompletion=null;
+  try{const detail=await readDetail(operationId);entry=detail.entry;lateCompletion=detail.lateCompletion??null;}catch(error){if(!(error instanceof WorldAccessError&&error.status===404))throw error;}
+  if(!entry||!terminalOutcomes.includes(entry.outcome))return json({pending:true,operationId,entry,lateCompletion,clearable:false});
   if(reviews.size>=20)throw new WorldAccessError('Hay demasiadas revisiones abiertas. Espera a que venzan.',409);
+  const access=await readAccess();
   const token=randomBytes(32).toString('hex'),expires=now()+120_000;
-  reviews.set(token,{token,session,operationId,outcome:entry.outcome,expires});
-  return json({pending:true,operationId,entry,clearable:true,confirmationToken:token,expiresAt:new Date(expires).toISOString()});
+  reviews.set(token,{token,session,principalId:access.principalId,cookieKey:access.cookieKey,operationId,outcome:entry.outcome,expires});
+  return json({pending:true,operationId,entry,lateCompletion,clearable:true,confirmationToken:token,expiresAt:new Date(expires).toISOString()});
  }
  if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).length!==2||!guid(body.operationId)||!hex64(body.confirmationToken))throw new WorldAccessError('Selecciona la revisión exacta del marcador.',400);
  const review=reviews.get(body.confirmationToken);
  if(review)reviews.delete(body.confirmationToken);
  if(!review||review.session!==session||review.expires<=now()||review.operationId!==body.operationId.toLowerCase())throw new WorldAccessError('La revisión venció o ya se consumió. Revisa el marcador de nuevo.',409);
+ const access=await readAccess();
+ if(access.principalId!==review.principalId||access.cookieKey!==review.cookieKey)throw new WorldAccessError('El acceso de OpenMU cambió. Revisa el marcador de nuevo.',409);
  if(await marker.current()!==review.operationId)throw new WorldAccessError('El marcador cambió desde la revisión.',409);
  const entry=(await readDetail(review.operationId)).entry;
  if(!terminalOutcomes.includes(entry.outcome)||entry.outcome!==review.outcome)throw new WorldAccessError('El registro de Auditoría cambió desde la revisión.',409);

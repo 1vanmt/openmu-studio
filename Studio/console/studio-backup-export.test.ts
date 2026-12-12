@@ -41,6 +41,9 @@ describe('backup export',()=>{
  test('streams the file once with the admin cookie, filename and a log without secrets',async()=>{
   const {exporter,calls,logs}=setup();
   const {url}=await (await start(exporter,'no-accounts')).json();
+  // Issuing the link is logged at once, without the token itself.
+  expect(logs).toEqual([{scope:'backup',title:'Exportar copia',user:'owner',kind:'no-accounts',status:'link_issued',expiresInSeconds:60}]);
+  expect(JSON.stringify(logs)).not.toContain(new URL(url,'http://127.0.0.1').searchParams.get('token')!);
   const response=await download(exporter,url);
   expect(response.status).toBe(200);
   expect(response.headers.get('content-disposition')).toMatch(/^attachment; filename="openmu-backup-noaccounts-\d{8}-\d{6}\.zip"$/);

@@ -58,7 +58,8 @@ export async function studioCashShopCoins(request:Request,command:CoinCommand,fe
   const {before,after}=verifyCoinChange(result,command);
   if(command.apply){
    if(result.status!=='applied')throw uncertain();
-   return {status:'applied',before,after,historyRecorded:result.historyRecorded===true};
+   // saved:false means the game server holds the new balance in memory but could not save it yet; older OpenMU omits it.
+   return {status:'applied',before,after,historyRecorded:result.historyRecorded===true,saved:result.saved!==false};
   }
   if(!validDigest(result?.confirmationToken)||typeof result.expiresAt!=='string'||!(Date.parse(result.expiresAt)>Date.now()))throw uncertain();
   return {before,after,confirmationToken:result.confirmationToken,expiresAt:result.expiresAt};

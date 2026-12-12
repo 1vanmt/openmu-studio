@@ -35,7 +35,10 @@ describe('coin bridge',()=>{
  test('applies for an online account and reports the live change',async()=>{
   const command=cashShopCoinCommand({...base,apply:true,confirmationToken:token});
   const result:any=await studioCashShopCoins(request(),command,async()=>reply(200,{status:'applied',change:{before:state(100,true),after:state(600,true)},historyRecorded:true}));
-  expect(result).toMatchObject({status:'applied',before:{online:true,balance:100},after:{balance:600},historyRecorded:true});
+  expect(result).toMatchObject({status:'applied',before:{online:true,balance:100},after:{balance:600},historyRecorded:true,saved:true});
+  // The game server applied the grant in memory but could not save it yet: Studio passes that on.
+  const unsaved:any=await studioCashShopCoins(request(),command,async()=>reply(200,{status:'applied',change:{before:state(100,true),after:state(600,true)},historyRecorded:true,saved:false,persistence:'applied in memory, not yet saved'}));
+  expect(unsaved.saved).toBe(false);
  });
  test('a balance that changed after the review is refused as a conflict, nothing applied',async()=>{
   const command=cashShopCoinCommand({...base,apply:true,confirmationToken:token});

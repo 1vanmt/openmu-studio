@@ -27,7 +27,7 @@ import {eventScheduleRequest,readEventScheduleRequest,verifyEventSchedule,verify
 import {prepareShop,readShop,shopHistoryBinding,verifyShopApplied,shopPreviewCapabilities} from './shop-management';
 import {verifyShopChange} from './public/studio/shop-review.js';
 import {layoutStatus as shopLayoutStatus} from './public/studio/shop-model.js';
-import {mutationPolicy} from './request-policy';
+import {mutationPolicy,previewBlockedWrites} from './request-policy';
 import {clearAdminCookies,hasAdminCookie,openMuPasswordSignIn,openMuSignInMessage,secondFactorFrom,staleChunkCookies,type OpenMuSignIn} from './openmu-sign-in';
 import {checkOpenMuSession,cookieHeaderFrom,createLocalSignIn,principalMatches,sameLogin,verifyStudioSession,type SessionDecision} from './studio-session-check';
 import {readFile,appendFile,mkdir} from 'node:fs/promises';
@@ -225,14 +225,16 @@ async function authorizeOperation(receipt:any,request:Request){
 }
 /** What the manual resolution review shows next to the receipt: the current saved state and nearby OpenMU audit entries. */
 async function manualContext(receipt:OperationReceipt,request:Request){
- let saved:unknown=null,savedCheck:'matches'|'not_confirmed'|'not_applicable'='not_applicable',audit:unknown[]|null=null;
+ let saved:unknown=null,savedCheck:'matches'|'not_confirmed'|'not_applicable'='not_applicable',audit:unknown[]|null=null,pendingAudit:number|null=null;
  if(receipt.identity){try{saved=boundedSaved(await call('characters_get',{characterName:receipt.identity.characterName}));}catch{}}
  if(receipt.status==='applied'){savedCheck='not_confirmed';try{await verifyOperationSaved(receipt,call,createWorldBridge(request).invoke);savedCheck='matches';}catch{}}
  try{
   const from=new Date(Date.parse(receipt.createdAt)-60_000).toISOString(),until=new Date(Date.parse(receipt.updatedAt)+15*60_000).toISOString();
   audit=(await studioAccountRead(request,'audit',new URLSearchParams({startedFrom:from,startedBefore:until}))).items.slice(0,10);
+  // Counted separately so a busy hour cannot hide a Pending attempt beyond the first page.
+  pendingAudit=(await studioAccountRead(request,'audit',new URLSearchParams({outcome:'Pending',startedFrom:from,startedBefore:until}))).total;
  }catch{}
- return {saved,savedCheck,audit};
+ return {saved,savedCheck,audit,pendingAudit};
 }
 async function appendHistory(p:any,id:string,status:string,error?:string){
  await appendFile(logFile,JSON.stringify({time:new Date().toISOString(),id,title:p.title,character:p.name,scope:p.scope??'items',target:p.target??null,configurationId:p.configurationId??null,...(p.identity??{}),...(p.shopBinding??{}),...(p.worldBinding??{}),status,...(error?{error}:{})})+'\n');
@@ -420,6 +422,7 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
     const decision=await studioSessionDecision(session,current,request,url);
     if(!decision.ok)return Response.json({error:decision.error,code:decision.code},{status:decision.status,headers:decision.revoke?endedSessionHeaders(request):headers});
    }
+   if(previewMode&&request.method!=='GET'&&previewBlockedWrites.includes(url.pathname))return json({error:'Esta versión de prueba permite consultar. Los cambios se hacen en el panel principal.'},403);
    {const exported=await backupExporter.handle(request,url,{session,user:current.user,preview:previewMode});if(exported)return exported;}
    {const launched=await openMuLauncher.handle(request,url,{session,user:current.user,preview:previewMode});if(launched)return launched;}
    if(url.pathname==='/api/logout'&&request.method==='POST'){sessions.delete(session);const logoutHeaders=new Headers(headers);logoutHeaders.append('Set-Cookie',cookieName+'=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');for(const cookie of previewMode?[]:clearAdminCookies(request.headers.get('cookie')))logoutHeaders.append('Set-Cookie',cookie);return Response.json({ok:true},{status:200,headers:logoutHeaders});}
@@ -454,7 +457,6 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
     catch(error){return json({connected:error instanceof WorldAccessError&&error.status===428?false:null});}
    }
    if(url.pathname==='/api/session')return json({user:current.user,ownerId,preview:previewMode,serverName,openMuPort});
-   if(previewMode&&request.method!=='GET'&&['/api/preview','/api/apply','/api/studio-accounts/change','/api/studio-accounts/status','/api/studio-accounts/announce','/api/studio-accounts/restart','/api/studio-accounts/reload','/api/studio-accounts/start','/api/studio-accounts/stop','/api/world/events/schedule','/api/studio-cash-shop/edit','/api/studio-accounts/close-pending','/api/studio-accounts/dispatch/clear','/api/studio-cash-shop/coins'].includes(url.pathname))return json({error:'Esta versión de prueba permite consultar. Los cambios se hacen en el panel principal.'},403);
    {const adminsResponse=await handleStudioAdmins(request,url,{json,onApplied:(path,result)=>{
     // OpenMU ended that user's sessions; end the Studio ones at once instead of at the next check.
     if(path==='users/change'&&result.action==='create')return null;
@@ -516,7 +518,7 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
    }
    if((url.pathname==='/api/studio-accounts/dispatch/preview'||url.pathname==='/api/studio-accounts/dispatch/clear')&&request.method==='POST'){
     if(url.search)throw new WorldAccessError('El marcador no admite parámetros.',400);
-    return await operationJournal.transaction(()=>handleDispatchMarker(request,{marker:accountDispatches,reviews:markerReviews,session,json}));
+    return await operationJournal.transaction(()=>handleDispatchMarker(request,{marker:accountDispatches,reviews:markerReviews,session,json,readAccess:async()=>{const bridge=createWorldBridge(request),access=await bridge.invoke('world_access');return {principalId:String(access?.principalId??''),cookieKey:bridge.cookieKey};}}));
    }
    if(url.pathname==='/api/studio-accounts/close-pending'&&request.method==='POST'){
     if(url.search)throw new WorldAccessError('El cierre no admite parámetros.',400);
@@ -756,7 +758,8 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
       // pending rather than retrying the game operation.
       let completed=tx.get(id,ownerId)!;
       try{const resolution=await verifyOperationSaved(completed,call,bridge?.invoke);completed=await tx.transition(id,'resolved',resolution);}catch{}
-      return json({ok:true,title:p.title,result,operation:publicOperation(completed)});
+      // saved:false: the game server applied the live change but could not save it yet (its next save of the player does).
+      return json({ok:true,title:p.title,result,operation:publicOperation(completed),...(result?.saved===false?{notSaved:true}:{})});
      }catch(error){if(tx.get(id,ownerId)?.status==='dispatched')await tx.transition(id,'uncertain');try{await appendHistory(p,id,'revisar',cleanError(error));}catch{};throw error;}
     });}
     // Tell the page when nothing reached OpenMU, so a batch can keep that character for a later try.

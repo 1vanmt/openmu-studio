@@ -18,6 +18,7 @@ describe('history manual resolution UI',()=>{
   const tools=createRecoveryTools({api,state,draw:()=>{},afterResolve:async value=>{resolved=value;}});
   await tools.manualReview();
   expect(renderManualResolution(state)).toContain('data-history-action="manual-apply"');
+  expect(renderManualResolution(state,'en')).toContain('it can apply twice');
   await expect(tools.manualApply()).rejects.toThrow('Elige');
   state.fields.manualOutcome='not_applied';state.fields.manualNote='ok';
   await expect(tools.manualApply()).rejects.toThrow('nota');
@@ -41,6 +42,12 @@ describe('history manual resolution UI',()=>{
 });
 
 describe('history dispatch marker UI',()=>{
+ test('a late completion after a manual closure is shown as an alert in both languages',()=>{
+  const state:any={...createHistoryState(),phase:'idle',owner:'a'.repeat(64),dispatch:{pending:true,operationId:auditId,entry:{operation:'studio_cash_shop_coins',outcome:'Failed',startedAt:'2026-12-01T10:00:00Z'},clearable:true,confirmationToken:'e'.repeat(64),lateCompletion:{id:auditId,outcome:'Succeeded',completedAt:'2026-12-01T10:30:00Z'}}};
+  expect(renderDispatchMarker(state)).toContain('data-history-late');
+  expect(renderDispatchMarker(state)).toContain('<strong>Succeeded</strong>');
+  expect(renderDispatchMarker(state,'en')).toContain('may have applied twice');
+ });
  test('a Pending entry offers the stale closure, then the marker can be cleared',async()=>{
   const state:any={...createHistoryState(),phase:'idle',owner:'a'.repeat(64)};
   let outcome='Pending';
@@ -54,12 +61,15 @@ describe('history dispatch marker UI',()=>{
   await tools.markerCheck();
   expect(state.fields.closeAuditId).toBe(auditId);
   expect(renderDispatchMarker(state)).toContain('marker-close-review');
+  expect(renderDispatchMarker(state)).toContain('data-history-double-apply');
+  expect(renderDispatchMarker(state,'en')).toContain('it can apply twice');
   state.fields.closeDecision='not_applied';state.fields.closeNote='OpenMU se cerró';
   await tools.closeReview();
   expect(renderDispatchMarker(state)).toContain('marker-close-apply');
   await tools.closeApply();
   expect(calls.find(([path,body])=>path==='studio-accounts/close-pending'&&body.apply)[1]).toMatchObject({auditId,operationId:'22222222-3333-4444-8555-666666666666',confirmationToken:'f'.repeat(64)});
   expect(state.dispatch.clearable).toBe(true);
+  expect(renderDispatchMarker(state)).not.toContain('data-history-late');
   await tools.markerClear();
   expect(state.dispatch).toEqual({pending:false});
   expect(renderHistory(state)).toContain('No hay marcador pendiente.');

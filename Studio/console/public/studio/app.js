@@ -584,9 +584,11 @@ async function apply(){
  const operation={id:pending.result.id,target:structuredClone(state.data.identity),request:structuredClone(pending.body),result:pending.result,confirmed:false},auth=state.authGeneration,generation=state.selectionGeneration;state.operation=operation;
  state.busy=true;message('Guardando una sola operación para '+operation.target.accountName+' / '+operation.target.characterName+'…');render();
  try{
-  await recovery.submit(operation.id);
+  const applied=await recovery.submit(operation.id);
   if(auth!==state.authGeneration||generation!==state.selectionGeneration){gate.finish(true);state.uncertainId=operation.id;return;}
-  operation.confirmed=true;gate.finish();if(pending.body.action==='itemBatch')state.giftQuantity='1';message('Cambio guardado. Consultando el destinatario…');
+  operation.confirmed=true;gate.finish();if(pending.body.action==='itemBatch')state.giftQuantity='1';
+  if(applied?.notSaved)message(uiText('Aplicado en el juego, pero OpenMU aún no pudo guardarlo: se guardará con el próximo guardado del personaje. Comprueba el Zen antes de repetir.','Applied in the game, but OpenMU could not save it yet: the character’s next save stores it. Check the Zen before repeating.'),true);
+  else message('Cambio guardado. Consultando el destinatario…');
  }catch(error){gate.finish(true);state.uncertainId=operation.id;if(auth===state.authGeneration)message(error.message+' No repitas la operación: actualiza y consulta el Historial.',true);}
  finally{if(auth===state.authGeneration)state.busy=false;render();}
  if(operation.confirmed)await refresh();

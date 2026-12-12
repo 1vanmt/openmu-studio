@@ -213,7 +213,10 @@ export async function studioAuditDetail(request:Request,params:URLSearchParams,f
   const entry=rowsFor.audit(value?.entry);
   const details=value.details;
   if(entry.id.toLowerCase()!==id.toLowerCase()||!(details===null||auditProjection(details?.arguments)&&auditProjection(details?.result)))throw Error();
-  return {entry,details:details===null?null:{arguments:details.arguments,result:details.result}};
+  // The real outcome of an attempt that finished after it had been closed manually (older OpenMU builds omit it).
+  const late=value.lateCompletion??null;
+  if(late!==null&&(!guid(late?.id)||!['Succeeded','Failed','Refused'].includes(late.outcome)||!(late.completedAt===null||date(late.completedAt))))throw Error();
+  return {entry,details:details===null?null:{arguments:details.arguments,result:details.result},lateCompletion:late===null?null:{id:late.id,outcome:late.outcome,completedAt:late.completedAt}};
  });
 }
 

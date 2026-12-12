@@ -10,10 +10,19 @@ import {administratorKind} from './operation-maintenance';
 type Access={principalId:string;configurationId:string;role:string;cookieKey:string};
 type Review={token:string;id:string;session:string;ownerId:string;status:OperationReceipt['status'];updatedAt:string;principalId:string;configurationId:string;cookieKey:string;expires:number};
 export type ManualReviews=Map<string,Review>;
-export type ManualContext={saved:unknown;savedCheck:'matches'|'not_confirmed'|'not_applicable';audit:unknown[]|null};
+/** pendingAudit: OpenMU audit attempts still Pending around the receipt's time, or null when Audit could not be read. */
+export type ManualContext={saved:unknown;savedCheck:'matches'|'not_confirmed'|'not_applicable';audit:unknown[]|null;pendingAudit:number|null};
 const exact=(value:any,keys:string[])=>value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).length===keys.length&&keys.every(key=>Object.hasOwn(value,key));
 const token=(value:unknown):value is string=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
 const lifetimeMs=120_000;
+/** Same threshold as OpenMU's closure of a Pending audit attempt: every Studio write finishes or times out far sooner. */
+export const manualMinimumAgeMs=10*60_000;
+/** Refuses a decision while the original write could still be running, so a later repeat cannot apply it twice. */
+function assertSettled(receipt:OperationReceipt,context:ManualContext,now:number){
+ if(now-Date.parse(receipt.updatedAt)<manualMinimumAgeMs)throw new Error('La operación es demasiado reciente. Espera 10 minutos desde su último cambio antes de resolverla a mano.');
+ if(context.pendingAudit===null)throw new Error('No se pudo leer la Auditoría de OpenMU. Inicia sesión como Administrator y vuelve a revisarla.');
+ if(context.pendingAudit>0)throw new Error('OpenMU tiene un registro de Auditoría Pending de esa hora: la operación original podría seguir en curso. Espera a que termine o ciérralo en el Marcador de envío.');
+}
 const secretKey=/password|token|cookie|secret|session|apikey|authorization/i;
 
 /** A bounded, secret-free copy of a saved-state read for the review dialog. */
@@ -43,6 +52,7 @@ export async function handleManualResolution(request:Request,{journal,reviews,se
   if(!receipt)return json({error:'No se encontró un registro verificable para esta operación.'},404);
   if(!blockingReceipt(receipt))throw new Error('Esta operación no está bloqueando Studio. No necesita resolución manual.');
   const context=await readContext(receipt);
+  assertSettled(receipt,context,now());
   return journal.transaction(tx=>{
    // The token is bound to the exact state reviewed: any transition in between invalidates it.
    const current=tx.get(body.id,ownerId);
@@ -67,6 +77,10 @@ export async function handleManualResolution(request:Request,{journal,reviews,se
  if(!review||review.session!==session||review.ownerId!==ownerId||review.id!==body.id||review.expires<=now())throw new Error('La revisión venció o ya se consumió. Revisa la operación de nuevo.');
  const access=await readAccess();administratorKind(access);
  if(access.principalId!==review.principalId||access.configurationId!==review.configurationId||access.cookieKey!==review.cookieKey)throw new Error('El acceso de OpenMU cambió. Revisa la operación de nuevo.');
+ const reviewed=await journal.transaction(tx=>tx.get(body.id,ownerId));
+ if(!reviewed)throw new Error('La operación cambió desde la revisión. Revisa de nuevo antes de resolverla.');
+ // Check again at apply time: an OpenMU attempt may have started or stayed Pending since the review.
+ assertSettled(reviewed,await readContext(reviewed),now());
  return journal.transaction(async tx=>{
   const current=tx.get(body.id,ownerId);
   if(!current||current.status!==review.status||current.updatedAt!==review.updatedAt||!blockingReceipt(current))throw new Error('La operación cambió desde la revisión. Revisa de nuevo antes de resolverla.');

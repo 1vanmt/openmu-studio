@@ -74,6 +74,8 @@ export function createBackupExporter(options:Options){
    for(const [token,review] of reviews)if(review.expires<=now()||review.session===ctx.session)reviews.delete(token);
    const token=randomBytes(24).toString('hex');
    reviews.set(token,{session:ctx.session,cookieKey:key,kind:body.kind,expires:now()+tokenMs});
+   // The link itself is a capability: record who received it, without the token.
+   await log({user:ctx.user,kind:body.kind,status:'link_issued',expiresInSeconds:Math.round(tokenMs/1000)});
    return json({url:'/api/backup-export/download?token='+token,expiresInSeconds:Math.round(tokenMs/1000)});
   }
   if(path==='download'&&request.method==='GET'){

@@ -154,7 +154,8 @@ async function applyAdjustment(){
  try{
   const done=await coinPost({...a.request,apply:true,confirmationToken:a.review.confirmationToken});
   if(done?.status!=='applied')throw new Error(t('OpenMU no confirmó el cambio. Revisa Auditoría antes de repetir.','OpenMU did not confirm the change. Check Audit before repeating.'));
-  a.done=t('Aplicado: ','Applied: ')+coins[done.after.coinType]+' '+done.before.balance.toLocaleString(locale())+' → '+done.after.balance.toLocaleString(locale())+'.';
+  a.done=t('Aplicado: ','Applied: ')+coins[done.after.coinType]+' '+done.before.balance.toLocaleString(locale())+' → '+done.after.balance.toLocaleString(locale())+'.'
+   +(done.saved===false?' '+t('Está en el juego, pero OpenMU aún no pudo guardarlo: se guardará con el próximo guardado de la cuenta. No lo repitas.','It is in the game, but OpenMU could not save it yet: the account’s next save stores it. Do not repeat it.'):'');
   a.amount='';a.reason='';a.review=null;a.request=null;a.busy=false;
   await read();return;
  }catch(error){a.error=error.message;a.review=null;a.request=null;}

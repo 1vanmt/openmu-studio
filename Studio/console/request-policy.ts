@@ -7,3 +7,6 @@ export function mutationPolicy(request:Request,{previewMode,port}:{previewMode:b
  if(request.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!=='application/json')return {allowed:false,status:415,error:'La operación requiere una solicitud JSON.'};
  return {allowed:true};
 }
+
+/** Writes the preview copy of Studio refuses outright, before any handler runs (handlers keep their own checks too). */
+export const previewBlockedWrites=['/api/preview','/api/apply','/api/studio-accounts/change','/api/studio-accounts/status','/api/studio-accounts/announce','/api/studio-accounts/restart','/api/studio-accounts/reload','/api/studio-accounts/start','/api/studio-accounts/stop','/api/world/events/schedule','/api/studio-cash-shop/edit','/api/studio-accounts/close-pending','/api/studio-accounts/dispatch/preview','/api/studio-accounts/dispatch/clear','/api/studio-cash-shop/coins','/api/operations/manual/preview','/api/operations/manual/apply','/api/operations/manual/cancel','/api/backup-export/start'];
