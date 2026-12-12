@@ -29,7 +29,7 @@ export function renderChannels({page,loading,error,preview,open=[],announced={}}
   const announcement=actions.find(([action])=>action==='announce');
   const maintenance=actions.filter(([action])=>action!=='announce');
   return '<li class="channel-row" data-channel-state="'+esc(row.state)+'"><div><h3>'+esc(row.description)+' <small>#'+row.id+'</small></h3>'
-   +'<p class="muted">'+esc(label(states[row.state]))+' · '+row.currentConnections+' / '+row.maximumConnections+' '+label(['conexiones','connections'])+'</p></div>'
+   +'<p class="muted">'+esc(label(states[row.state]))+' · '+row.currentConnections+(row.maximumConnections>=2147483647?' / '+label(['sin límite','no limit']):' / '+row.maximumConnections)+' '+label(['conexiones','connections'])+'</p></div>'
    +listeners+(actions.length?'<div class="channel-controls">'+(announcement?actionButton(announcement):'')
     +(announced[row.id]?'<p class="channel-announced" role="status">✓ '+t('Anuncio enviado a las ','Announcement sent at ')+esc(announced[row.id])+'</p>':'')
     +(maintenance.length?'<details data-channel-maintenance="'+row.id+'"'+(open.includes(String(row.id))?' open':'')+'><summary>'+t('Mantenimiento del canal','Channel maintenance')+'</summary>'

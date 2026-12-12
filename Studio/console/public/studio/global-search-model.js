@@ -25,6 +25,19 @@ export function searchEntries(result,language='es'){
  return rows;
 }
 
+/** Why a search may be incomplete or failed, in plain words. `failure` is an HTTP status (0 when Studio did not answer). */
+export function searchNotice(result,language='es',failure=null){
+ const text=(es,en)=>language==='en'?en:es;
+ if(failure!==null){
+  return failure===401||failure===428?text('Inicia sesión en Studio y en OpenMU como Administrator para buscar.','Sign in to Studio and OpenMU as Administrator to search.')
+   :text('No se pudo buscar: OpenMU no respondió. Comprueba que está encendido e inténtalo de nuevo.','Search failed: OpenMU did not answer. Check that it is running and try again.');
+ }
+ const notes=[];
+ if(result?.charactersComplete===false)notes.push(text('Hay más cuentas que coinciden: puede faltar algún personaje. Escribe más letras.','More accounts match: some characters may be missing. Type more letters.'));
+ if(result?.itemsUnavailable===true)notes.push(text('El catálogo de Items no respondió.','The Item catalog did not answer.'));
+ return notes.join(' ');
+}
+
 export function searchHeading(kind,language='es'){
  const text=(es,en)=>language==='en'?en:es;
  return {section:text('Secciones','Sections'),character:text('Personajes','Characters'),account:text('Cuentas','Accounts'),item:'Items'}[kind]??'';

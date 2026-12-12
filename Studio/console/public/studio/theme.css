@@ -193,6 +193,7 @@ a.home-tile:hover,.home-action:hover{box-shadow:0 14px 34px rgba(0,0,0,.5),0 0 0
 .ops-state[data-state=running]{color:var(--good)}
 .ops-state[data-state=running]::before{animation:studio-pulse 2.4s ease-in-out infinite}
 .ops-state[data-state=stopped]{color:var(--danger)}
+.ops-state[data-state=idle]{color:var(--muted)}
 .ops-state[data-state=unknown]{color:var(--warning)}
 @keyframes studio-pulse{0%,100%{opacity:1}50%{opacity:.35}}
 

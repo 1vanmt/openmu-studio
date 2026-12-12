@@ -283,12 +283,14 @@ export function mountAudit(root,fetcher=fetch){
    }
    const value=await response.json();
    if(disposed||request!==detailTicket)return;
-   const matching=value?.entry?.id===row.id&&value.entry.operation===row.operation&&value.entry.principalName===row.principalName&&value.entry.frontend===row.frontend
-    &&value.entry.startedAt===row.startedAt&&typeof value.entry.outcome==='string'
+   // A link from Activity names only the entry id: the entry itself then comes from OpenMU and must carry that id.
+   const matching=value?.entry?.id===row.id&&(row.fromLink||value.entry.operation===row.operation&&value.entry.principalName===row.principalName&&value.entry.frontend===row.frontend
+    &&value.entry.startedAt===row.startedAt)&&typeof value.entry.outcome==='string'&&typeof value.entry.operation==='string'
     &&(value.entry.completedAt===null||Number.isFinite(Date.parse(value.entry.completedAt)));
    const object=part=>!!part&&typeof part==='object'&&!Array.isArray(part);
-   if(!matching||!(value.details===null||object(value.details?.arguments)&&object(value.details?.result)))throw Error();
-   detail.entry=value.entry;detail.payload=value.details;
+   const optional=part=>part===null||part===undefined||object(part);
+   if(!matching||!(value.details===null||value.details===undefined||optional(value.details?.arguments)&&optional(value.details?.result)))throw Error();
+   detail.entry=value.entry;detail.payload=value.details??null;
   }catch{if(!disposed&&request===detailTicket)detail.error='unavailable';}
   finally{if(!disposed&&request===detailTicket){detail.loading=false;draw();}}
  }
@@ -366,7 +368,9 @@ export function mountAudit(root,fetcher=fetch){
  root.addEventListener('change',captureFilter);
  root.addEventListener('submit',submitFilter);
  doc.addEventListener(STUDIO_LANGUAGE_EVENT,draw);
- const ready=load();
+ // Activity links here with ?id=<entry>: open that entry's detail once the first page has loaded.
+ const linked=new URLSearchParams(win.location.search).get('id');
+ const ready=load().then(()=>{if(!disposed&&linked&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(linked))return loadDetail({id:linked,fromLink:true});});
  return {ready,load,dispose(){disposed=true;root.removeEventListener('click',click);root.removeEventListener('input',captureFilter);root.removeEventListener('change',captureFilter);root.removeEventListener('submit',submitFilter);doc.removeEventListener(STUDIO_LANGUAGE_EVENT,draw);}};
 }
 if(typeof document!=='undefined'&&document.getElementById('audit-root'))mountAudit(document.getElementById('audit-root'));

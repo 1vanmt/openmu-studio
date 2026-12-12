@@ -15,6 +15,9 @@ const outcomeText={
  still_running:['El script de apagado terminó, pero OpenMU sigue respondiendo.','The stop script finished, but OpenMU still answers.'],
  ports_busy:['No se encendió: un puerto del juego sigue ocupado. Puede que OpenMU siga en marcha sin responder.','Not started: a game port is still in use. OpenMU may still be running without answering.']};
 const serverState={Started:['En marcha','Running'],Stopped:['Detenido','Stopped'],Starting:['Iniciando','Starting'],Stopping:['Deteniendo','Stopping'],Timeout:['Sin respuesta','Timed out']};
+const UNLIMITED_CONNECTIONS=2147483647;
+// Messages about the last run fade: a success after 5 minutes, a problem after 30.
+const SUCCESS_NOTE_MS=5*60_000,PROBLEM_NOTE_MS=30*60_000,MESSAGE_MS=60_000;
 const typeLabel={ConnectServer:'Connect Server',GameServer:'Game Server',ChatServer:'Chat Server'};
 export const CONFIG_EXAMPLE='"openMuStart": { "script": "C:\\\\ruta\\\\start-openmu.ps1", "ports": [44405, 45901] },\n"openMuStop": { "script": "C:\\\\ruta\\\\stop-openmu.ps1" }';
 
@@ -27,6 +30,21 @@ export function validLauncherStatus(value){
   &&Number.isInteger(value.port)&&plain(value.timeoutSeconds);
 }
 
+/** Only the first Game Server (Server 0) starts by default, so another stopped Game Server is calm; a stopped Connect Server or Server 0 is an alarm. */
+export function serverTone(row,rows=[row]){
+ if(row.state==='Started')return 'running';
+ if(row.state==='Stopped'){
+  const first=Math.min(...rows.filter(entry=>entry?.type==='GameServer'&&Number.isInteger(entry.id)).map(entry=>entry.id));
+  return row.type==='GameServer'&&row.id!==first?'idle':'stopped';
+ }
+ return 'unknown';
+}
+/** The largest 32-bit integer means "no limit" (Discord and similar services), not two billion connections. */
+export function connectionLimit(maximum,l){
+ if(!Number.isInteger(maximum)||maximum<=0)return '';
+ return maximum>=UNLIMITED_CONNECTIONS?' / '+l('sin límite','no limit'):' / '+maximum;
+}
+
 export function serverTable(servers,language,serversStatus='ok'){
  const l=(es,en)=>tr(language,es,en);
  const refresh='<button type="button" class="button" data-openmu-launcher="refresh-servers">↻ '+l('Actualizar servidores','Refresh servers')+'</button>';
@@ -34,7 +52,7 @@ export function serverTable(servers,language,serversStatus='ok'){
  if(!Array.isArray(servers)||!servers.length)return '<p class="muted">'+(serversStatus==='pending'?l('Consultando servidores…','Loading servers…'):l('OpenMU no devolvió la lista de servidores. Studio volverá a intentarlo en unos minutos.','OpenMU did not return the server list. Studio will try again in a few minutes.'))+'</p>'+(serversStatus==='error'?'<div class="openmu-launcher-actions">'+refresh+'</div>':'');
  const count=n=>Number.isInteger(n)?String(n):'—';
  return '<table class="openmu-launcher-servers"><thead><tr><th scope="col">'+l('Servidor','Server')+'</th><th scope="col">'+l('Tipo','Type')+'</th><th scope="col">'+l('Estado','State')+'</th><th scope="col">'+l('Conexiones','Connections')+'</th></tr></thead><tbody>'
-  +servers.map(row=>{const state=serverState[row.state];return '<tr><td>'+esc(row.description||('#'+row.id))+'</td><td>'+esc(typeLabel[row.type]??row.type)+'</td><td><span class="ops-state" data-state="'+(row.state==='Started'?'running':row.state==='Stopped'?'stopped':'unknown')+'">'+esc(state?tr(language,...state):row.state)+'</span></td><td>'+count(row.currentConnections)+(Number.isInteger(row.maximumConnections)&&row.maximumConnections>0?' / '+row.maximumConnections:'')+'</td></tr>';}).join('')
+  +servers.map(row=>{const state=serverState[row.state];return '<tr><td>'+esc(row.description||('#'+row.id))+'</td><td>'+esc(typeLabel[row.type]??row.type)+'</td><td><span class="ops-state" data-state="'+serverTone(row,servers)+'"'+(serverTone(row,servers)==='idle'?' title="'+l('Detenido a propósito: solo Server 0 se inicia por defecto','Stopped on purpose: only Server 0 starts by default')+'"':'')+'>'+esc(state?tr(language,...state):row.state)+'</span></td><td>'+count(row.currentConnections)+connectionLimit(row.maximumConnections,l)+'</td></tr>';}).join('')
   +'</tbody></table><div class="openmu-launcher-actions">'+refresh+'</div><p class="openmu-launcher-note muted">'+l('Solo Server 0 se inicia por defecto. Los demás canales se encienden uno a uno desde Operación.','Only Server 0 starts by default. Start other channels one at a time from Operations.')+'</p>';
 }
 
@@ -55,8 +73,11 @@ export function launcherView(status,language,ui={},now=Date.now()){
  const head=working?'<p class="openmu-launcher-state" data-state="working" role="status"><span class="openmu-launcher-spinner" aria-hidden="true"></span>'+esc(tr(language,...phaseText[status.phase]))+(ui.startedAt?' <small>'+Math.max(0,Math.round((now-ui.startedAt)/1000))+' s / '+limit+' s</small>':'')+'</p>'
   :status.reachable?'<p class="openmu-launcher-state" data-state="running"><span class="ops-state" data-state="running">'+l('En marcha','Running')+'</span> '+l('OpenMU responde en 127.0.0.1:','OpenMU answers on 127.0.0.1:')+status.port+'</p>'
   :'<p class="openmu-launcher-state" data-state="stopped"><span class="ops-state" data-state="stopped">'+l('Sin respuesta','Not answering')+'</span> '+l('OpenMU no responde en 127.0.0.1:','OpenMU does not answer on 127.0.0.1:')+status.port+'</p>';
- const last=status.last?.outcome&&outcomeText[status.last.outcome]?'<p class="openmu-launcher-last" data-outcome="'+esc(status.last.outcome)+'">'+esc(tr(language,...outcomeText[status.last.outcome]))+' <small>'+esc(tr(language,...(actionTitle[status.last.action]??['',''])))+' · '+esc(status.last.user)+'</small></p>':'';
- const message=ui.error?'<p class="openmu-launcher-error" role="alert">'+esc(ui.error)+'</p>':ui.message?'<p class="openmu-launcher-message" role="status">'+esc(ui.message)+'</p>':'';
+ const finishedAge=status.last?.finishedAt?now-Date.parse(status.last.finishedAt):0;
+ const lastFresh=Number.isFinite(finishedAge)&&finishedAge<=(['started','stopped','restarted'].includes(status.last?.outcome)?SUCCESS_NOTE_MS:PROBLEM_NOTE_MS);
+ const last=lastFresh&&status.last?.outcome&&outcomeText[status.last.outcome]?'<p class="openmu-launcher-last" data-outcome="'+esc(status.last.outcome)+'">'+esc(tr(language,...outcomeText[status.last.outcome]))+' <small>'+esc(tr(language,...(actionTitle[status.last.action]??['',''])))+' · '+esc(status.last.user)+'</small></p>':'';
+ const messageFresh=!ui.messageAt||now-ui.messageAt<MESSAGE_MS;
+ const message=ui.error?'<p class="openmu-launcher-error" role="alert">'+esc(ui.error)+'</p>':ui.message&&messageFresh?'<p class="openmu-launcher-message" role="status">'+esc(ui.message)+'</p>':'';
  let actions='';
  if(ui.review){
   const expires=new Date(ui.review.expiresAt);
@@ -114,6 +135,7 @@ async function finished(fetcher,status){
  if(!['started','restarted'].includes(status.last?.outcome))return;
  try{
   const session=await requestJson(fetcher,'/api/openmu-status');
+  shared.ui.messageAt=Date.now();
   shared.ui.message=session.connected===true?(english?'OpenMU is running and your Administrator session is connected.':'OpenMU está en marcha y tu sesión Administrator está conectada.')
    :(english?'OpenMU is running. Connect your OpenMU session to use every tool.':'OpenMU está en marcha. Conecta tu sesión de OpenMU para usar todas las herramientas.');
   if(session.connected===true)document.dispatchEvent(new CustomEvent('studio-openmu-connected'));

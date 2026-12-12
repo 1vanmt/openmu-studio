@@ -1,6 +1,6 @@
 import {describe,expect,test} from 'bun:test';
 import {logsQuery,projectFiles,projectTail,handleStudioLogs} from './studio-logs';
-import {createLogsState,applyView,tailQuery,formatSize,renderLogs} from './public/studio/logs-model.js';
+import {createLogsState,applyView,tailQuery,formatSize,renderLogs,levelFilterLabel} from './public/studio/logs-model.js';
 
 const q=(s:string)=>new URLSearchParams(s);
 
@@ -77,5 +77,36 @@ describe('model',()=>{
   state.files=[];state.result={available:true,matches:1,truncated:false,partial:false,entries:[{file:'a.log',timestamp:null,level:'error',text:'<script>alert(1)</script>'}]};
   const html=renderLogs(state,{});
   expect(html).not.toContain('<script>alert');expect(html).toContain('&lt;script&gt;');
+ });
+});
+
+describe('warning filter means warning and above',()=>{
+ const ctx={json:(value:any,status=200)=>Response.json(value,{status})};
+ const entry=(level:string,at:string,text:string)=>({file:'a.log',timestamp:at,level,text});
+ test('asks OpenMU for warnings and errors and merges them newest first within the limit',async()=>{
+  const levels:string[]=[];
+  const fetcher=(async(url:any)=>{
+   const level=new URL(url).searchParams.get('level')!;levels.push(level);
+   const entries=level==='warning'?[entry('warning','2026-12-08T10:00:00Z','w1'),entry('warning','2026-12-08T08:00:00Z','w2')]:[entry('error','2026-12-08T09:00:00Z','e1')];
+   return Response.json({available:true,scannedFiles:['a.log'],entries,matches:entries.length,truncated:false,partial:level==='error'});
+  }) as any;
+  const request=new Request('http://127.0.0.1:8091/api/studio-logs/tail?level=warning&limit=2',{headers:{host:'127.0.0.1:8091',cookie:'OpenMU.AdminPanel.Auth=example'}});
+  const res=await handleStudioLogs(request,new URL(request.url),ctx,fetcher);
+  const body=await res!.json();
+  expect(levels.sort()).toEqual(['error','warning']);
+  expect(body.entries.map((e:any)=>e.text)).toEqual(['w1','e1']);
+  expect(body).toMatchObject({matches:3,truncated:true,partial:true,scannedFiles:['a.log']});
+ });
+ test('other levels keep a single exact request',async()=>{
+  let calls=0;
+  const fetcher=(async()=>{calls++;return Response.json({available:true,scannedFiles:[],entries:[],matches:0});}) as any;
+  const request=new Request('http://127.0.0.1:8091/api/studio-logs/tail?level=error',{headers:{host:'127.0.0.1:8091',cookie:'OpenMU.AdminPanel.Auth=example'}});
+  await handleStudioLogs(request,new URL(request.url),ctx,fetcher);
+  expect(calls).toBe(1);
+ });
+ test('the level filter names what it matches',()=>{
+  expect(levelFilterLabel('warning','es')).toBe('Avisos y errores');
+  expect(levelFilterLabel('warning','en')).toBe('Warnings and errors');
+  expect(levelFilterLabel('info','es')).toBe('Info');
  });
 });

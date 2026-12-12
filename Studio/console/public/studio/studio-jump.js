@@ -9,7 +9,7 @@ const searchTerms={
  audit:'operaciones operations responsables filtros csv',
  history:'operaciones operations respaldo backup recuperación recovery',
 };
-import {searchEntries,searchHeading} from './global-search-model.js';
+import {searchEntries,searchHeading,searchNotice} from './global-search-model.js';
 
 const folded=text=>String(text).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 
@@ -19,7 +19,7 @@ export function bindStudioJump(document,language){
  const text=(es,en)=>language()==='en'?en:es;
  const navigation=()=>document.querySelector('.studio-navigation nav');
  const links=()=>[...(navigation()?.querySelectorAll('[data-studio-destination]')??[])];
- let dialog=null,opener=null,search=null,results=null,labels=null,matches=[],entities=[],entityQuery='',searching=false,timer=null,sequence=0;
+ let dialog=null,opener=null,search=null,results=null,labels=null,matches=[],entities=[],entityQuery='',searching=false,timer=null,sequence=0,notice='',failure=false;
  const view=document.defaultView;
  function node(tag,className,caption){
   const element=document.createElement(tag);
@@ -42,17 +42,19 @@ export function bindStudioJump(document,language){
   const query=search.value.trim();
   clearTimeout(timer);
   const current=++sequence;
-  if(query.length<2||!view?.fetch){entities=[];entityQuery='';searching=false;return;}
+  if(query.length<2||!view?.fetch){entities=[];entityQuery='';searching=false;notice='';return;}
   if(query===entityQuery&&!searching)return;
   searching=true;
   timer=setTimeout(async()=>{
-   let rows=[];
+   let rows=[],message='',failed=false;
+   // A failed search is shown as a failure, never as "nothing matches".
    try{
     const response=await view.fetch('/api/search?q='+encodeURIComponent(query),{credentials:'same-origin',headers:{Accept:'application/json'}});
-    if(response.ok)rows=searchEntries(await response.json(),language());
-   }catch{}
+    if(response.ok){const body=await response.json();rows=searchEntries(body,language());message=searchNotice(body,language());}
+    else{failed=true;message=searchNotice(null,language(),response.status);}
+   }catch{failed=true;message=searchNotice(null,language(),0);}
    if(current!==sequence||!dialog?.open)return;
-   entities=rows;entityQuery=query;searching=false;showResults();
+   entities=rows;entityQuery=query;searching=false;notice=message;failure=failed;showResults();
   },220);
  }
  function heading(kind){
@@ -71,6 +73,7 @@ export function bindStudioJump(document,language){
   const stale=entityQuery!==search.value.trim();
   const found=matches.length+(stale?0:entities.length);
   labels.count.textContent=searching?text('Buscando cuentas, personajes e Items…','Searching accounts, characters and Items…')
+   :!stale&&failure&&!found?notice
    :found===1?text('1 resultado','1 result'):found
    ?text(found+' resultados',found+' results')
    :search.value.trim().length>=2?text('Nada coincide con esa búsqueda.','Nothing matches that search.')
@@ -88,6 +91,7 @@ export function bindStudioJump(document,language){
    results.append(button);
   }
   if(stale)return;
+  if(notice&&(found||!failure)){results.append(node('p','studio-jump-count',notice));}
   let kind='';
   for(const entry of entities){
    if(entry.kind!==kind){kind=entry.kind;results.append(heading(kind));}
