@@ -14,6 +14,10 @@ export type StudioPluginsContext={
  previewMode?:boolean;
  /** Refuses writes while another Studio operation still has to be checked. */
  assertClear?:()=>Promise<void>;
+ /** Runs one applied write under the same busy lock as the other Studio writes (journal transaction), so two writes cannot overlap. */
+ serialize?:<T>(run:()=>Promise<T>)=>Promise<T>;
+ /** Records an applied or uncertain write in Studio's activity log. */
+ record?:(entry:Record<string,unknown>)=>Promise<void>|void;
 };
 
 const PREFIX='/api/studio-plugins/';
@@ -108,19 +112,26 @@ export async function handleStudioPlugins(request:Request,url:URL,ctx:StudioPlug
   if(url.search)throw new PluginDataError('El cambio requiere una ruta exacta.');
   const [parse,verify]=writers[path];
   const command=parse(await request.json().catch(()=>null));
-  await ctx.assertClear?.();
-  if(path==='settings'){
-   // Only the fields the editor offers; OpenMU checks the same list again before its preview.
-   const current=checkPluginSettings(await studioPluginsGet(request,'settings',new URLSearchParams({id:command.pluginId}),fetcher),command.pluginId);
-   const editable=new Set(current.fields.map((field:any)=>field.name));
-   if(!Object.keys(command.patch).every(key=>editable.has(key)))throw new PluginDataError('Solo se pueden cambiar los ajustes que muestra Studio. Los textos y ajustes sensibles se editan en OpenMU.');
-  }
-  const result=await studioPluginsPost(request,path,command,fetcher);
-  try{return ctx.json(verify(result,command));}
-  catch(error){
-   if(command.apply)throw new OpenMuRefusal('OpenMU respondió, pero no con el recibo esperado. Comprueba el estado o Auditoría antes de repetir.',502,undefined,true);
-   throw error;
-  }
+  const run=async():Promise<Response>=>{
+   const locked=command.apply&&!!ctx.serialize;// serialize already checks that nothing is pending, inside the lock
+   if(!locked)await ctx.assertClear?.();
+   if(path==='settings'){
+    // Only the fields the editor offers; OpenMU checks the same list again before its preview.
+    const current=checkPluginSettings(await studioPluginsGet(request,'settings',new URLSearchParams({id:command.pluginId}),fetcher),command.pluginId);
+    const editable=new Set(current.fields.map((field:any)=>field.name));
+    if(!Object.keys(command.patch).every(key=>editable.has(key)))throw new PluginDataError('Solo se pueden cambiar los ajustes que muestra Studio. Los textos y ajustes sensibles se editan en OpenMU.');
+   }
+   const note=async(outcome:'applied'|'uncertain')=>{if(!command.apply)return;try{await ctx.record?.({title:'Plugins: '+path,scope:'plugins',action:path,target:command.pluginId??null,outcome});}catch{/* the activity log never hides the result */}};
+   let result;
+   try{result=await studioPluginsPost(request,path,command,fetcher);}
+   catch(error){if(error instanceof OpenMuRefusal&&error.uncertain)await note('uncertain');throw error;}
+   try{const verified=verify(result,command);await note('applied');return ctx.json(verified);}
+   catch(error){
+    if(command.apply){await note('uncertain');throw new OpenMuRefusal('OpenMU respondió, pero no con el recibo esperado. Comprueba el estado o Auditoría antes de repetir.',502,undefined,true);}
+    throw error;
+   }
+  };
+  return command.apply&&ctx.serialize?await ctx.serialize(run):await run();
  }catch(error){
   if(error instanceof OpenMuRefusal)return ctx.json({error:error.message,...(error.detail?{detail:error.detail}:{}),...(error.uncertain?{uncertain:true}:{})},error.status);
   if(error instanceof WorldAccessError)return ctx.json({error:error.message},error.status);

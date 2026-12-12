@@ -158,10 +158,14 @@ export async function recheckSameId(result:ReturnType<typeof itemHolders>,call:C
  return {...result,sameId:confirmed,moved};
 }
 
+/** Packed Jewels (group 12) hold (level + 1) × 10 single Jewels, as OpenMU's unpacking does. */
+export const PACKED_JEWELS:Record<string,number>={'Jewel of Bless':30,'Jewel of Soul':31,'Jewel of Chaos':141,'Jewel of Life':136,'Jewel of Creation':137,'Jewel of Guardian':138,'Jewel of Harmony':140};
+export const packedPieces=(level:number)=>(Math.min(Math.max(Math.trunc(level)||0,0),2)+1)*10;
+
 export function economySample(census:Census){
  const jewels:Record<string,number>={};
- for(const [name,group,number] of ECONOMY_JEWELS)jewels[name]=census.holdings.filter(row=>row.group===group&&row.number===number).length;
- return {at:census.at,accounts:census.accounts,characters:census.characters,zen:census.zen,characterZen:census.characterZen,vaultZen:census.vaultZen,jewels,partial:census.partial.length>0};
+ for(const [name,group,number] of ECONOMY_JEWELS)jewels[name]=census.holdings.filter(row=>row.group===group&&row.number===number).length+census.holdings.filter(row=>row.group===12&&row.number===PACKED_JEWELS[name]).reduce((sum,row)=>sum+packedPieces(row.level),0);
+ return {at:census.at,accounts:census.accounts,characters:census.characters,zen:census.zen,characterZen:census.characterZen,vaultZen:census.vaultZen,jewels,jewelBundles:true,partial:census.partial.length>0};
 }
 
 /** Economy samples kept on disk; at most one per hour and 90 days. */

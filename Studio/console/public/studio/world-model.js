@@ -11,6 +11,12 @@ export const WORLD_PAGE_SIZE=25;
 export const WORLD_DROP_SOURCES=['all','map','monster','quest','eventReward','box','shared','unreferenced'];
 export const worldText=v=>typeof v==='string'?v.split('||')[0]:v?.valueInNeutralLanguage??v?.value??'';
 
+/** A saved chance (0..1) as a percentage without floating-point noise: 0.07 becomes "7", never "7.000000000000001". */
+export function worldPercent(chance) {
+ const value = Number(chance) * 100;
+ return Number.isFinite(value) ? String(Number(value.toPrecision(10))) : '—';
+}
+
 export function worldDropHeading(row, language = 'es') {
  const t = (es, en) => language === 'en' ? en : es;
  const items = row.items ?? [];

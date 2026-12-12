@@ -2,6 +2,7 @@ import {renderStudioSidebar} from './studio-sidebar.js';
 import {studioSignInNotice} from './studio-sign-in-notice.js';
 import {bindStudioLanguage,STUDIO_LANGUAGE_EVENT,studioLanguage} from './navigation-state.js';
 import {escapeHistory as esc} from './history-model.js';
+import {siegeNpcName,npcStatus,defenseCounts,ownerLine} from './castle-siege-model.js';
 
 // OpenMU state names in plain words; unknown states are shown as OpenMU sends them.
 const STATES={Idle1:['Sin asedio','No siege'],Idle2:['Sin asedio','No siege'],Idle3:['Sin asedio','No siege'],RegisterGuild:['Inscripción de Guilds','Guild registration'],
@@ -36,7 +37,7 @@ export function mountCastleSiege(root,{fetcher=fetch,doc=root.ownerDocument}={})
   const fmt=value=>Number.isSafeInteger(value)?value.toLocaleString(language):'—';
   const tile=(label,value,note='')=>`<div class="home-tile"><span class="home-tile-label">${label}</span><strong class="home-tile-value">${value}</strong><span class="home-tile-note">${note}</span></div>`;
   const tiles=`<div class="home-tiles">${tile(l('Etapa','Stage'),esc(name),l('Desde ','From ')+esc(when(s.stateStartTimeUtc))+l(' hasta ',' to ')+esc(when(s.stateEndTimeUtc)))}
-   ${tile(l('Dueño','Owner'),s.isOccupied&&s.ownerGuildName?esc(s.ownerGuildName):l('Sin dueño','No owner'),s.isOccupied?'Guild':'')}
+   ${(()=>{const owner=ownerLine(s);return tile(l('Dueño','Owner'),owner.kind==='guild'?esc(owner.name):owner.kind==='deleted'?l('Guild eliminada','Guild deleted'):l('Sin dueño','No owner'),owner.kind==='none'?'':owner.kind==='deleted'?l('El castillo sigue ocupado, pero la Guild dueña ya no existe','The castle is still occupied, but its owner Guild no longer exists'):'Guild');})()}
    ${tile(l('Impuestos','Taxes'),`${fmt(s.chaosTax)}% · ${fmt(s.storeTax)}%`,l(`Chaos Machine · Tiendas · Hunt ${fmt(s.huntTax)} Zen`,`Chaos Machine · Shops · Hunt ${fmt(s.huntTax)} Zen`))}
    ${tile(l('Tributo acumulado','Collected tribute'),fmt(s.tributeMoney)+' Zen',l('Lo retira el dueño','The owner withdraws it'))}</div>`;
   const regs=Array.isArray(s.registrations)?s.registrations:[];
@@ -44,8 +45,8 @@ export function mountCastleSiege(root,{fetcher=fetch,doc=root.ownerDocument}={})
    ?`<table class="comp-table"><thead><tr><th>#</th><th>Guild</th><th>Sign of Lord</th></tr></thead><tbody>${regs.map(r=>`<tr><td>${fmt(r.registrationOrder)}</td><td>${esc(r.guildName)}${r.isGuildDeleted?` <span class="activity-state muted">${l('Guild eliminada','Guild deleted')}</span>`:''}</td><td>${fmt(r.marks)}</td></tr>`).join('')}</tbody></table>`
    :`<p class="muted">${l('Ninguna Guild inscrita en este ciclo.','No Guild registered this cycle.')}</p>`}</section>`;
   const npcs=Array.isArray(s.npcs)?s.npcs:[];
-  const defenses=`<section class="home-panel"><h2>${l('Defensas','Defenses')} <span class="muted">${npcs.filter(n=>n.isAlive).length}/${npcs.length}</span></h2>${npcs.length
-   ?`<table class="comp-table"><thead><tr><th>NPC</th><th>${l('Vida','Life')}</th><th>${l('Mejoras','Upgrades')}</th><th></th></tr></thead><tbody>${npcs.map(n=>`<tr><td>#${fmt(n.monsterNumber)}·${fmt(n.instanceId)}</td><td>${fmt(n.currentHealth)} / ${fmt(n.maximumHealth)}</td><td>${l('Defensa','Defense')} ${fmt(n.defenseLevel)} · ${l('Regeneración','Regeneration')} ${fmt(n.regenerationLevel)} · ${l('Vida','Life')} ${fmt(n.lifeLevel)}</td><td><span class="activity-state ${n.isAlive?'good':'bad'}">${n.isAlive?l('En pie','Standing'):l('Destruido','Destroyed')}</span></td></tr>`).join('')}</tbody></table>`
+  const defenses=`<section class="home-panel"><h2>${l('Defensas','Defenses')} <span class="muted">${defenseCounts(npcs).standing}/${defenseCounts(npcs).total}</span></h2>${npcs.length
+   ?`<table class="comp-table"><thead><tr><th>NPC</th><th>${l('Vida','Life')}</th><th>${l('Mejoras','Upgrades')}</th><th></th></tr></thead><tbody>${npcs.map(n=>`<tr><td>${esc(siegeNpcName(n.monsterNumber))} <span class="muted small">#${fmt(n.monsterNumber)}·${fmt(n.instanceId)}</span></td><td>${npcStatus(n).hasLife?`${fmt(n.currentHealth)} / ${fmt(n.maximumHealth)}`:'—'}</td><td>${l('Defensa','Defense')} ${fmt(n.defenseLevel)} · ${l('Regeneración','Regeneration')} ${fmt(n.regenerationLevel)} · ${l('Vida','Life')} ${fmt(n.lifeLevel)}</td><td>${(()=>{const st=npcStatus(n).state;return st==='noLife'?`<span class="activity-state muted">${l('Sin vida propia','No life of its own')}</span>`:`<span class="activity-state ${st==='standing'?'good':'bad'}">${st==='standing'?l('En pie','Standing'):l('Destruido','Destroyed')}</span>`;})()}</td></tr>`).join('')}</tbody></table>`
    :`<p class="muted">${l('Sin defensas registradas.','No defenses recorded.')}</p>`}</section>`;
   content.innerHTML=head+notes+tiles+registrations+`<div class="eco-holders">${defenses}</div>`;
  }

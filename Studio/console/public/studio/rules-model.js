@@ -55,7 +55,11 @@ export function rulesSections(value,language='es'){
    [l('Duelos','Duels'),v.duelConfigured?l('Configurados','Configured'):l('Sin configurar','Not configured')],
    ...(v.duelConfigured?[[l('Puntos para ganar un duelo','Points to win a duel'),n(v.duelMaximumScore)],[l('Entrada al duelo','Duel entrance fee'),n(v.duelEntranceFee)+' Zen']]:[]),
   ]},
-  {title:'Reset',hint:resetOn?'':l('Con Reset desactivado, el contador Resets de un personaje no tiene efecto en el juego.','With Reset disabled, a character’s Resets counter has no effect in game.'),rows:[
+  {title:'Reset',link:'/studio/plugins/',hint:resetOn?'':r.feature==='unconfigured'
+    ?l('El Reset está activo pero OpenMU no tiene reglas guardadas, así que no se pueden mostrar sus requisitos. Se configuran en Plugins.','Reset is enabled but OpenMU has no saved rules, so its requirements cannot be shown. They are configured in Plugins.')
+    :r.feature==='disabled'
+    ?l('Con Reset desactivado, el contador Resets de un personaje no tiene efecto en el juego. Se activa y configura en Plugins.','With Reset disabled, a character’s Resets counter has no effect in game. It is enabled and configured in Plugins.')
+    :l('No se pudo confirmar el estado del Reset. Comprueba Plugins.','The Reset status could not be confirmed. Check Plugins.'),rows:[
    [l('Estado','Status'),language==='en'?resetState[1]:resetState[0]],
    ...(resetOn?[
     [l('Level requerido','Required Level'),n(r.requiredLevel)],

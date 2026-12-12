@@ -65,7 +65,11 @@ export function openRecipeEditor({document,configurationId,detail,editor,initial
     +'</dd></div><div><dt>'+t('Propuesto','Proposed')+'</dt><dd>'+amount(result.change.after.money,result.change.after.successPercent)+'</dd></div></dl>';
    submit.textContent=t('Guardar Recipe','Save Recipe');
   }catch(error){
-   if(!preview){status.textContent=t('No se pudo preparar la revisión. Consulta los valores guardados.','The review could not be prepared. Read the saved values.');return;}
+   if(!preview){
+    // OpenMU's refusal reason (a short English sentence) travels after this marker.
+    const reason=[400,409].includes(error.status)&&typeof error.message==='string'?error.message.split('Motivo de OpenMU: ')[1]:undefined;
+    status.textContent=t('No se pudo preparar la revisión. Consulta los valores guardados.','The review could not be prepared. Read the saved values.')+(reason?' '+t('Motivo de OpenMU: ','OpenMU reason: ')+reason:'');return;
+   }
    if(error.status===503||!error.status){
     pending=true;
     status.textContent=t('Comprueba el resultado antes de repetir. ID en Auditoría ','Check the outcome before retrying. Audit ID ')+operationId;

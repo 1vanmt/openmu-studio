@@ -26,12 +26,14 @@ function pill(onSale){
  return '<span class="history-badge '+(onSale?'good':'')+'">'+(onSale?t('En venta','On sale'):t('Fuera de venta','Off sale'))+'</span>';
 }
 
+/** A negative saved price is how OpenMU marks an option as not offered; it is shown as such, never as a number. */
+function price(value,type){return Number.isFinite(value)&&value<0?'<span class="muted">'+t('No se ofrece (precio negativo guardado)','Not offered (negative saved price)')+'</span>':amount(value)+' '+coin(type);}
 function packageTitle(item){return esc(item.name||'#'+item.packageSequence);}
 function heading(cells){return '<thead><tr>'+cells.map(cell=>'<th scope="col">'+cell+'</th>').join('')+'</tr></thead>';}
 function version(value){return '<code>'+esc(value??'—')+'</code>';}
 function purchaseSummary(item){
- if(item.isBundle)return amount(item.bundlePrice)+' '+coin(item.coinType);
- if(item.productTotal===1&&item.products.length===1)return amount(item.products[0].price)+' '+coin(item.coinType);
+ if(item.isBundle)return price(item.bundlePrice,item.coinType);
+ if(item.productTotal===1&&item.products.length===1)return price(item.products[0].price,item.coinType);
  if(item.productTotal===0)return t('Sin opciones','No options');
  return item.productTotal===1?t('Ver precio de la opción','See option price'):amount(item.productTotal)+' '+t('opciones de compra','purchase options');
 }
@@ -46,7 +48,7 @@ function productDetail(item){
  const rows=item.products.map(product=>'<tr><td><strong>'+esc(product.itemName??t('Sin Item asociado','No linked Item'))+'</strong>'
   +'<span>'+t('Producto','Product')+' #'+amount(product.productSequence)+' · '+t('Opción','Option')+' #'+amount(product.priceSequence)+'</span></td>'
   +'<td>'+amount(product.quantity)+'</td><td>+'+amount(product.itemLevel)+'</td><td>'+duration(product.durationSeconds)+'</td>'
-  +(item.isBundle?'':'<td class="cash-shop-price-cell"><strong>'+amount(product.price)+' '+coin(item.coinType)+'</strong>'+editButton(product.id,t('Editar opción','Edit option'))+'</td>')+'</tr>').join('');
+  +(item.isBundle?'':'<td class="cash-shop-price-cell"><strong>'+price(product.price,item.coinType)+'</strong>'+editButton(product.id,t('Editar opción','Edit option'))+'</td>')+'</tr>').join('');
  return '<article id="cash-shop-details" class="history-card history-ledger cash-shop-card" aria-label="'+t('Detalle del paquete','Package details')+'"><div class="history-section-heading"><div>'
   +'<h2>'+packageTitle(item)+'</h2><p>'+t('Paquete','Package')+' #'+amount(item.packageSequence)+'</p></div><div class="cash-shop-header-links">'+pill(item.isForSale)
   +editButton(null,item.isBundle?t('Editar precio y venta','Edit price and availability'):t('Editar venta','Edit availability'))+'</div></div>'
