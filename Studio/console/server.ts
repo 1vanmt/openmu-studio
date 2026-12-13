@@ -8,7 +8,7 @@ import {recipeSettingsCommand} from './public/studio/recipe-settings-model.js';
 import {cashShopEditCommand,studioCashShopEdit} from './studio-cash-shop-edit';
 import {cashShopCoinCommand,studioCashShopCoins} from './studio-cash-shop-coins';
 import {accountChange,accountDispatch,studioAccountChange,studioAccountRead,studioAuditDetail,channelAnnouncement,studioChannelAnnouncement,channelRestart,studioChannelRestart,studioChannelReload,studioChannelReloadConfiguration,studioChannelStart,studioChannelStop} from './studio-accounts';
-import {handleJournalMaintenance,type MaintenanceReviews} from './operation-maintenance';
+import {administratorKind,handleJournalMaintenance,type MaintenanceReviews} from './operation-maintenance';
 import {boundedSaved,handleManualResolution,type ManualReviews} from './operation-manual';
 import {handleDispatchMarker,studioClosePending,type MarkerReviews} from './studio-pending-audit';
 import {handleStudioLogs} from './studio-logs';
@@ -529,7 +529,7 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
    }
    if((url.pathname==='/api/studio-accounts/dispatch/preview'||url.pathname==='/api/studio-accounts/dispatch/clear')&&request.method==='POST'){
     if(url.search)throw new WorldAccessError('El marcador no admite parámetros.',400);
-    return await operationJournal.transaction(()=>handleDispatchMarker(request,{marker:accountDispatches,reviews:markerReviews,session,json,readAccess:async()=>{const bridge=createWorldBridge(request),access=await bridge.invoke('world_access');return {principalId:String(access?.principalId??''),cookieKey:bridge.cookieKey};}}));
+    return await operationJournal.transaction(()=>handleDispatchMarker(request,{marker:accountDispatches,reviews:markerReviews,session,json,readAccess:async()=>{const bridge=createWorldBridge(request),access=await bridge.invoke('world_access');administratorKind({...access,cookieKey:bridge.cookieKey} as any);return {principalId:String(access.principalId),cookieKey:bridge.cookieKey};}}));
    }
    if(url.pathname==='/api/studio-accounts/close-pending'&&request.method==='POST'){
     if(url.search)throw new WorldAccessError('El cierre no admite parámetros.',400);
