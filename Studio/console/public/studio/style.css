@@ -618,3 +618,19 @@
 .account-temp-bans summary {cursor:pointer;font-weight:650}
 .account-temp-bans li {display:flex;justify-content:space-between;align-items:center;gap:8px}
 .account-restricted-note {margin:8px 0}
+/* Account and character administration dialog */
+.account-admin-dialog {width:min(720px, calc(100vw - 32px));max-height:calc(100vh - 48px);overflow:auto}
+.account-admin-dialog h3 {margin:18px 0 6px}
+.account-admin-form fieldset {border:1px solid var(--border, #8884);border-radius:8px;margin:8px 0;padding:8px 12px;display:grid;gap:6px}
+.account-admin-form legend {font-weight:600;padding:0 4px}
+.account-admin-form .button {justify-self:end}
+.account-admin-checks,.account-admin-inline {display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.account-admin-checks label,.account-admin-inline {display:flex;align-items:center;gap:6px;margin-top:0}
+.account-admin-checks input,.account-admin-inline input {width:auto;min-height:0}
+.account-admin-character {border-top:1px solid var(--border, #8884);padding:6px 0}
+.account-admin-character summary {cursor:pointer;font-weight:600}
+.account-admin-diff {display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.account-admin-diff dl div {display:grid;grid-template-columns:auto 1fr;gap:8px}
+.account-admin-diff dd {margin:0;font-weight:600}
+.account-admin-review footer {display:flex;justify-content:flex-end;gap:12px;margin-top:12px}
+.account-admin-dialog [data-status].account-admin-ok {color:var(--text)}

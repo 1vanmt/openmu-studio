@@ -14,7 +14,9 @@ export function openAccountAction({action,loginName,accountId,serverId,generatio
  dialog.id='studio-account-review';
  dialog.className='studio-account-review';
  dialog.setAttribute('aria-labelledby','studio-account-title');
- const nameField=action==='create'?'<label>'+t('Nombre de cuenta','Account name')+'<input name="loginName" required minlength="3" maxlength="10" pattern="[A-Za-z0-9]{3,10}" autocapitalize="none" spellcheck="false" autocomplete="off"></label><small>'+t('De 3 a 10 letras o números.','Use 3–10 letters or numbers.')+'</small>':'<p><strong>'+esc(loginName)+'</strong>'+(serverId!=null?' · Server '+serverId:'')+(characterName?' · '+esc(characterName):'')+'</p>'
+ const nameField=action==='create'?'<label>'+t('Nombre de cuenta','Account name')+'<input name="loginName" required minlength="3" maxlength="10" pattern="[A-Za-z0-9]{3,10}" autocapitalize="none" spellcheck="false" autocomplete="off"></label><small>'+t('De 3 a 10 letras o números.','Use 3–10 letters or numbers.')+'</small>'
+  +'<label>'+t('Correo (opcional)','E-mail (optional)')+'<input name="eMail" type="email" maxlength="254" autocomplete="off" spellcheck="false"></label>'
+  +'<label>Security Code '+t('(opcional)','(optional)')+'<input name="securityCode" type="password" minlength="3" maxlength="10" pattern="[\\x21-\\x7e]{3,10}" autocomplete="off"></label><small>'+t('El juego lo pide para borrar personajes; sin él, pide la contraseña.','The game asks for it to delete characters; without it, it asks for the password.')+'</small>':'<p><strong>'+esc(loginName)+'</strong>'+(serverId!=null?' · Server '+serverId:'')+(characterName?' · '+esc(characterName):'')+'</p>'
   +(temporary?'<label>'+t('Duración','Duration')+'<select name="banHours">'+durations.map(([hours,label])=>'<option value="'+hours+'"'+(hours===24?' selected':'')+'>'+label+'</option>').join('')+'</select></label><small>'+t('Al vencer, Studio reactiva la cuenta solo y lo deja en Audit History.','When it ends, Studio unbans the account by itself and records it in Audit History.')+'</small>':'')
   +(banning?'<label>'+t('Motivo (opcional)','Reason (optional)')+'<input name="reason" maxlength="120" autocomplete="off" placeholder="'+t('Por ejemplo: uso de hacks en Devias','For example: hacking in Devias')+'"></label><small>'+t('Studio lo guarda y lo muestra en la ficha de la cuenta.','Studio keeps it and shows it on the account card.')+'</small>':'');
  dialog.innerHTML='<form><header><h2 id="studio-account-title">'+labels[action]+'</h2><button type="button" class="button ghost" data-close aria-label="'+t('Cerrar','Close')+'">×</button></header>'
@@ -24,7 +26,7 @@ export function openAccountAction({action,loginName,accountId,serverId,generatio
  const form=dialog.querySelector('form'),status=dialog.querySelector('[data-status]'),confirm=dialog.querySelector('[data-confirm]'),target=dialog.querySelector('[data-target]'),submit=form.querySelector('[type=submit]'),original=dialog.querySelector('[data-original]');
  const opener=document.activeElement;
  let operationId=crypto.randomUUID();
- let review=null,busy=false,reason='',stage='disconnect',banReview=null;
+ let review=null,busy=false,reason='',stage='disconnect',banReview=null,profile={};
  dialog.addEventListener('cancel',event=>{if(busy)event.preventDefault();});
  dialog.addEventListener('close',()=>{dialog.remove();if(opener?.isConnected)opener.focus({preventScroll:true});});
  dialog.querySelectorAll('[data-close]').forEach(button=>button.addEventListener('click',()=>{if(!busy)dialog.close();}));
@@ -46,7 +48,7 @@ export function openAccountAction({action,loginName,accountId,serverId,generatio
       ?t('El jugador verá «bloqueo temporal» al entrar. Studio reactivará la cuenta el ','The player sees “temporary block” at login. Studio unbans the account on ')+new Intl.DateTimeFormat(t('es-PE','en-US'),{dateStyle:'short',timeStyle:'short'}).format(new Date(review.until)).replace(/\.?$/,'.')
       :t('La cuenta podrá volver a entrar al juego.','The account will be able to sign in to the game again.')
      :t('La cuenta se creará vacía. El jugador podrá crear un personaje al entrar.', 'The new account is empty. The player can create a character after logging in.');
-  confirm.innerHTML='<strong>'+esc(review.loginName)+'</strong>'+(review.serverId!=null?' · Server '+review.serverId:'')+(review.characterName?' · '+esc(review.characterName):'')+'<p class="small muted">'+description+'</p>'
+  confirm.innerHTML='<strong>'+esc(review.loginName)+'</strong>'+(action==='create'&&(profile.eMail||profile.securityCode)?'<p class="small">'+(profile.eMail?t('Correo: ','E-mail: ')+esc(profile.eMail):'')+(profile.eMail&&profile.securityCode?' · ':'')+(profile.securityCode?'Security Code: '+t('definido','set'):'')+'</p>':'')+(review.serverId!=null?' · Server '+review.serverId:'')+(review.characterName?' · '+esc(review.characterName):'')+'<p class="small muted">'+description+'</p>'
    +(action==='state'?'<p>'+esc(stateLabel(review.beforeState))+' → '+esc(stateLabel(review.afterState))+'</p>':composite?'<p>'+t('1. Cerrar conexión · 2. ','1. Disconnect · 2. ')+esc(stateLabel(expectedState))+' → '+esc(stateLabel(targetState))+'</p>':'')
    +(reason?'<p class="small">'+t('Motivo: ','Reason: ')+esc(reason)+'</p>':'')
    +(!requiresPassword?'':'<label>'+t('Contraseña nueva','New password')+'<input name="password" type="password" minlength="3" maxlength="10" autocomplete="new-password" required></label><small>'+t('De 3 a 10 caracteres ASCII imprimibles.','Use 3–10 printable ASCII characters.')+'</small>');
@@ -75,7 +77,7 @@ export function openAccountAction({action,loginName,accountId,serverId,generatio
   const apiAction=composite?'disconnect':action;
   if(committing){
    if(Date.parse(review.expiresAt)<=Date.now()){status.textContent=t('La revisión venció. Cierra y vuelve a abrir el formulario.','Review expired. Close and reopen the form.');submit.disabled=true;return;}
-   payload={action:apiAction,loginName:review.loginName,accountId:review.accountId,serverId:review.serverId,apply:true,confirmationToken:review.confirmationToken,operationId,...(generation?{generation}: {}),...states,...(temporary&&!composite?{banHours:review.banHours}:{}),...(reason&&!composite?{reason}:{})};
+   payload={action:apiAction,loginName:review.loginName,accountId:review.accountId,serverId:review.serverId,apply:true,confirmationToken:review.confirmationToken,operationId,...profile,...(generation?{generation}: {}),...states,...(temporary&&!composite?{banHours:review.banHours}:{}),...(reason&&!composite?{reason}:{})};
    if(requiresPassword){
     const field=form.elements.namedItem('password');
     if(!/^[\x20-\x7e]{3,10}$/.test(field.value)){status.textContent=t('Introduce una contraseña de 3 a 10 caracteres ASCII imprimibles.','Enter 3–10 printable ASCII characters.');return;}
@@ -85,6 +87,14 @@ export function openAccountAction({action,loginName,accountId,serverId,generatio
   }else{
    payload={action:apiAction,loginName:loginName??String(form.elements.namedItem('loginName')?.value??''),accountId:accountId??null,serverId:serverId??null,apply:false,operationId,...(generation?{generation}: {}),...states,...(temporary&&!composite?{banHours:Number(form.elements.namedItem('banHours').value)}:{})};
    reason=banning?String(form.elements.namedItem('reason')?.value??'').replace(/\s+/g,' ').trim().slice(0,120):'';
+   if(action==='create'){
+    // The same e-mail and Security Code must be sent with the review and with the confirmation.
+    const eMail=String(form.elements.namedItem('eMail')?.value??'').trim(),securityCode=String(form.elements.namedItem('securityCode')?.value??'');
+    if(eMail&&!/^[\x21-\x7e]+@[\x21-\x7e]+$/.test(eMail)){status.textContent=t('Revisa el correo.','Check the e-mail address.');return;}
+    if(securityCode&&!/^[\x21-\x7e]{3,10}$/.test(securityCode)){status.textContent=t('El Security Code usa de 3 a 10 caracteres sin espacios.','The Security Code uses 3–10 characters without spaces.');return;}
+    profile={...(eMail?{eMail}:{}),...(securityCode?{securityCode}:{})};
+    Object.assign(payload,profile);
+   }
    if(reason&&!composite)payload.reason=reason;
   }
   busy=true;submit.disabled=true;status.textContent='';
@@ -98,7 +108,7 @@ export function openAccountAction({action,loginName,accountId,serverId,generatio
    if(committing){busy=false;dialog.close();await onSaved(result);return;}
    if(composite&&temporary)result.banHours=Number(form.elements.namedItem('banHours').value);
    review=result;
-   if(form.elements.namedItem('loginName'))form.elements.namedItem('loginName').disabled=true;
+   for(const field of ['loginName','eMail','securityCode'])if(form.elements.namedItem(field))form.elements.namedItem(field).disabled=true;
    showReview();
   }catch(error){
    status.textContent=error.message;

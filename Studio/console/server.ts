@@ -14,6 +14,7 @@ import {handleDispatchMarker,studioClosePending,type MarkerReviews} from './stud
 import {handleStudioLogs} from './studio-logs';
 import {handleStudioAdmins} from './studio-admins';
 import {handleStudioPlugins} from './studio-plugins';
+import {handleStudioAccountAdmin} from './studio-account-admin';
 import {createCompensationLedger,handleCompensationLedger} from './compensation-ledger';
 import {createOpenMuLauncher} from './openmu-launcher';
 import {createBackupExporter} from './studio-backup-export';
@@ -467,6 +468,7 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
    }});if(adminsResponse)return adminsResponse;}
    {const ledgerResponse=await handleCompensationLedger(request,url,{ledger:compensationLedger,json,previewMode,requireAdmin:async()=>{worldAccess(await createWorldBridge(request).invoke('world_access'));}});if(ledgerResponse)return ledgerResponse;}
    {const pluginsResponse=await handleStudioPlugins(request,url,{json,previewMode,assertClear:async()=>{await operationJournal.transaction(async tx=>tx.assertClear());await accountDispatches.assertClear();},serialize:run=>operationJournal.transaction(async tx=>{tx.assertClear();await accountDispatches.assertClear();return run();}),record:entry=>banLog(entry)});if(pluginsResponse)return pluginsResponse;}
+   {const adminResponse=await handleStudioAccountAdmin(request,url,{json,previewMode,serialize:(command,dispatch)=>operationJournal.transaction(async tx=>{tx.assertClear();await accountDispatches.assertClear();return command.apply?accountDispatches.run(command.operationId,dispatch):dispatch();})});if(adminResponse)return adminResponse;}
    if(url.pathname.startsWith('/api/operations/')){
     const operationPath=url.pathname.slice('/api/operations/'.length);
     if(operationPath==='recovery'||operationPath.startsWith('recovery/'))return await handleRecovery(request,{session,ownerId,readOnly:previewMode,json,readAccess:async()=>{

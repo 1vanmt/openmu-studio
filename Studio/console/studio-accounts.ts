@@ -6,13 +6,14 @@ import {openMuUrl} from './openmu-endpoint';
 
 const guid=(value:unknown)=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)&&value!=='00000000-0000-0000-0000-000000000000';
 const validName=(value:unknown)=>typeof value==='string'&&/^[A-Za-z0-9]{3,10}$/.test(value);
+export const validEMail=(value:unknown)=>typeof value==='string'&&value.length>=3&&value.length<=254&&/^[\x21-\x7e]+@[\x21-\x7e]+$/.test(value)&&(value.match(/@/g)??[]).length===1;
 const validStateChange=(before:unknown,after:unknown)=>
  (before==='Normal'&&(after==='Banned'||after==='TemporarilyBanned'))||((before==='Banned'||before==='TemporarilyBanned')&&after==='Normal');
 
 export function accountChange(body:any){
- if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(key=>!['action','loginName','accountId','serverId','apply','confirmationToken','password','operationId','generation','expectedState','targetState','banHours','reason'].includes(key)))
+ if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(key=>!['action','loginName','accountId','serverId','apply','confirmationToken','password','operationId','generation','expectedState','targetState','banHours','reason','eMail','securityCode'].includes(key)))
   throw new WorldAccessError('Formulario de cuenta inválido.',400);
- const {action,loginName,accountId=null,serverId=null,apply,confirmationToken=null,password=null,operationId,generation=null,expectedState=null,targetState=null,banHours=null,reason:rawReason=null}=body;
+ const {action,loginName,accountId=null,serverId=null,apply,confirmationToken=null,password=null,operationId,generation=null,expectedState=null,targetState=null,banHours=null,reason:rawReason=null,eMail=null,securityCode=null}=body;
  // An optional note on a ban; Studio keeps it and never sends it to OpenMU.
  let reason:string|null;
  try{reason=banReason(rawReason);}catch(error){throw new WorldAccessError((error as Error).message,400);}
@@ -24,9 +25,11 @@ export function accountChange(body:any){
   ||(['disconnect','stopOffline'].includes(action)?!guid(generation):generation!==null)
   ||(action==='state'?!validStateChange(expectedState,targetState):expectedState!==null||targetState!==null)
   ||(action==='state'&&targetState==='TemporarilyBanned'?!BAN_HOURS.includes(banHours):banHours!==null)
-  ||(apply&&['create','password'].includes(action)?(typeof password!=='string'||!/^[\x20-\x7e]{3,10}$/.test(password)):password!==null))
+  ||(apply&&['create','password'].includes(action)?(typeof password!=='string'||!/^[\x20-\x7e]{3,10}$/.test(password)):password!==null)
+  // A new account may get its e-mail and Security Code in the same review, like in OpenMU's own creation form.
+  ||(action==='create'?!(eMail===null||validEMail(eMail))||!(securityCode===null||typeof securityCode==='string'&&/^[\x21-\x7e]{3,10}$/.test(securityCode)):eMail!==null||securityCode!==null))
   throw new WorldAccessError('Revisa el nombre, el destino y los datos de la cuenta.',400);
- return {action,loginName,accountId:accountId?.toLowerCase()??null,serverId,apply,confirmationToken,password,operationId:operationId.toLowerCase(),...(generation?{generation:generation.toLowerCase()}:{}),...(action==='state'?{expectedState,targetState}:{}),...(banHours!==null?{banHours}:{}),...(reason!==null?{reason}:{})};
+ return {action,loginName,accountId:accountId?.toLowerCase()??null,serverId,apply,confirmationToken,password,operationId:operationId.toLowerCase(),...(generation?{generation:generation.toLowerCase()}:{}),...(action==='state'?{expectedState,targetState}:{}),...(banHours!==null?{banHours}:{}),...(reason!==null?{reason}:{}),...(eMail!==null?{eMail}:{}),...(securityCode!==null?{securityCode}:{})};
 }
 
 export async function studioAccountChange(request:Request,body:unknown,fetcher:typeof fetch=fetch){
@@ -50,6 +53,7 @@ export async function studioAccountChange(request:Request,body:unknown,fetcher:t
   if(['disconnect','stopOffline'].includes(command.action)&&identity.generation!==command.generation)throw uncertain();
   if(command.action==='stopOffline'&&(typeof identity.characterName!=='string'||!identity.characterName||identity.characterName.length>32))throw uncertain();
   if(command.action==='state'&&(identity.beforeState!==command.expectedState||identity.afterState!==command.targetState))throw uncertain();
+  if(command.action==='create'&&!command.apply&&(identity.eMail!==(command.eMail??'')||identity.securityCode!==(command.securityCode?'set':'none')))throw uncertain();
   const detail=command.action==='stopOffline'?{generation:identity.generation,characterName:identity.characterName}
    :command.action==='disconnect'?{generation:identity.generation}
    :command.action==='state'?{beforeState:identity.beforeState,afterState:identity.afterState}:{};
