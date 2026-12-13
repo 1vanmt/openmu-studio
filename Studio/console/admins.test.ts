@@ -4,7 +4,7 @@ import {
  adminUserCommand,apiKeyCommand,ownPasswordCommand,toolGroupsValid,passwordProblem,loginNameValid,
  checkUserList,checkApiKeyList,checkMe,verifyApiKeyApplied,verifyUserReview,userActions,
 } from './public/studio/admins-model.js';
-import {renderAdminsPage,reviewLines} from './public/studio/admins-app.js';
+import {captureForms,localizeRefusal,renderAdminsPage,restoreForms,reviewLines,statusOutcome,withoutPasswords} from './public/studio/admins-app.js';
 
 const self='94fdc146-70ba-4c98-b053-1ddf408a2201';
 const other='94fdc146-70ba-4c98-b053-1ddf408a2202';
@@ -205,4 +205,79 @@ test('applied user changes and own password changes report back so Studio can en
  const kept=await handleStudioAdmins(request(undefined,undefined,'POST',{action:'delete',userId:other,operationId:op,apply:true,confirmationToken:token}),
   new URL('http://127.0.0.1:8091/api/studio-admins/users/change'),{json:reply,fetcher:applied as any,onApplied:()=>{throw new Error('disk');}});
  expect(kept!.status).toBe(200);
+});
+
+const es=(text:string)=>text;
+const en=(_es:string,text:string)=>text;
+
+test('an Unknown status is not reported as not applied, only an explicit Failed or Refused is',()=>{
+ const unknown=statusOutcome('Unknown',es);
+ expect(unknown.message).not.toMatch(/no se aplic/i);
+ expect(unknown.tone).toBe('info');
+ expect(unknown.again).toBe(true);
+ expect(statusOutcome('Unknown',en).message).not.toMatch(/not applied|was not/i);
+ expect(statusOutcome('Unknown',en).message).toContain('check again in a minute');
+ expect(statusOutcome('Unknown',en).message).toContain('did not receive it');
+ expect(statusOutcome('Pending',es).again).toBe(true);
+ expect(statusOutcome('Failed',es)).toMatchObject({tone:'error',message:expect.stringContaining('no se aplicó')});
+ expect(statusOutcome('Refused',es)).toMatchObject({tone:'error',message:expect.stringContaining('no se aplicó')});
+ expect(statusOutcome('Succeeded',es)).toMatchObject({tone:'good'});
+ // Anything unexpected keeps the check button instead of claiming a result.
+ expect(statusOutcome(undefined,es).again).toBe(true);
+});
+
+test('known OpenMU refusals are shown in both languages and unknown ones as received',()=>{
+ const raw='The last enabled Administrator can\'t be demoted or deleted.';
+ expect(localizeRefusal(raw,es)).toContain('último Administrator');
+ expect(localizeRefusal(raw,en)).toBe('It is the last enabled Administrator: it cannot be demoted or deleted.');
+ expect(localizeRefusal('Use 12 to 100 characters for the password.',es)).toBe('La contraseña necesita de 12 a 100 caracteres.');
+ expect(localizeRefusal('The current password is not correct.',es)).toBe('La contraseña actual no es correcta.');
+ expect(localizeRefusal('Something OpenMU added later.',es)).toBe('Something OpenMU added later.');
+ expect(localizeRefusal(undefined,es)).toBe('');
+});
+
+test('Identity password rules known to OpenMU are checked before a review is requested',()=>{
+ // OpenMU keeps only the length rule (12 to 100); digits, case and symbols are not required.
+ expect(passwordProblem('abcdefghijkl','abcdefghijkl')).toBeNull();
+ expect(passwordProblem('shortone','shortone')).toBe('short');
+ expect(passwordProblem('x'.repeat(101),undefined)).toBe('long');
+});
+
+function fakeForm(name:string,fields:Record<string,string>,options:Record<string,string[]>={}){
+ const elements=Object.entries(fields).map(([field,value])=>({name:field,value,tagName:options[field]?'SELECT':'INPUT',options:(options[field]??[]).map(value=>({value}))}));
+ return {dataset:{adminsForm:name},querySelectorAll:()=>elements,elements};
+}
+const fakeRoot=(...forms:any[])=>({querySelectorAll:()=>forms});
+
+test('typed form values survive a redraw; passwords are dropped by withoutPasswords',()=>{
+ const before=fakeRoot(fakeForm('create-user',{loginName:'new.admin',role:'Operator',password:'twelve chars!',confirmation:'twelve chars!'},{role:['Viewer','Operator']}));
+ const saved=captureForms(before);
+ expect(saved['create-user']).toEqual({loginName:'new.admin',role:'Operator',password:'twelve chars!',confirmation:'twelve chars!'});
+ const after=fakeForm('create-user',{loginName:'',role:'Viewer',password:'',confirmation:''},{role:['Viewer','Operator']});
+ restoreForms(fakeRoot(after),saved);
+ expect(after.elements.map(field=>field.value)).toEqual(['new.admin','Operator','twelve chars!','twelve chars!']);
+ const clean=withoutPasswords(saved);
+ expect(JSON.stringify(clean)).not.toContain('twelve');
+ expect(clean['create-user']).toEqual({loginName:'new.admin',role:'Operator'});
+ // An option that no longer exists, or a form that is no longer drawn, is ignored.
+ const changed=fakeForm('create-user',{loginName:'',role:'Viewer'},{role:['Viewer']});
+ restoreForms(fakeRoot(changed),clean);
+ expect(changed.elements.map(field=>field.value)).toEqual(['new.admin','Viewer']);
+ expect(()=>restoreForms(fakeRoot(fakeForm('other',{x:'1'})),clean)).not.toThrow();
+});
+
+test('the original OpenMU links use the port known when the page is drawn, not a fixed one',()=>{
+ const store:Record<string,string>={'studio-brand':JSON.stringify({name:'Mi MU',port:9123})};
+ (globalThis as any).localStorage={getItem:(key:string)=>store[key]??null,setItem:()=>{}};
+ try{
+  const users=checkUserList(userList([user(self,{isSelf:true}),user(other)]));
+  const state={tab:'users',users,keys:null,me:null,loading:false,busy:false,failure:null,accessStatus:0,pending:null,result:null,editor:null,createdKey:null};
+  const page=renderAdminsPage(state,{t:es});
+  expect(page).toContain('href="http://127.0.0.1:9123/users"');
+  expect(page).not.toContain(':8090/users');
+  expect(page).toContain('data-openmu-port');
+  store['studio-brand']=JSON.stringify({name:'Mi MU',port:9200});
+  const me=checkMe({id:self,loginName:'admin1',roles:'Administrator',isBootstrap:false,isTwoFactorEnabled:false,remainingRecoveryCodes:0,lastLoginAt:null,createdAt:'2026-12-01T10:00:00',canChangePassword:true,minimumPasswordLength:12,maximumPasswordLength:100});
+  expect(renderAdminsPage({...state,tab:'me',me},{t:es})).toContain('href="http://127.0.0.1:9200/account/security"');
+ }finally{delete (globalThis as any).localStorage;}
 });

@@ -108,7 +108,7 @@ export function verifyCharacterPreview(result,body,data,language='es'){
  if(!result||typeof result.id!=='string'||!/^[a-f0-9]{48}$/.test(result.id)||typeof result.title!=='string'||!result.title||body.characterName!==data.identity.characterName||body.managementFingerprint!==data.fingerprint)throw new Error('La vista previa no ofrece una confirmación válida para esta ficha.');
  const before=result.before,after=result.after,action={characterStats:'stats',characterStatsReset:'statsReset',characterProgression:'progression',characterSkill:'skill',characterMasterSkill:'masterSkill',characterQuestCancel:'questCancel',characterEvolution:'classEvolution'}[body.action];
  if(!action||before?.id!==data.identity.characterId||after?.id!==data.identity.characterId||!same(before.identity,data.identity)||!same(after.identity,data.identity)||before.managementAction!==action||after.managementAction!==action||before.managementDependenciesFingerprint!==data.fingerprint||after.managementDependenciesFingerprint!==data.fingerprint||!same(before.management,data.snapshot))throw new Error('El estado o destinatario de la vista previa no coincide con la ficha leída. Actualiza.');
- const t=(es,en)=>language==='en'&&advancedCharacterAction(body.action)?en:es;
+ const t=(es,en)=>language==='en'?en:es;
  const expected=clone(data.snapshot),fields={[t('Cuenta','Account')]:data.identity.accountName,[t('Personaje','Character')]:data.identity.characterName};
  if(action==='stats'){
   const valid=statsRequest(data,body.changes);if(!same(valid.changes,body.changes))throw new Error('Los Stats pedidos no son cambios explícitos válidos.');
@@ -142,7 +142,7 @@ export function verifyCharacterPreview(result,body,data,language='es'){
   skillRequest(data,body.payload.skillId,body.payload.operation);const skill=data.skillCatalog.items.find(s=>s.id===body.payload.skillId);
   if(body.payload.operation==='learn')expected.learnedSkills.push({id:null,skillId:skill.id,name:skill.name,number:skill.number,level:0});else expected.learnedSkills=expected.learnedSkills.filter(s=>s.skillId!==skill.id);
   expected.learnedSkills.sort((a,b)=>a.number-b.number||String(a.id).localeCompare(String(b.id)));expected.learnedSkillsTotal=expected.learnedSkills.length;
-  fields['Skill']=skill.name;fields['Cambio']=body.payload.operation==='learn'?'Aprender · Level 0':'Retirar de aprendidas';
+  fields['Skill']=skill.name;fields[t('Cambio','Change')]=body.payload.operation==='learn'?t('Aprender · Level 0','Learn · Level 0'):t('Retirar de aprendidas','Remove from learned Skills');
  }else if(action==='masterSkill'){
   masterSkillRequest(data,body.payload.skillId);
   const skill=data.skillCatalog.items.find(row=>row.id===body.payload.skillId), entry=expected.learnedSkills.find(row=>row.skillId===skill.id);
@@ -182,7 +182,7 @@ export function verifyCharacterPreview(result,body,data,language='es'){
  if(!same(Object.keys(before).sort(),beforeKeys.sort())||!same(Object.keys(after).sort(),afterKeys.sort())||!same(after.requestedValues,action==='stats'?body.changes:action==='statsReset'?statsResetPlan(data).stats:{}))throw new Error('La vista previa contiene operaciones o campos adicionales.');
  if(usesProgression&&(typeof before.progressionDependenciesFingerprint!=='string'||!/^[a-f0-9]{64}$/i.test(before.progressionDependenciesFingerprint)||after.progressionDependenciesFingerprint!==before.progressionDependenciesFingerprint||typeof after.progressionPolicy!=='string'))throw new Error('La vista previa no conserva las dependencias de Progreso.');
  const preserved=['mapId','x','y','accountState','characterStatus'];if(preserved.some(k=>!same(before[k],after[k])))throw new Error('La vista previa alteró posición, cuenta o estado del personaje.');
- if(!advancedCharacterAction(body.action))fields['Operación del servidor']=result.title;
+ if(!advancedCharacterAction(body.action))fields[t('Operación del servidor','Server operation')]=result.title;
  return fields;
 }
 /** Drafts survive harmless UI renders and expire when their character's saved state changes. */

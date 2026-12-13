@@ -7,6 +7,8 @@ import {escapeHistory as esc} from './history-model.js';
 import {worldSummary,pageTotal,recentAccounts,serviceSummary,onlineChart,bannedAccounts,channelSummary} from './home-model.js';
 
 const t=(language,es,en)=>language==='en'?en:es;
+// Only Server 0 is started on purpose: other stopped channels are shown calm, not as an alarm.
+export const channelTone=(row,rows=[row])=>row.state==='Started'?'running':row.state==='Stopped'?(row.id===Math.min(...rows.map(entry=>entry.id))?'stopped':'idle'):'unknown';
 const statusText={running:['En ejecución','Running'],stopped:['Detenido','Stopped'],unknown:['Sin confirmar','Unconfirmed']};
 const serviceNames={game:['Servidor del juego','Game server'],proxy:['Conexión del navegador','Browser bridge'],client:['Cliente web','Web client'],console:['Studio','Studio'],database:['Base de datos','Database']};
 
@@ -18,17 +20,23 @@ async function read(fetcher,path){
  }catch{return {status:0,value:null};}
 }
 
-async function readAccounts(fetcher){
- const items=[];let total=null;
- for(let offset=0;offset<100;offset+=20){
-  const page=await read(fetcher,'/api/accounts?'+new URLSearchParams({q:'',offset:String(offset)}));
-  if(page.status!==200)return offset===0?{status:page.status,total:null,items}:{status:200,total,items};
-  total=pageTotal(page.value);
-  const rows=Array.isArray(page.value?.items)?page.value.items:[];
-  items.push(...rows);
-  if(rows.length<20||total!==null&&items.length>=total)break;
+// OpenMU lists accounts by login name and cannot sort or filter by registration date, so "recent accounts" and "new today"
+// need every account. Reads up to ACCOUNT_PAGES pages of 20 (500 accounts); beyond that the result says it is incomplete.
+export const ACCOUNT_PAGES=25,ACCOUNT_PAGE_SIZE=20;
+export async function readAccounts(fetcher,{pages=ACCOUNT_PAGES}={}){
+ const first=await read(fetcher,'/api/accounts?'+new URLSearchParams({q:'',offset:'0'}));
+ if(first.status!==200)return {status:first.status,total:null,items:[],complete:false};
+ const total=pageTotal(first.value),items=[...(Array.isArray(first.value?.items)?first.value.items:[])];
+ let failed=false;
+ const wanted=total===null?0:Math.min(pages,Math.ceil(total/ACCOUNT_PAGE_SIZE));
+ for(let start=1;start<wanted&&!failed;start+=5){
+  const batch=await Promise.all(Array.from({length:Math.min(5,wanted-start)},(_,index)=>read(fetcher,'/api/accounts?'+new URLSearchParams({q:'',offset:String((start+index)*ACCOUNT_PAGE_SIZE)}))));
+  for(const page of batch){
+   if(page.status!==200){failed=true;continue;}
+   items.push(...(Array.isArray(page.value?.items)?page.value.items:[]));
+  }
  }
- return {status:200,total,items};
+ return {status:200,total,items,complete:!failed&&total!==null&&items.length>=total};
 }
 
 export function mountHome(root,{fetcher=fetch,doc=root.ownerDocument,now=()=>new Date()}={}){
@@ -54,7 +62,7 @@ export function mountHome(root,{fetcher=fetch,doc=root.ownerDocument,now=()=>new
   topbar.textContent='Studio / '+title;
   doc.title='Mi MU Studio · '+title;
   if(state.signIn){content.innerHTML=`<header class="history-heading studio-cover studio-cover-wizard"><div><h1>${title}</h1></div></header>${studioSignInNotice(state.signIn,hostname,l)}`;return;}
-  const world=worldSummary(state.world),services=serviceSummary(state.maintenance),recent=recentAccounts(state.accounts?.items,now());
+  const world=worldSummary(state.world),services=serviceSummary(state.maintenance),recent=recentAccounts(state.accounts?.items,now(),6,{complete:state.accounts?.complete!==false});
   const accounts=state.accounts?.total??null,online=pageTotal(state.online);
   const chart=onlineChart(state.history,{now:now()}),channels=channelSummary(state.channels),bans=bannedAccounts(state.banned,state.temporary,state.ledger);
   const channelState=value=>({Started:l('En marcha','Running'),Stopped:l('Detenido','Stopped'),Starting:l('Iniciando','Starting'),Stopping:l('Deteniendo','Stopping'),Timeout:l('Sin respuesta','Timed out')})[value]??value;
@@ -64,26 +72,27 @@ export function mountHome(root,{fetcher=fetch,doc=root.ownerDocument,now=()=>new
   content.innerHTML=`<header class="history-heading studio-cover studio-cover-wizard home-heading"><div><p class="home-eyebrow">${l('Tu mundo · Season 6','Your world · Season 6')}</p><h1>${l('Bienvenido a Studio','Welcome to Studio')}</h1><p>${l('Lo esencial de tu servidor de un vistazo. Cada cambio se revisa antes de guardarse.','Your server at a glance. Every change is reviewed before it is saved.')}</p></div><button type="button" class="button" data-home-action="refresh" ${state.loading?'disabled':''}>↻ ${l('Actualizar','Refresh')}</button></header>
    ${loading}${failure}
    <section class="home-tiles" aria-label="${l('Estado del servidor','Server status')}">
-    ${tile(l('Conectados ahora','Online now'),fmt(online),l('Sesiones en OpenMU','OpenMU sessions'),'/studio/?section=operations#ops-online-heading')}
-    ${tile(l('Cuentas','Accounts'),fmt(accounts),recent.today?l(recent.today+' nuevas hoy',recent.today+' new today'):l('Ninguna nueva hoy','None new today'),'/studio/')}
+    ${tile(l('Personajes en juego','Characters in game'),fmt(online),l('Dentro del mundo; no cuenta cuentas en la pantalla de personajes','In the world; accounts at the character screen are not counted'),'/studio/?section=operations#ops-online-heading')}
+    ${tile(l('Cuentas','Accounts'),fmt(accounts),recent.complete===false?(recent.today?l('Al menos '+recent.today+' nuevas hoy (lista parcial)','At least '+recent.today+' new today (partial list)'):l('Lista parcial: puede haber nuevas hoy','Partial list: there may be new accounts today')):recent.today?l(recent.today+' nuevas hoy',recent.today+' new today'):l('Ninguna nueva hoy','None new today'),'/studio/')}
     ${tile(l('Tasa de EXP','EXP rate'),world?.experience??'—',world?l('Master EXP '+world.master,'Master EXP '+world.master):'','/studio/world/')}
     ${tile(l('Level máximo','Maximum Level'),world?.maximumLevel??'—',world?.maximumMasterLevel?'+ Master '+world.maximumMasterLevel:'','/studio/world/')}
     ${tile(l('Party','Party'),world?.party?l('Hasta '+world.party,'Up to '+world.party):'—',l('Jugadores por party','Players per party'))}
     ${tile(l('Servicios','Services'),services.total?services.running+' / '+services.total:'—',services.total&&services.running===services.total?l('Todo en marcha','All running'):l('Revisa Operación','Check Operations'),'/studio/?section=operations')}
    </section>
    <div class="home-columns home-health">
-    <section class="home-panel" aria-labelledby="home-online-title"><h2 id="home-online-title">${l('Jugadores en línea · 24 h','Players online · 24 h')}</h2>
-     ${chart.samples>1?`<svg class="home-chart" viewBox="0 0 320 72" preserveAspectRatio="none" role="img" aria-label="${l('Pico de '+chart.peak+' jugadores en 24 horas','Peak of '+chart.peak+' players in 24 hours')}"><path d="${chart.path}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>
-      <p class="home-chart-note">${l('Ahora ','Now ')}<strong>${fmt(online)}</strong> · ${l('pico ','peak ')}<strong>${fmt(chart.peak)}</strong></p>`
-      :`<p class="muted">${l('Studio guarda una muestra cada 5 minutos mientras está abierto. La gráfica aparece con la segunda muestra.','Studio records a sample every 5 minutes while it runs. The chart appears after the second sample.')}</p>`}
+    <section class="home-panel" aria-labelledby="home-online-title"><h2 id="home-online-title">${l('Personajes en juego · 24 h','Characters in game · 24 h')}</h2>
+     ${chart.samples>1?`<svg class="home-chart" viewBox="0 0 320 72" preserveAspectRatio="none" role="img" aria-label="${l('Pico de '+chart.peak+' jugadores en 24 horas','Peak of '+chart.peak+' players in 24 hours')}"><path d="${chart.path}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>
+      <p class="home-chart-note">${l('Ahora ','Now ')}<strong>${fmt(online)}</strong> · ${l('pico ','peak ')}<strong>${fmt(chart.peak)}</strong></p>
+      <p class="muted home-chart-source">${l('Una muestra cada 5 minutos mientras el servidor de Studio está en marcha, aunque esta página esté cerrada.','One sample every 5 minutes while the Studio server runs, even when this page is closed.')}${chart.gaps?' '+l('Los huecos son tramos sin muestras (Studio u OpenMU apagados): no se unen con una línea.','Gaps are stretches without samples (Studio or OpenMU off): they are not joined by a line.'):''}</p>`
+      :`<p class="muted">${l('Studio guarda una muestra cada 5 minutos mientras su servidor está en marcha, aunque esta página esté cerrada. La gráfica aparece con la segunda muestra.','Studio records a sample every 5 minutes while its server runs, even when this page is closed. The chart appears after the second sample.')}</p>`}
     </section>
     <section class="home-panel" aria-labelledby="home-channels-title"><h2 id="home-channels-title">${l('Canales','Channels')}</h2>
-     ${channels.length?`<ul class="home-list">${channels.map(row=>`<li><span>${esc(row.description)}</span><span><span class="ops-state" data-state="${row.state==='Started'?'running':row.state==='Stopped'?'stopped':'unknown'}">${esc(channelState(row.state))}</span>${row.connections!==null?` <small>${fmt(row.connections)}${row.maximum?' / '+fmt(row.maximum):''}</small>`:''}</span></li>`).join('')}</ul>`
+     ${channels.length?`<ul class="home-list">${channels.map(row=>`<li><span>${esc(row.description)}</span><span><span class="ops-state" data-state="${channelTone(row,channels)}"${channelTone(row,channels)==='idle'?` title="${l('Detenido a propósito: solo Server 0 se inicia por defecto','Stopped on purpose: only Server 0 starts by default')}"`:''}>${esc(channelState(row.state))}</span>${row.connections!==null?` <small>${fmt(row.connections)}${row.maximum?' / '+fmt(row.maximum):''}</small>`:''}</span></li>`).join('')}</ul>`
       :`<p class="muted">${state.loading?'…':state.channelsStatus===428?l('Inicia sesión como Administrator en OpenMU para ver los canales.','Sign in to OpenMU as Administrator to see channels.'):l('Sin lectura de canales.','No channel reading.')}</p>`}
      <p class="home-backup"><a class="plain-link" href="/studio/?section=operations">${l('Anuncios y mantenimiento','Announcements and maintenance')} →</a></p>
     </section>
     <section class="home-panel" aria-labelledby="home-bans-title"><h2 id="home-bans-title">${l('Cuentas bloqueadas','Banned accounts')} <span class="muted">${bans.total?fmt(bans.total):''}</span></h2>
-     ${bans.list.length?`<ol class="home-list">${bans.list.slice(0,6).map(row=>`<li><a href="/studio/?${esc(new URLSearchParams({account:row.loginName,accountId:row.id}).toString())}"><strong>${esc(row.loginName)}</strong></a><small>${row.kind==='temporary'?(row.until?l('vence ','ends ')+esc(time(new Date(row.until))):l('temporal sin fecha','temporary, no end date')):l('sin fecha','indefinite')}</small></li>`).join('')}</ol>`
+     ${bans.list.length?`<ol class="home-list">${bans.list.slice(0,6).map(row=>`<li><a href="/studio/?${esc(new URLSearchParams({account:row.loginName,accountId:row.id}).toString())}"><strong>${esc(row.loginName)}</strong></a><small>${row.kind==='temporary'?(row.until?l('vence ','ends ')+esc(time(new Date(row.until)))+(row.pending?' · '+l('pendiente de comprobar','pending check'):''):l('temporal sin fecha','temporary, no end date')):l('sin fecha','indefinite')}</small></li>`).join('')}</ol>`
       :`<p class="muted">${state.loading?'…':state.banned?l('Ninguna cuenta bloqueada.','No banned accounts.'):l('Sin lectura de bloqueos.','No ban reading.')}</p>`}
     </section>
    </div>
@@ -99,6 +108,7 @@ export function mountHome(root,{fetcher=fetch,doc=root.ownerDocument,now=()=>new
      </div></section>
     <section class="home-panel" aria-labelledby="home-recent-title"><h2 id="home-recent-title">${l('Cuentas recientes','Recent accounts')}</h2>
      ${recent.latest.length?`<ol class="home-list">${recent.latest.map(row=>`<li><a href="${row.id?'/studio/?'+esc(new URLSearchParams({account:row.loginName,accountId:row.id}).toString()):'/studio/'}"><strong>${esc(row.loginName)}</strong>${row.state&&row.state!=='Normal'?` <span class="badge">${esc(row.state)}</span>`:''}</a><small>${esc(time(row.registeredAt))}</small></li>`).join('')}</ol>`:`<p class="muted">${state.loading?'…':l('Sin cuentas registradas.','No accounts yet.')}</p>`}
+     ${recent.complete===false?`<p class="muted home-recent-note">${l('OpenMU ordena las cuentas por nombre y no por fecha. Se revisaron '+fmt(state.accounts.items.length)+' de '+fmt(accounts)+' cuentas, así que pueden faltar cuentas nuevas.','OpenMU orders accounts by name, not by date. '+fmt(state.accounts.items.length)+' of '+fmt(accounts)+' accounts were checked, so newer accounts may be missing.')}</p>`:''}
     </section>
     <section class="home-panel" aria-labelledby="home-services-title"><h2 id="home-services-title">${l('Servicios y respaldo','Services and backup')}</h2>
      ${services.services.length?`<ul class="home-list">${services.services.map(row=>`<li><span>${esc(Object.hasOwn(serviceNames,row.id)?t(language,...serviceNames[row.id]):row.label)}</span><span class="ops-state" data-state="${esc(row.status)}">${esc(t(language,...statusText[row.status]))}</span></li>`).join('')}</ul>`:`<p class="muted">${state.loading?'…':l('Sin lectura de servicios.','No service data.')}</p>`}

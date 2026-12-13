@@ -1,6 +1,6 @@
 import {expect,test} from 'bun:test';
 import {globalSearch,searchQuery} from './global-search';
-import {searchEntries} from './public/studio/global-search-model.js';
+import {searchEntries,searchNotice} from './public/studio/global-search-model.js';
 
 const accounts:Record<string,any>={
  qaone:{loginName:'qaone',online:true,characters:[
@@ -31,7 +31,7 @@ test('short queries do not reach OpenMU',async()=>{
 test('finds characters by name, accounts and Items, ranking prefix matches first',async()=>{
  const log:string[]=[];
  const result=await globalSearch('blade',fakeCall(log),items);
- expect(log[0]).toBe('accounts_search:{"text":"blade","offset":0,"limit":8}');
+ expect(log[0]).toBe('accounts_search:{"text":"blade","offset":0,"limit":30}');
  expect(log.filter(entry=>entry.startsWith('accounts_get')).length).toBe(2);
  expect(result.characters.map(c=>c.name)).toEqual(['BladeQa','QaBladeElf']);
  expect(result.characters[0]).toEqual({name:'BladeQa',accountName:'qaone',className:'Blade Knight',level:220,online:true});
@@ -61,4 +61,36 @@ test('rows link to Studio pages with encoded parameters',async()=>{
  expect(rows[4].href).toBe('/studio/definitions/?item=0%2F2');
  expect(searchEntries({characters:[{name:'x'}],items:[{name:'bad',code:'../x'}]})).toEqual([]);
  expect(searchEntries(null)).toEqual([]);
+});
+
+test('a character is found even when its account is far down a long list of login matches',async()=>{
+ // 40 accounts match "qa" by login name; the account that matched only through its character name sorts last.
+ const logins=Array.from({length:40},(_,i)=>({id:'a'+i,loginName:'qa'+String(i).padStart(2,'0'),state:'Normal'}));
+ const hidden={id:'z',loginName:'zzplayer',state:'Normal'};
+ const reads:string[]=[];
+ const call=async(tool:string,args:any)=>{
+  if(tool==='accounts_search')return {items:[...logins.slice(0,29),hidden],total:41};
+  reads.push(args.loginName);
+  return args.loginName==='zzplayer'?{loginName:'zzplayer',online:false,characters:[{name:'QaHunter',characterClass:'Fairy Elf',attributes:[{name:'Level',value:99}]}]}:{loginName:args.loginName,characters:[]};
+ };
+ const result=await globalSearch('qa',call,items);
+ expect(result.characters.map(c=>c.name)).toEqual(['QaHunter']);
+ // accounts matched only by a character name are read first and the reads stay bounded
+ expect(reads[0]).toBe('zzplayer');
+ expect(reads.length).toBe(8);
+ expect(result.charactersComplete).toBe(false);
+ expect(searchNotice(result,'es')).toContain('puede faltar algún personaje');
+});
+
+test('a complete search says nothing; a failed catalog or search is reported, not shown as no results',async()=>{
+ const complete=await globalSearch('blade',fakeCall([]),items);
+ expect(complete.charactersComplete).toBe(true);
+ expect(searchNotice(complete,'es')).toBe('');
+ const noCatalog=await globalSearch('blade',fakeCall([]),async()=>{throw new Error('down');});
+ expect(noCatalog.itemsUnavailable).toBe(true);
+ expect(searchNotice(noCatalog,'en')).toContain('Item catalog did not answer');
+ await expect(globalSearch('blade',async()=>{throw new Error('OpenMU 503');},items)).rejects.toThrow('OpenMU 503');
+ expect(searchNotice(null,'es',503)).toContain('OpenMU no respondió');
+ expect(searchNotice(null,'en',0)).toContain('Search failed');
+ expect(searchNotice(null,'es',428)).toContain('Inicia sesión');
 });

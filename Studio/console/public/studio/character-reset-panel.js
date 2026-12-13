@@ -109,8 +109,8 @@ export function mountCharacterReset(panel,identity,language){
   }catch(error){
    if(cancelled)return;
    if(error.status===428){
-    const host=panel.ownerDocument.defaultView.location.hostname==='localhost'?'localhost':'127.0.0.1';
-    content.innerHTML='<p class="cp-muted">'+t('Usa tu sesión Administrator de OpenMU para consultar Resets.','Use your OpenMU Administrator session to view Resets.')+'</p><a class="button" href="http://'+host+':8090/login" target="_blank" rel="noopener noreferrer">'+t('Abrir acceso de OpenMU','Open OpenMU sign-in')+' ↗</a>';
+    const view=panel.ownerDocument.defaultView,host=view.location.hostname==='localhost'?'localhost':'127.0.0.1',port=Number.isInteger(view.studioOpenMu?.port)?view.studioOpenMu.port:8090;
+    content.innerHTML='<p class="cp-muted">'+t('Usa tu sesión Administrator de OpenMU para consultar Resets.','Use your OpenMU Administrator session to view Resets.')+'</p><a class="button" href="http://'+host+':'+port+'/login" target="_blank" rel="noopener noreferrer">'+t('Abrir acceso de OpenMU','Open OpenMU sign-in')+' ↗</a>';
    }else{
     content.textContent=error.status===409?t('El personaje cambió. Actualiza la ficha.','The character changed. Refresh the profile.')
      :t('No se pudo consultar Resets. Actualiza la ficha.','Reset status could not be loaded. Refresh the profile.');

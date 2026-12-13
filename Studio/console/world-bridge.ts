@@ -73,7 +73,9 @@ export function createWorldBridge(request:Request,fetcher:typeof fetch=fetch){
    }
    if(!response.ok&&tool==='definitions_recipe_edit'){
     const knownRejection=[400,409,423].includes(response.status);
-    const message=knownRejection?'OpenMU rechazó la revisión de la Recipe. Consulta sus valores guardados.':'OpenMU no confirmó la Recipe. Consulta Auditoría antes de repetir.';
+    const refusal=knownRejection?await response.json().catch(()=>null) as {error?:unknown}|null:null;
+    const reason=typeof refusal?.error==='string'&&refusal.error.length<=180?refusal.error.replace(/[\u0000-\u001f\u007f-\u009f]/gu,' ').trim():'';
+    const message=knownRejection?'OpenMU rechazó la revisión de la Recipe. Consulta sus valores guardados.'+(reason?' Motivo de OpenMU: '+reason:''):'OpenMU no confirmó la Recipe. Consulta Auditoría antes de repetir.';
     throw new WorldAccessError(message,knownRejection?(response.status===400?400:409):503);
    }
    if(!response.ok&&tool==='events_schedule_edit'){
@@ -84,6 +86,9 @@ export function createWorldBridge(request:Request,fetcher:typeof fetch=fetch){
     }
     throw new WorldAccessError('OpenMU no confirmó la operación. Comprueba Auditoría antes de repetir.',503);
    }
+   // A review (no apply flag) changes nothing, so a server error there cannot leave an unknown result.
+   if(!response.ok&&route.method==='POST'&&args.apply!==true&&(response.status>=500||response.status===408||response.status===425||response.status===429))throw new WorldAccessError('OpenMU no pudo preparar la revisión. No se cambió nada; vuelve a intentarlo. / OpenMU could not prepare the review. Nothing was changed; try again.',503);
+   if(!response.ok&&route.method==='POST'&&(response.status>=500||response.status===408||response.status===425||response.status===429))throw new WorldAccessError('OpenMU no confirmó si el cambio se aplicó. Comprobar resultado en Auditoría o Historial antes de repetir. / OpenMU did not confirm whether the change was applied. Check the result in Audit or History before repeating.',503);
    if(!response.ok)throw new WorldAccessError(response.status===409?'El mundo cambió o la revisión venció. Vuelve a consultar antes de preparar el cambio.':'OpenMU rechazó este cambio de configuración. Revisa los requisitos y vuelve a consultar.',response.status===409?409:400);
    const result=await response.json() as any;
    if(!result||typeof result!=='object'||Array.isArray(result))throw new Error('Respuesta inválida');

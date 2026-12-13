@@ -108,7 +108,8 @@ export async function openCashShopEditor({target,t,coin,original,onSaved,opener}
    +(state.productId?' · '+t('Opción','Option')+' #'+state.priceSequence:'')+'</p>';
   inputs.innerHTML='<label><input type="checkbox" name="forSale"'+(state.isForSale?' checked':'')+'> '+t('Poner el paquete en venta','Put the package on sale')+'</label>'
    +(state.price===null?'':'<label>'+t(state.isBundle?'Precio del paquete':'Precio de la opción',state.isBundle?'Bundle price':'Option price')+' · '+coin(state.coinType)
-    +'<input type="number" name="price" step="1" min="0" max="2147483647" required value="'+esc(state.price)+'"></label>');
+    +'<input type="number" name="price" step="1" min="0" max="2147483647" required value="'+(state.price<0?'':esc(state.price))+'"></label>'
+    +(state.price<0?'<p class="cash-edit-note">'+t('El precio guardado es negativo, así que OpenMU no ofrece esta opción. Escribe un precio de cero o más para ofrecerla.','The saved price is negative, so OpenMU does not offer this option. Enter a price of zero or more to offer it.')+'</p>':''));
   inputs.hidden=false;
   message.textContent='';
   submit.disabled=false;

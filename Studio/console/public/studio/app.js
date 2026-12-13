@@ -7,7 +7,7 @@ import {openChannelAnnouncement,openChannelRestart,renderChannels} from './chann
 import {bindStudioLanguage,createNavigationState,renderStudioLanguage,sameNavigationIdentity,studioLanguage,STUDIO_LANGUAGE_EVENT} from './navigation-state.js';
 import {itemsInitialTarget,rememberItemsContext,restoreItemsContext,savedItemsContext,legacyItemsContext,discardLegacyItemsContext} from './items-navigation.js';
 import {createOperationRecovery,recoveryMarkup,bindRecoveryPanel,recoveryResolved,discardPreparedPreview} from './operation-recovery.js';
-import {accountStatus,snapshotReadStatus,gearNames,text,allItems,snapshotKey,snapshotStatus,selectedItem,validDestinations,destinationSlot,moveRequest,removeItemRequest,levelRequest,optionKeys,optionValues,defaultOptions,optionCapabilityStatus,validateOptions,optionsRequest,ancientValues,ancientChoices,validateAncient,ancientRequest,creationCapabilitiesMatch,itemRequest,KUNDUN_BATCH_MAXIMUM,kundunBatchEligible,kundunBatchSpace,kundunBatchRequest,createItemDrafts,requiresExcellentSkill,previewFields,createPreviewGate} from './model.js';
+import {accountStatus,snapshotReadStatus,gearNames,text,allItems,snapshotKey,snapshotStatus,selectedItem,validDestinations,destinationSlot,moveRequest,removeItemRequest,optionKeys,optionValues,defaultOptions,optionCapabilityStatus,validateOptions,optionsRequest,ancientValues,ancientChoices,validateAncient,ancientRequest,creationCapabilitiesMatch,itemRequest,KUNDUN_BATCH_MAXIMUM,kundunBatchEligible,kundunBatchSpace,kundunBatchRequest,createItemDrafts,requiresExcellentSkill,previewFields,createPreviewGate} from './model.js';
 import {itemIconMarkup,bindItemIconFallback,inventoryItemPresentation} from '../item-icons.js';
 import {catalogEntries,variantName} from '../item-variants.js';
 import {catalogFilterOptions,filterCatalogEntries} from './item-categories.js';
@@ -26,6 +26,9 @@ let loginSecondFactor=null;
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const state={socketOpen:false,socketQueries:['','','','',''],legacyDiscardReview:false,harmonyOpen:false,harmonyQuery:'',authenticated:false,previewMode:false,authGeneration:0,data:null,catalog:[],catalogError:null,selected:null,view:'character',catalogOpen:false,catalogSize:'comfortable',catalogTrigger:'catalog-trigger-global',catalogScroll:0,deliveryScroll:0,storageScroll:{character:0,vault:0},inspectorScroll:{},inspectorFocus:{},accountsExpanded:true,catalogIdentity:null,previewAction:null,previewLevel:null,previewPayload:null,previewFocus:null,busy:false,query:'',group:'',limit:30,gift:null,giftLevel:0,giftQuantity:'1',giftOptions:defaultOptions(),giftAncient:{setId:null,bonusLevel:0},giftCapabilities:null,giftCapabilitiesLoading:false,giftCapabilitiesError:null,giftCapabilitiesRequest:0,giftVault:false,fenrir:'red',destination:'vault',slot:null,notice:'Consultando OpenMU…',error:false,loadedAt:null,drag:null,uncertainId:null,operation:null,reconciling:false,accountName:null,characterName:null,account:null,accounts:[],accountsQuery:'',accountsOffset:0,accountsTotal:null,accountsLoading:false,accountsError:null,accountLoading:false,characterLoading:false,selectionGeneration:0,accountRequest:0,characterRequest:0,accountsRequest:0};
 bindItemIconFallback(root);
+// Account directory: state filter and the list of active temporary bans.
+state.accountsFilter='';state.temporaryBans=null;state.temporaryBansError=null;
+const accountFilters=['','Normal','Banned','TemporarilyBanned'];
 const icon={person:'♙',items:'▦',vault:'▣',review:'☷',refresh:'↻',arrow:'→',plus:'+',back:'←',info:'ⓘ'};
 const title=item=>{const box=variantName(item);if(box)return box;const name=text(item.name)||'Item';if(item.group===13&&item.number===37||name==='Horn of Fenrir'){const variant=['Gold','Black','Blue'].find(color=>(item.options??[]).some(option=>text(option.name).includes(color+' Fenrir')));return name+(variant?' ('+variant+')':Array.isArray(item.options)?' (Red)':'');}return name+(Number.isInteger(item.currentOptions?.level??item.level)?' +'+(item.currentOptions?.level??item.level):'');};
 const art=item=>itemIconMarkup(inventoryItemPresentation(item,state.catalog).image,'✧');
@@ -106,12 +109,14 @@ function filteredSessionResults(online){
  const count=online.total>online.items.length
   ?uiText(`${rows.length} coincidencias en esta página · ${online.total} sesiones en total`,`${rows.length} matches on this page · ${online.total} sessions in total`)
   :uiText(`${rows.length} de ${online.total} sesiones`,`${rows.length} of ${online.total} sessions`);
- return sessionResults(rows,sessionLabels(),count);
+ // The search box only sees the sessions loaded on this page; say so instead of implying a search of every session.
+ const note=online.total>online.items.length?`<p class="small muted session-scope-note">${uiText(`Esta búsqueda solo revisa las ${online.items.length} sesiones de esta página. Usa Anterior y Siguiente para ver las demás (${online.total} en total).`,`This search only looks at the ${online.items.length} sessions on this page. Use Previous and Next to see the rest (${online.total} in total).`)}</p>`:'';
+ return sessionResults(rows,sessionLabels(),count,note);
 }
-function sessionResults(rows,labels,count){
- if(!rows.length)return `<p class="small muted">${count}</p><p class="ops-empty">${uiText('Ninguna sesión coincide con los filtros.','No sessions match these filters.')}</p>`;
+function sessionResults(rows,labels,count,note=''){
+ if(!rows.length)return `<p class="small muted">${count}</p>${note}<p class="ops-empty">${uiText('Ninguna sesión coincide con los filtros.','No sessions match these filters.')}</p>`;
  const headers=[uiText('Cuenta','Account'),uiText('Personaje','Character'),uiText('Sesión','Session'),'Server',uiText('Mapa (número)','Map (number)'),'Level',uiText('Acción','Action')];
- return `<p class="small muted">${count}</p><div class="ops-table"><table><thead><tr>${headers.map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>{
+ return `<p class="small muted">${count}</p>${note}<div class="ops-table"><table><thead><tr>${headers.map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>{
   const kind=sessionKind(row);
   const link=kind==='playing'&&/^[a-zA-Z0-9]{3,10}$/.test(row.account)&&/^[a-zA-Z0-9]{3,10}$/.test(row.character)
    ?'/studio/?'+new URLSearchParams({account:row.account,name:row.character}):null;
@@ -132,7 +137,9 @@ function operationsMaintenance(value){
  if(value.backups.some(row=>typeof row?.createdAt!=='string'||!Number.isFinite(Date.parse(row.createdAt))))return null;
  return value;
 }
-const originalAdmin='http://'+(typeof location!=='undefined'&&location.hostname==='localhost'?'localhost':'127.0.0.1')+':8090';
+// OpenMU's configured port, read again at every render and click (the session may report it after the page loads).
+const openMuAdmin=()=>'http://'+(typeof location!=='undefined'&&location.hostname==='localhost'?'localhost':'127.0.0.1')+':'+(globalThis.studioOpenMu?.port??8090);
+let originalAdmin=openMuAdmin();
 const adminSections=[
  [['Diagnóstico','Diagnostics'],[
   ['Network Analyzer','/network-analyzer',['Inspecciona conexiones y paquetes del juego.','Inspect game connections and packets.']],
@@ -235,7 +242,7 @@ function renderOperations(openDetails){
  '<p class="small muted">'+uiText('Estado de los procesos locales · ','Local process status · ')+(services?esc(dateLabel(services.checkedAt)):'—')+'</p></section>'+
  renderOperationsDiagnostics(loading)+renderOperationsBackups(services,loading)+'</div>'+
  renderMaintenanceDetails({diagnostics:operationState.diagnostics,services,loading,open:openDetails,exportState:operationState.exportState},{t:uiText,esc,dateLabel,originalAdmin})+
- '<section class="ops-panel" aria-labelledby="ops-online-heading" aria-busy="'+loading+'"><div class="ops-section-head"><div><h2 id="ops-online-heading">'+uiText('Cuentas conectadas','Connected accounts')+'</h2><p class="muted">'+uiText('Sesiones registradas por OpenMU. Online Accounts muestra Offline Helper y Bots cuando están disponibles.','Sessions recorded by OpenMU. Online Accounts shows Offline Helper and Bots when available.')+'</p></div><a href="'+originalAdmin+'/logged-in" class="plain-link">'+uiText('Abrir Online Accounts ↗','Open Online Accounts ↗')+'</a></div>'+
+ '<section class="ops-panel" aria-labelledby="ops-online-heading" aria-busy="'+loading+'"><div class="ops-section-head"><div><h2 id="ops-online-heading">'+uiText('Cuentas conectadas','Connected accounts')+'</h2><p class="muted">'+uiText('Sesiones de jugador registradas por OpenMU. Las sesiones de Offline Helper se listan aparte, en su propio panel.','Player sessions recorded by OpenMU. Offline Helper sessions are listed separately, in their own panel.')+'</p></div><a href="'+originalAdmin+'/logged-in" class="plain-link">'+uiText('Abrir Online Accounts ↗','Open Online Accounts ↗')+'</a></div>'+
  (online?(rows.length?sessionTable(online)+sessionPages(online):'<p class="ops-empty">'+uiText('No hay cuentas conectadas en esta consulta.','No accounts are connected in this snapshot.')+'</p>')
   :'<p class="ops-empty">'+(loading?uiText('Consultando sesiones…','Loading sessions…'):operationState.sessionError?esc(operationState.sessionError.message):uiText('No se pudo consultar la lista de sesiones.','Unable to load sessions.'))
    +(operationState.sessionError?.status===428?' <a href="'+originalAdmin+'/login?returnUrl=logged-in" target="_blank" rel="noopener">'+uiText('Iniciar sesión en OpenMU','Sign in to OpenMU')+' ↗</a>':'')+'</p>')+
@@ -287,6 +294,7 @@ async function loadOperations({fromRefresh=false,offset=operationState.offset}={
  if(operationState.online&&offset>0&&!operationState.online.items.length)await loadOperations({fromRefresh,offset:0});
 }
 function renderOperationsShell(openDetails){
+ if(typeof document!=='undefined')document.title='Mi MU Studio · '+uiText('Operación','Operations');
  return '<section class="studio-shell operations-shell">'+renderStudioSidebar({active:'operations',hostname:typeof location!=='undefined'?location.hostname:undefined,language:uiText('es','en'),navigation:'items'})+renderOperations(openDetails)+'</section>';
 }
 const context=()=>({generation:state.selectionGeneration,identity:identity(),action:state.previewAction,...(state.previewAction==='itemBatch'?{catalog:state.gift?.id,level:state.giftLevel,quantity:giftQuantity(),vault:state.giftVault,options:giftOptions(),ancient:state.giftAncient}:state.previewAction==='item'?{catalog:state.gift?.id,options:giftOptions(),ancient:state.giftAncient,vault:state.giftVault,fenrir:state.fenrir}:state.previewAction==='itemRemove'?{selection:state.selected,payload:state.previewPayload}:['equipment','equipmentAncient','equipmentHarmony','equipmentSockets'].includes(state.previewAction)?{selection:state.selected,options:optionDraft(),ancient:ancientDraft(),harmony:harmonyDraft(),sockets:socketDraft(),payload:state.previewPayload}:{selection:state.selected,destination:state.destination,slot:destinationSlot(state.data,state.selected,state.destination,state.slot)})});
@@ -453,15 +461,27 @@ async function api(path,data){
 }
 async function loadAccounts(){
  if(!state.authenticated||selectionLocked())return;
- const request=++state.accountsRequest,auth=state.authGeneration,q=state.accountsQuery,offset=state.accountsOffset;
- const current=()=>auth===state.authGeneration&&request===state.accountsRequest&&q===state.accountsQuery&&offset===state.accountsOffset;
+ const request=++state.accountsRequest,auth=state.authGeneration,q=state.accountsQuery,offset=state.accountsOffset,filter=state.accountsFilter;
+ const current=()=>auth===state.authGeneration&&request===state.accountsRequest&&q===state.accountsQuery&&offset===state.accountsOffset&&filter===state.accountsFilter;
  state.accounts=[];state.accountsTotal=null;state.accountsLoading=true;state.accountsError=null;render();
  try{
-  const result=await api('accounts?q='+encodeURIComponent(q)+'&offset='+offset);if(!current())return;
+  const result=await api('accounts?q='+encodeURIComponent(q)+'&offset='+offset+(accountFilters.includes(filter)&&filter?'&state='+filter:''));if(!current())return;
   if(!Array.isArray(result.items)||result.items.length>20||!Number.isInteger(result.total)||result.total<0||result.total<result.items.length||result.offset!==offset||result.limit!==20||result.items.some(a=>typeof a?.loginName!=='string'||!a.loginName||typeof a.id!=='string'||!a.id||typeof a.state!=='string')||new Set(result.items.map(a=>a.loginName)).size!==result.items.length||new Set(result.items.map(a=>a.id.toLowerCase())).size!==result.items.length)throw new Error('La lista de cuentas está incompleta o no corresponde a esta página.');
   state.accounts=result.items;state.accountsTotal=result.total;
  }catch(error){if(current()){state.accountsError=error.message;message(error.message,true);}}
  finally{if(current()){state.accountsLoading=false;render();}}
+ loadTemporaryBans();
+}
+/** Active temporary bans (kept by Studio): they are lifted by themselves when they end. */
+async function loadTemporaryBans(){
+ if(!state.authenticated||state.previewMode||operationSection)return;
+ const auth=state.authGeneration;
+ try{
+  const result=await api('temporary-bans');
+  if(auth!==state.authGeneration)return;
+  state.temporaryBans=Array.isArray(result?.items)?result.items.filter(row=>typeof row?.loginName==='string'&&typeof row.accountId==='string'&&Number.isFinite(Date.parse(row.until))).slice(0,50):[];state.temporaryBansError=null;
+ }catch(error){if(auth!==state.authGeneration)return;state.temporaryBans=null;state.temporaryBansError=error.message;}
+ render();
 }
 async function selectAccount(name,{expectedId=null}={}){
  if(!state.authenticated||selectionLocked())return;
@@ -614,9 +634,9 @@ function loginFormHTML(){
 function loginHTML(){return `<main class="login-wrap"><section class="login-panel"><div class="brand-mark">MU</div><h1>${uiText('Entrar a Studio','Sign in to Studio')}</h1><p>${loginSecondFactor?uiText('Tu usuario de OpenMU tiene doble factor. Escribe el código actual de tu app de autenticación, o un código de recuperación.','Your OpenMU user has two-factor authentication. Enter the current code from your authenticator app, or a recovery code.'):uiText('Entra con tu usuario Administrator de OpenMU: abre Studio y OpenMU a la vez. Si OpenMU está caído, usa el acceso local de emergencia de state/local.json.','Sign in with your OpenMU Administrator user to open Studio and OpenMU together. If OpenMU is down, use the local emergency access from state/local.json.')}</p>${loginFormHTML()}<p class="status ${state.error?'error':''}" role="status">${esc(state.notice)}</p></section><p class="credits">${uiText('Basado en','Built with')} <a href="https://github.com/MUnique/OpenMU" target="_blank" rel="noopener noreferrer">OpenMU ↗</a> · ${uiText('sven-n, MUnique y colaboradores','sven-n, MUnique and contributors')}</p></main>`;}
 function equipmentHTML(){
  const rules=state.data?.storageRules;if(!rules)return '';
- return `<section><div class="section-head"><h2>Equipment</h2><span>${state.data.inventory.filter(i=>i.itemSlot<rules.equipmentSlots).length} equipados</span></div><div class="equipment">${Array.from({length:rules.equipmentSlots},(_,slot)=>{
+ return `<section><div class="section-head"><h2>Equipment</h2><span>${state.data.inventory.filter(i=>i.itemSlot<rules.equipmentSlots).length} ${uiText('equipados','equipped')}</span></div><div class="equipment">${Array.from({length:rules.equipmentSlots},(_,slot)=>{
   const item=state.data.inventory.find(i=>i.itemSlot===slot),selection={storage:'inventory',id:item?.id},active=item&&state.selected?.id===item.id;
-  return item?`<button type="button" class="equipment-item ${active?'selected':''}" data-action="select" data-storage="inventory" data-id="${esc(item.id)}" aria-pressed="${!!active}" title="${esc(title(item))}" aria-label="${esc(gearNames[slot]??'Slot '+slot)}: ${esc(title(item))}" draggable="${writable()}">${art(item)}<span class="slot-label">${esc(gearNames[slot]??'Slot '+slot)}</span><span class="item-level">+${esc(item.currentOptions?.level??item.level)}</span><small>${esc(text(item.name))}</small></button>`:`<button type="button" class="equipment-item empty" data-drop-slot="${slot}" data-drop-destination="equipment" data-action="move-cell" aria-label="Equipar en ${esc(gearNames[slot]??'Slot '+slot)}" aria-disabled="${!writable()||!validDestinations(state.data,state.selected,'equipment').includes(slot)}"><span class="empty-glyph">+</span><span>${esc(gearNames[slot]??'Slot '+slot)}</span><small>${uiText('Vacío','Empty')}</small></button>`;
+  return item?`<button type="button" class="equipment-item ${active?'selected':''}" data-action="select" data-storage="inventory" data-id="${esc(item.id)}" aria-pressed="${!!active}" title="${esc(title(item))}" aria-label="${esc(gearNames[slot]??'Slot '+slot)}: ${esc(title(item))}" draggable="${writable()}">${art(item)}<span class="slot-label">${esc(gearNames[slot]??'Slot '+slot)}</span><span class="item-level">+${esc(item.currentOptions?.level??item.level)}</span><small>${esc(text(item.name))}</small></button>`:`<button type="button" class="equipment-item empty" data-drop-slot="${slot}" data-drop-destination="equipment" data-action="move-cell" aria-label="${uiText('Equipar en','Equip in')} ${esc(gearNames[slot]??'Slot '+slot)}" aria-disabled="${!writable()||!validDestinations(state.data,state.selected,'equipment').includes(slot)}"><span class="empty-glyph">+</span><span>${esc(gearNames[slot]??'Slot '+slot)}</span><small>${uiText('Vacío','Empty')}</small></button>`;
  }).join('')}</div><p class="small muted">${uiText('Posiciones y Options guardadas en OpenMU.','Positions and Options saved in OpenMU.')}</p></section>`;
 }
 function storageLevelBadge(item){
@@ -636,7 +656,7 @@ function storageHTML(storage){
 }
 function optionsMarkup(caps,values,{gift=false,draft=false}={}){
  const metadata=optionCapabilityStatus(caps),prefix=gift?'gift':'edit',disabled=writable()&&!giftCapabilitiesBusy(gift)?'':'disabled';
- if(!gift&&caps?.supported!==true)return '<p class="option-help">Este Item no admite edición de Options.</p>';
+ if(!gift&&caps?.supported!==true)return '<p class="option-help">'+uiText('Este Item no admite edición de Options.','This Item does not support Option editing.')+'</p>';
  if(!metadata.ready)return `<p class="option-help">${esc(metadata.message)}</p>`;
  const supported=caps.supported===true,choices=caps.optionLevels??[],excellent=caps.excellent??[];
  return `<section class="item-options-editor" aria-label="${gift?uiText('Options del nuevo Item','New Item Options'):uiText('Editar Options','Edit Options')}" ${gift?'':'data-item-section="options" tabindex="-1"'}><div class="option-section-heading"><h4>${gift?'Options':uiText('Editar Options','Edit Options')}</h4>${draft?'<span class="draft-badge">'+uiText('Borrador local','Local draft')+'</span>':''}</div><div class="option-fields"><label>Level<select data-field="${prefix}-level" aria-label="${gift?uiText('Level de entrega','Delivery Level'):uiText('Level del Item','Item Level')}" ${disabled}>${Array.from({length:caps.maximumLevel+1},(_,n)=>`<option value="${n}" ${values.level===n?'selected':''}>${gift&&variantName(state.gift,n)?esc(variantName(state.gift,n)):'+'+n}</option>`).join('')}</select></label>${supported&&choices.some(n=>n>0)?`<label>Option<select data-field="${prefix}-option" aria-label="${gift?uiText('Option de entrega','Delivery Option'):uiText('Option del Item','Item Option')}" ${disabled}>${choices.map(n=>`<option value="${n}" ${values.optionLevel===n?'selected':''}>${n===0?uiText('Sin Option','No Option'):'Option '+n+(!gift&&optionLevelLabel(selected()?.item?.options,n)?' · '+optionLevelLabel(selected()?.item?.options,n):'')}</option>`).join('')}</select></label>`:''}</div>${supported&&(caps.skill||caps.luck)?`<div class="option-checkboxes">${[['skill','Skill'],['luck','Luck']].filter(([key])=>caps[key]).map(([key,label])=>`<label><input type="checkbox" data-field="${prefix}-${key}" ${values[key]?'checked':''} ${disabled}> ${label}</label>`).join('')}</div>`:''}${supported&&excellent.length?`<fieldset class="excellent-options" ${disabled}><legend>Excellent Options</legend>${excellent.map(o=>`<label><input type="checkbox" data-field="${prefix}-excellent" value="${o.mask}" ${(values.excellentOptions&o.mask)!==0?'checked':''}> <span title="${esc(text(o.name))}">${esc(friendlyOption(text(o.name)).label)}</span></label>`).join('')}</fieldset>`:''}${requiresExcellentSkill(caps)&&excellent.length?'<p class="option-help">'+uiText('Estas Excellent Options requieren Skill.','These Excellent Options require Skill.')+'</p>':''}${!caps.skill||!caps.luck||!excellent.length||!supported?`<p class="option-help">${[!caps.skill?uiText('Skill no disponible.','Skill unavailable.'):'',!caps.luck?uiText('Luck no disponible.','Luck unavailable.'):'',!excellent.length?uiText('Este Item no ofrece Excellent Options.','This Item has no Excellent Options.'):'',!supported?uiText('Este Item sólo permite el Level indicado.','This Item supports only the displayed Level.'):''].filter(Boolean).join(' ')}</p>`:''}${!gift?`<button type="button" class="button primary full" data-action="prepare-options" ${writable()&&draft?'':'disabled'}>${uiText('Revisar Options','Review Options')}</button>${draft?'<button type="button" class="button ghost full" data-action="discard-options">'+uiText('Descartar borrador de Options','Discard Options draft')+'</button>':''}`:''}</section>`;
@@ -654,7 +674,7 @@ function ancientMarkup(item,{gift=false}={}){
  let valid=false;try{validateAncient(caps,values,{creation:gift});valid=true;}catch{}
  return `<section class="item-ancient-editor" aria-label="${gift?uiText('Ancient del nuevo Item','New Item Ancient'):uiText('Editar Ancient','Edit Ancient')}" ${gift?'':'data-item-section="ancient" tabindex="-1"'}><div class="option-section-heading"><h4>Ancient</h4>${draft?'<span class="draft-badge">'+uiText('Borrador local','Local draft')+'</span>':''}</div>${!gift?`<p class="option-help">${uiText('Actual','Current')}: ${esc((advanced?.ancientSets??[]).map(s=>text(s.name)).join(' · ')||uiText('Sin Ancient','No Ancient'))} · Bonus ${esc((advanced?.ancientBonusOptions??[]).map(o=>text(o.name)+' · Level '+o.level).join(' · ')||uiText('Sin Bonus','No Bonus'))}</p>`:''}${available?`<label>Ancient set<select data-field="${prefix}-ancient-set" aria-label="${gift?uiText('Ancient set de entrega','Delivery Ancient set'):uiText('Ancient set del Item','Item Ancient set')}" ${disabled}><option value="" ${values?.setId===null?'selected':''}>${gift?uiText('Sin Ancient','No Ancient'):uiText('Elige un set Ancient','Choose an Ancient set')}</option>${choices.map(set=>`<option value="${esc(set.setId)}" ${values?.setId===set.setId?'selected':''}>${esc(text(set.name))}</option>`).join('')}</select></label>${choice?`<label>Ancient Bonus<select data-field="${prefix}-ancient-bonus" aria-label="Ancient Bonus ${gift?uiText('de entrega','for delivery'):uiText('del Item','for this Item')}" ${disabled}>${choice.bonusLevels.map(level=>`<option value="${level}" ${values.bonusLevel===level?'selected':''}>${level===0?uiText('Sin Bonus adicional','No additional Bonus'):'Level '+level}</option>`).join('')}</select></label>${choice.bonusName?`<p class="option-help">Bonus: ${esc(text(choice.bonusName))}</p>`:''}`:''}${!gift?`<button type="button" class="button full" data-action="prepare-ancient" ${writable()&&draft&&valid&&values?.setId?'':'disabled'}>${uiText('Revisar Ancient','Review Ancient')}</button>`:''}`:`<p class="option-help">${esc(ancientReason(caps))}</p>`}${!gift&&caps?.ancientCanClear?`<button type="button" class="button full" data-action="clear-ancient" ${controlDisabled()}>${uiText('Revisar quitar Ancient','Review Ancient removal')}</button>`:''}${draft?'<button type="button" class="button ghost full" data-action="discard-ancient">'+uiText('Descartar borrador de Ancient','Discard Ancient draft')+'</button>':''}<p class="option-help">${gift?uiText('Ancient se incluye en la misma revisión de entrega.','Ancient is part of the delivery review.'):uiText('Ancient se revisa por separado de las Options normales, usando el Level guardado.','Review Ancient separately using the saved Item Level.')}</p></section>`;
 }
-function advancedReadonlyHTML(item){return `<details class="advanced-readonly"><summary>${uiText('Sockets · Estado actual','Sockets · Saved state')}</summary><p>Consulta los Seeds y el Socket Bonus guardados. El editor amplio revisa los cambios por separado.</p><p>Guardian 380 y Bonuses de paquete · Sólo consulta.</p><p>Sockets: ${esc(item?.advancedOptions?.socketCount??item?.socketCount??'Sin datos de cantidad')}</p><ul>${['socketOptions','socketBonusOptions'].flatMap(key=>(item?.advancedOptions?.[key]??[]).map(o=>`<li>${esc(text(o.name)||key)}${Number.isInteger(o.level)?' · Level '+o.level:''}</li>`)).join('')||'<li>Sin Seeds ni Socket Bonus en esta lectura.</li>'}</ul></details>`;}
+function advancedReadonlyHTML(item){return `<details class="advanced-readonly"><summary>${uiText('Sockets · Estado actual','Sockets · Saved state')}</summary><p>${uiText('Consulta los Seeds y el Socket Bonus guardados. El editor amplio revisa los cambios por separado.','View the saved Seeds and Socket Bonus. The full editor reviews changes separately.')}</p><p>${uiText('Guardian 380 y Bonuses de paquete · Sólo consulta.','Guardian 380 and package Bonuses · Read only.')}</p><p>Sockets: ${esc(item?.advancedOptions?.socketCount??item?.socketCount??uiText('Sin datos de cantidad','No count available'))}</p><ul>${['socketOptions','socketBonusOptions'].flatMap(key=>(item?.advancedOptions?.[key]??[]).map(o=>`<li>${esc(text(o.name)||key)}${Number.isInteger(o.level)?' · Level '+o.level:''}</li>`)).join('')||'<li>'+uiText('Sin Seeds ni Socket Bonus en esta lectura.','No Seeds or Socket Bonus in this reading.')+'</li>'}</ul></details>`;}
 function socketEditable(){const status=socketStatus(socketContext());return writable()&&status.ready&&(status.canEdit||status.canClear);}
 function socketsMarkup(){const current=socketContext();if(!state.socketOpen||!current)return '';const locked=!socketEditable();return `<fieldset class="socket-lock" style="border:0;padding:0;margin:0;min-width:0" ${locked?'disabled':''}>${locked?'<legend><button type="button" class="button" data-socket-action="close">'+uiText('Cerrar editor','Close editor')+'</button></legend>':''}${socketPanel(current,socketDraft(),{queries:state.socketQueries,closable:!locked,readOnly:locked,language:uiText('es','en')})}</fieldset>`;}
 function harmonyMarkup(){
@@ -672,9 +692,9 @@ function inspectorHTML(){
  };
  const equipped=storage==='inventory'&&item.itemSlot<state.data.storageRules.equipmentSlots;
  const quickActions=[
-  ...(!equipped&&destinations.equipment.length?[['equipment','Equipar']]:[]),
-  ...(equipped||storage==='vault'?[['inventory',equipped?'Desequipar':'Llevar a Inventory']]:[]),
-  ...(storage==='inventory'&&state.data.vault!==null?[['vault','Guardar en Vault']]:[]),
+  ...(!equipped&&destinations.equipment.length?[['equipment',uiText('Equipar','Equip')]]:[]),
+  ...(equipped||storage==='vault'?[['inventory',equipped?uiText('Desequipar','Unequip'):uiText('Llevar a Inventory','Move to Inventory')]]:[]),
+  ...(storage==='inventory'&&state.data.vault!==null?[['vault',uiText('Guardar en Vault','Store in Vault')]]:[]),
  ];
  const slots=destinations[state.destination]??[],chosenSlot=slots.includes(state.slot)?state.slot:slots[0];
  const options=[...(item.currentOptions?.skill||item.hasSkill?[{label:uiText('Skill del Item','Item Skill'),kind:'skill',raw:'Skill'}]:[]),...(item.options??[]).filter(o=>text(o.name)).map(o=>friendlyOption(text(o.name),o.level))].sort((a,b)=>optionOrder.indexOf(a.kind)-optionOrder.indexOf(b.kind));
@@ -683,12 +703,12 @@ function inspectorHTML(){
  const storedSets=storedAncientGroups(state.data,item);
  return `<aside class="inspector item-inspector">
   <div class="inspector-head">${uiText('Detalle del Item','Item details')}<span>${storage==='vault'?'Vault':equipped?'Equipment':'Inventory'}</span></div>
-  <div class="inspector-body item-inspector-body" data-owner="${esc(inspectorOwner(entry))}" data-recipient="${esc(catalogOwner())}" role="region" aria-label="Detalles y edición de ${esc(title(item))}" tabindex="0">
+  <div class="inspector-body item-inspector-body" data-owner="${esc(inspectorOwner(entry))}" data-recipient="${esc(catalogOwner())}" role="region" aria-label="${uiText('Detalles y edición de','Details and editing for')} ${esc(title(item))}" tabindex="0">
    <div class="item-summary">
     <div class="large-art">${art(item)}</div>
     <div><h3>${esc(title(item))}</h3><p class="item-location">${esc(currentPlace(entry))}</p><p class="item-facts">Durability ${esc(item.durability??'—')} · ${esc(item.width)} × ${esc(item.height)}</p></div>
    </div>
-   <div class="item-action-bar" role="group" aria-label="Acciones del Item">
+   <div class="item-action-bar" role="group" aria-label="${uiText('Acciones del Item','Item actions')}">
     ${quickActions.map(([destination,label])=>`<button type="button" class="button" data-action="quick-move" data-destination="${destination}" ${writable()&&destinations[destination].length?'':'disabled'}>${label}</button>`).join('')}
     ${itemControls.filter(([id])=>id!=='options'||caps?.supported===true&&optionCapabilityStatus(caps).ready).map(([id,label])=>`<button type="button" class="button" data-action="item-section" data-section="${id}">${label}</button>`).join('')}
     <button type="button" class="button" data-socket-action="open" aria-expanded="${state.socketOpen}">${editableSockets?uiText('Editar Sockets','Edit Sockets'):uiText('Consultar Sockets','View Sockets')} · ${esc(socketCount)}</button>
@@ -698,13 +718,13 @@ function inspectorHTML(){
     <p class="small muted">${uiText('El Item se elimina de forma permanente. Debes tener una sesión Administrator en OpenMU.','This permanently deletes the item. You need an Administrator session in OpenMU.')}</p>
     <div><button type="button" class="button item-removal-button" data-action="prepare-removal" ${controlDisabled()}>${uiText('Revisar retirada','Review removal')}</button> <a class="plain-link" href="${originalAdmin}/login" target="_blank" rel="noopener">${uiText('Acceso OpenMU','OpenMU sign-in')} ↗</a></div>
    </details>
-   ${options.length?`<details class="options" open><summary>Options guardadas · ${options.length}</summary><ul class="mu-options">${options.map(o=>`<li class="mu-option mu-option-${o.kind}" title="${esc(o.raw)}">${esc(o.label)}</li>`).join('')}</ul></details>`:''}
+   ${options.length?`<details class="options" open><summary>${uiText('Options guardadas','Saved Options')} · ${options.length}</summary><ul class="mu-options">${options.map(o=>`<li class="mu-option mu-option-${o.kind}" title="${esc(o.raw)}">${esc(o.label)}</li>`).join('')}</ul></details>`:''}
    <div class="move-controls">
     <h4>${uiText('Mover a una casilla','Move to a slot')}</h4>
-    <div class="move-fields"><label>Destino<select data-field="destination" aria-label="Destino del movimiento" ${controlDisabled()}>${[['inventory','Inventory'],['equipment','Equipment'],['vault','Vault']].map(([value,label])=>`<option value="${value}" ${state.destination===value?'selected':''} ${destinations[value].length||state.destination===value?'':'disabled'}>${label}</option>`).join('')}</select></label>
-    <label>Casilla<select data-field="slot" aria-label="Casilla de destino" ${writable()&&slots.length?'':'disabled'}>${slots.length?slots.map(slot=>`<option value="${slot}" ${chosenSlot===slot?'selected':''}>${state.destination==='equipment'?(gearNames[slot]??'Slot '+slot):slot}</option>`).join(''):'<option value="">Ninguna</option>'}</select></label></div>
-    <button type="button" class="button full" data-action="prepare-move" ${!writable()||!slots.length?'disabled':''}>Revisar movimiento</button>
-    <p class="small muted">También puedes arrastrar el Item a una casilla libre y revisar el destino.</p>
+    <div class="move-fields"><label>${uiText('Destino','Destination')}<select data-field="destination" aria-label="${uiText('Destino del movimiento','Move destination')}" ${controlDisabled()}>${[['inventory','Inventory'],['equipment','Equipment'],['vault','Vault']].map(([value,label])=>`<option value="${value}" ${state.destination===value?'selected':''} ${destinations[value].length||state.destination===value?'':'disabled'}>${label}</option>`).join('')}</select></label>
+    <label>${uiText('Casilla','Slot')}<select data-field="slot" aria-label="${uiText('Casilla de destino','Destination slot')}" ${writable()&&slots.length?'':'disabled'}>${slots.length?slots.map(slot=>`<option value="${slot}" ${chosenSlot===slot?'selected':''}>${state.destination==='equipment'?(gearNames[slot]??'Slot '+slot):slot}</option>`).join(''):'<option value="">'+uiText('Ninguna','None')+'</option>'}</select></label></div>
+    <button type="button" class="button full" data-action="prepare-move" ${!writable()||!slots.length?'disabled':''}>${uiText('Revisar movimiento','Review move')}</button>
+    <p class="small muted">${uiText('También puedes arrastrar el Item a una casilla libre y revisar el destino.','You can also drag the Item to a free slot and review the destination.')}</p>
    </div>
    ${optionsMarkup(caps,optionDraft(),{draft:itemDrafts.has(identity(),entry)})}${ancientMarkup(item)}
    ${storedSets.map(set=>`<button class="button full" type="button" data-action="open-ancient-overview" data-set-id="${esc(set.id)}">${uiText('Ver piezas','View pieces')} · ${esc(set.name||set.id)}</button>`).join('')}
@@ -724,7 +744,7 @@ function catalogResults(){
   const active=state.gift?.id===item.id&&(item.key===item.id||state.giftLevel===item.defaultLevel);
   const label=esc(item.displayName);
   return `<button type="button" class="catalog-item ${active?'selected':''}" data-action="gift-select" data-id="${esc(item.key)}" title="${label}" aria-label="${uiText('Elegir','Choose')} ${label}" aria-pressed="${active}">${art(item)}<strong>${label}</strong><span>${item.width}×${item.height}</span></button>`;
- }).join('')||'<p class="empty-state">Sin resultados.</p>'}</div>${matches.length>state.limit?'<button class="button full" type="button" data-action="catalog-more">Mostrar más</button>':''}`;
+ }).join('')||'<p class="empty-state">'+uiText('Sin resultados.','No results.')+'</p>'}</div>${matches.length>state.limit?'<button class="button full" type="button" data-action="catalog-more">'+uiText('Mostrar más','Show more')+'</button>':''}`;
 }
 function giftBatchMarkup(){
  if(!batchEligible())return '';
@@ -785,8 +805,9 @@ function accountDetailsHTML(account,locked){
   ${account.characters.length===100?'<p class="small muted">'+uiText('Se muestran hasta 100 personajes.','Showing up to 100 characters.')+'</p>':''}
   <div class="account-management">
    <h4>${uiText('Administrar cuenta','Manage account')}</h4>
+   ${!targetState?'<p class="small muted account-restricted-note" role="note">'+uiText('Studio no gestiona cuentas Game Master ni Espectador: OpenMU rechaza bloquearlas o cambiar su contraseña desde aquí. Hazlo en la página de cuentas de OpenMU.','Studio does not manage Game Master or Spectator accounts: OpenMU refuses to ban them or change their password from here. Use the OpenMU account page.')+' <a class="plain-link" href="'+esc(originalAdmin)+'/accounts" target="_blank" rel="noopener">'+uiText('Abrir Accounts en OpenMU','Open Accounts in OpenMU')+' ↗</a></p>':''}
    ${canManage&&targetState?'<div class="account-detail-links"><button type="button" class="button" data-action="account-password" '+(locked?'disabled':'')+'>'+uiText('Restablecer contraseña','Reset password')+'</button>'+(targetState==='Banned'?'<button type="button" class="button" data-action="account-temporary-ban" '+(locked?'disabled':'')+'>'+uiText('Bloqueo temporal','Temporary ban')+'</button>':'')+'<button type="button" class="button" data-action="account-state" '+(locked?'disabled':'')+'>'+(targetState==='Banned'?uiText('Bloquear sin fecha','Ban indefinitely'):uiText('Reactivar cuenta','Unban account'))+'</button></div>':''}
-   ${account.online?'<p class="small muted">'+uiText('Para bloquear la cuenta o cambiar su contraseña, primero cierra su conexión de juego.','To ban the account or change its password, first close its game connection.')+'</p>'+(state.previewMode?'':'<div class="account-detail-links"><button type="button" class="button" data-action="account-disconnect-here" '+(locked?'disabled':'')+'>'+uiText('Cerrar conexión','Disconnect client')+'</button></div>'):''}
+   ${account.online?'<p class="small muted">'+uiText('Para bloquear la cuenta o cambiar su contraseña, primero cierra su conexión de juego.','To ban the account or change its password, first close its game connection.')+'</p>'+(state.previewMode?'':'<div class="account-detail-links"><button type="button" class="button" data-action="account-disconnect-here" '+(locked?'disabled':'')+'>'+uiText('Cerrar conexión','Disconnect client')+'</button>'+(account.state==='Normal'&&/^[A-Za-z0-9]{3,10}$/.test(account.loginName)?'<button type="button" class="button" data-action="account-disconnect-ban" '+(locked?'disabled':'')+'>'+uiText('Desconectar y bloquear','Disconnect and ban')+'</button><button type="button" class="button" data-action="account-disconnect-temp-ban" '+(locked?'disabled':'')+'>'+uiText('Desconectar y bloqueo temporal','Disconnect and temporary ban')+'</button>':'')+'</div>'):''}
    <div class="account-detail-links"><a class="plain-link" data-studio-navigation href="${esc('/studio/activity/?'+new URLSearchParams({account:account.loginName}))}">${uiText('Ver actividad','View activity')} →</a><a class="plain-link" href="/studio/?section=operations#ops-online-heading">${uiText('Ver sesiones en Studio','View sessions in Studio')} →</a>${account.id?`<a class="plain-link" data-studio-navigation href="${esc('/studio/cash-shop/?'+new URLSearchParams({view:'balances',account:account.loginName,accountId:account.id}))}">${uiText('Ver monedas de Cash Shop','View Cash Shop currencies')} →</a>`:''}<a class="plain-link" href="${originalAdmin}/accounts" target="_blank" rel="noopener">${uiText('Abrir Accounts en OpenMU','Open Accounts in OpenMU')} ↗</a></div>
   </div>
  </div>`;
@@ -802,9 +823,16 @@ function accountRowHTML(row,account,locked){
  const countLabel=count===1?uiText('1 personaje','1 character'):
   `${count===100?'100+':count} ${uiText('personajes','characters')}`;
  return `<button type="button" class="account-row${selected?' selected':''}" data-action="select-account" data-account="${esc(row.loginName)}" data-account-id="${esc(row.id)}" aria-pressed="${selected}" ${locked?'disabled':''}>
-  <span class="account-row-name"><strong>${esc(row.loginName)}</strong>${known?'<small>'+esc(countLabel)+'</small>':''}</span>
+  <span class="account-row-name"><strong>${esc(row.loginName)}</strong>${!state.previewMode&&typeof (row.eMail??row.email)==='string'&&(row.eMail??row.email)?'<small class="account-row-mail">'+esc(row.eMail??row.email)+'</small>':''}${known?'<small>'+esc(countLabel)+'</small>':''}</span>
   ${accountStateMarkup(row.state)}<span class="account-row-arrow" aria-hidden="true">›</span>
  </button>`;
+}
+function temporaryBansHTML(locked){
+ if(state.previewMode)return '';
+ if(state.temporaryBansError)return '<p class="small muted account-temp-bans">'+uiText('No se pudo leer la lista de bloqueos temporales: ','Could not read the temporary bans: ')+esc(state.temporaryBansError)+'</p>';
+ const rows=state.temporaryBans;
+ if(!rows)return '';
+ return `<details class="account-temp-bans" ${rows.length?'open':''}><summary>${uiText('Bloqueos temporales activos','Active temporary bans')} · ${rows.filter(row=>row.confirmed!==false).length}${rows.some(row=>row.confirmed===false)?' + '+rows.filter(row=>row.confirmed===false).length+' '+uiText('pendiente de comprobar','pending check'):''}</summary>${rows.length?'<ul class="ops-list">'+rows.map(row=>`<li><button type="button" class="button ghost" data-action="select-account" data-account="${esc(row.loginName)}" data-account-id="${esc(row.accountId)}" ${locked?'disabled':''}>${esc(row.loginName)}</button><span>${uiText('Hasta el ','Until ')}${esc(dateLabel(row.until))}${row.confirmed===false?' · '+uiText('pendiente de comprobar','pending check'):''}${row.lastError?' · '+uiText('último intento fallido','last attempt failed'):''}</span></li>`).join('')+'</ul>':'<p class="small muted">'+uiText('No hay bloqueos temporales activos.','There are no active temporary bans.')+'</p>'}</details>`;
 }
 function accountsHTML(){
  const locked=selectionLocked(),account=state.account;
@@ -821,8 +849,10 @@ function accountsHTML(){
     <button id="account-list-refresh" type="button" class="button ghost" data-action="refresh-accounts" ${locked?'disabled':''}>${uiText('Actualizar','Refresh')}</button>
    </div>
    <form id="account-search-form" class="account-search" role="search"><input id="account-search" name="query" type="search" maxlength="60" placeholder="${uiText('Cuenta, correo o personaje…','Account, email or character…')}" aria-label="${uiText('Buscar cuenta','Find an account')}" aria-describedby="account-result-summary" value="${esc(accountsSearchValue??state.accountsQuery)}" ${locked?'disabled':''}><button id="account-search-submit" type="submit" class="button" ${locked?'disabled':''}>${uiText('Buscar','Search')}</button>${state.accountsQuery?`<button id="account-search-clear" type="button" class="button ghost" data-action="all-accounts" ${locked?'disabled':''}>${uiText('Quitar búsqueda','Clear search')}</button>`:''}</form>
+   <label class="account-filter">${uiText('Estado','State')}<select id="account-state-filter" data-account-filter aria-label="${uiText('Filtrar por estado','Filter by state')}" ${locked?'disabled':''}>${accountFilters.map(value=>`<option value="${value}" ${value===state.accountsFilter?'selected':''}>${value?accountStateLabel(value):uiText('Todas','All')}</option>`).join('')}</select></label>
    <div id="account-list" class="account-list" role="region" aria-label="${uiText('Resultados de cuentas','Account results')}" aria-describedby="account-result-summary" aria-busy="${state.accountsLoading}" data-page-read="${state.accountsRequest}" tabindex="-1">${state.accountsLoading?'<p class="empty-state">'+uiText('Buscando cuentas…','Loading accounts…')+'</p>':state.accountsError?'<p class="empty-state error">'+esc(state.accountsError)+'</p>':state.accounts.map(row=>accountRowHTML(row,account,locked)).join('')||'<p class="empty-state">'+empty+'</p>'}</div>
    <div class="account-pagination"><span id="account-result-summary" role="status">${esc(range)}${state.accountsQuery?' · «'+esc(state.accountsQuery)+'»':''}</span>${paged?`<button id="account-prev" class="button" type="button" data-action="accounts-prev" ${locked||state.accountsLoading||state.accountsOffset===0?'disabled':''}>← ${uiText('Anterior','Previous')}</button><button id="account-next" class="button" type="button" data-action="accounts-next" ${locked||state.accountsLoading||state.accountsTotal===null||state.accountsOffset+20>=state.accountsTotal?'disabled':''}>${uiText('Siguiente','Next')} →</button>`:''}</div>
+   ${temporaryBansHTML(locked)}
   </div>
   <section class="character-directory" lang="${uiText('es','en')}" aria-labelledby="account-detail-heading">
    <div class="account-panel-heading"><h2 id="account-detail-heading">${uiText('Ficha de cuenta','Account profile')}</h2>${state.accountName?`<button id="selection-back" type="button" class="button ghost" data-action="back-accounts" ${locked?'disabled':''}>${uiText('Volver a cuentas','Back to accounts')}</button>`:''}</div>
@@ -861,6 +891,7 @@ function storageTabsHTML(data){
 }
 function legacyItemsMarkup(){if(!navigation||!legacyItemsContext(navigation))return '';return '<section class="availability warning" aria-label="Borrador de Items anterior"><p>Borrador anterior conservado, no aplicado. Sigue disponible en la versión anterior de Items y cuenta en el espacio de esta pestaña.</p>'+(state.legacyDiscardReview?'<p>¿Descartar sólo el contexto anterior de Items? No cambia el juego ni los borradores actuales.</p><button class="button" type="button" data-action="legacy-items-confirm">Sí, descartar contexto anterior</button><button class="button" type="button" data-action="legacy-items-cancel">Conservarlo</button>':'<button class="button" type="button" data-action="legacy-items-review">Revisar descarte del contexto anterior</button>')+'</section>';}
 function render(){
+ originalAdmin=openMuAdmin();
  const active=document.activeElement,focused=active&&root.contains(active)?active.dataset:null,previousInspector=root.querySelector('.item-inspector-body'),currentOwner=selected()?inspectorOwner(selected()):null,editFocus=focused?.field?.startsWith('edit-');
  const accountList=operationSection?null:root.querySelector('#account-list');
  const accountScroll=accountList?.dataset.pageRead===String(state.accountsRequest)?accountList.scrollTop:0;
@@ -932,33 +963,34 @@ root.addEventListener('submit',event=>{
   rememberLoginNotice(result);
   if(auth!==state.authGeneration)return;if(typeof location!=='undefined'&&location.pathname==='/studio/'&&!location.search){location.assign('/studio/home/');return;}state.busy=false;await boot();}finally{if(auth===state.authGeneration){state.busy=false;render();}}});
 });
-root.addEventListener('click',event=>{const button=event.target.closest('[data-action]');if(!button||button.disabled||gate.applying)return;action(async()=>{
+root.addEventListener('click',event=>{const button=event.target.closest('[data-action]');if(!button||button.disabled||gate.applying)return;originalAdmin=openMuAdmin();action(async()=>{
  const name=button.dataset.action;if(['legacy-items-review','legacy-items-cancel','legacy-items-confirm'].includes(name)){if(selectionLocked())return;if(name==='legacy-items-confirm'){if(!state.legacyDiscardReview||!discardLegacyItemsContext(navigation))throw Error('No se pudo descartar el contexto anterior. Sigue conservado.');state.legacyDiscardReview=false;message('Contexto anterior de Items descartado. Los borradores actuales y el juego se conservan.');}else state.legacyDiscardReview=name==='legacy-items-review';render();return;}if(name==='apply'){await apply();return;}if(name==='cancel-preview'){cancelPreview();return;}
- if(['account-create','account-password','account-disconnect','account-state','account-temporary-ban','account-disconnect-here'].includes(name)){
+ if(['account-create','account-password','account-disconnect','account-state','account-temporary-ban','account-disconnect-here','account-disconnect-ban','account-disconnect-temp-ban'].includes(name)){
   if(state.previewMode||selectionLocked())return;
   // These changes go through OpenMU's Administrator session: ask for it before the form, not after.
   if(globalThis.studioOpenMu?.connected===false){globalThis.studioOpenMu.prompt(uiText('Conecta OpenMU para gestionar cuentas. Después vuelve a pulsar el botón.','Connect OpenMU to manage accounts. Then select the button again.'));return;}
-  const temporaryBan=name==='account-temporary-ban',here=name==='account-disconnect-here';
-  const type=temporaryBan?'state':here?'disconnect':name.slice('account-'.length),auth=state.authGeneration;
+  const composite=name==='account-disconnect-ban'||name==='account-disconnect-temp-ban',temporaryBan=name==='account-temporary-ban'||name==='account-disconnect-temp-ban',here=name==='account-disconnect-here'||composite;
+  const type=composite?'disconnectBan':temporaryBan?'state':here?'disconnect':name.slice('account-'.length),auth=state.authGeneration;
   const offlineAction=type==='password'||type==='state';
   let account=offlineAction?state.account:null,connection=null;
-  if(type==='disconnect'){
+  if(type==='disconnect'||type==='disconnectBan'){
    connection=here?await findConnection(state.account?.loginName):operationState.online?.items.find(row=>row.generation===button.dataset.generation);
    if(auth!==state.authGeneration)return;
    if(here&&connection&&connection.accountId?.toLowerCase()!==state.account?.id?.toLowerCase())connection=null;
    if(!connection?.accountId||!connection.generation||connection.kind==='unavailable')throw Error(uiText('La sesión cambió. Actualiza la lista.','The session changed. Refresh the list.'));
    account={id:connection.accountId,loginName:connection.account};
+   if(type==='disconnectBan'&&state.account?.state!=='Normal')return;
   }
   if(auth!==state.authGeneration||offlineAction&&(!account||account.online||!moderationTarget(account.state)))return;
   if(temporaryBan&&account.state!=='Normal')return;
-  const targetState=type==='state'?temporaryBan?'TemporarilyBanned':moderationTarget(account.state):null;
-  openAccountAction({action:type,loginName:account?.loginName,accountId:account?.id,serverId:connection?.serverId,generation:connection?.generation,characterName:connection?.character,expectedState:account?.state,targetState,stateLabel:accountStateLabel,api,esc,t:uiText,originalAdmin,onSaved:async result=>{
+  const targetState=type==='state'?temporaryBan?'TemporarilyBanned':moderationTarget(account.state):type==='disconnectBan'?temporaryBan?'TemporarilyBanned':'Banned':null;
+  openAccountAction({action:type,loginName:account?.loginName,accountId:account?.id,serverId:connection?.serverId,generation:connection?.generation,characterName:connection?.character,expectedState:type==='disconnectBan'?state.account?.state:account?.state,targetState,stateLabel:accountStateLabel,api,esc,t:uiText,originalAdmin,onSaved:async result=>{
    if(auth!==state.authGeneration)return;
    if(type==='disconnect'){
     if(here){message(uiText('Conexión cerrada. Ya puedes bloquear la cuenta o cambiar su contraseña.','Connection closed. You can now ban the account or change its password.'));if(state.account)await selectAccount(state.account.loginName,{expectedId:state.account.id});return;}
     operationState.notice=uiText('Conexión cerrada.','Connection closed.');await loadOperations();return;
    }
-   if(type==='state'){
+   if(type==='state'||type==='disconnectBan'){
     try{
      const fresh=await api('account?name='+encodeURIComponent(result.loginName));
      if(auth!==state.authGeneration)return;
@@ -1056,7 +1088,7 @@ root.addEventListener('click',event=>{const button=event.target.closest('[data-a
  if(name==='back-accounts'){await backToAccounts();focusAfterSelection('account-search',button);return;}
  if(name==='account-toggle'){if(selectionLocked())return;state.accountsExpanded=!state.accountsExpanded;render();focusControl(state.accountsExpanded?'account-search':'account-toggle');return;}
  if(name==='refresh-accounts'){await loadAccounts();return;}
- if(name==='all-accounts'){if(selectionLocked())return;accountsSearchValue=null;state.accountsQuery='';state.accountsOffset=0;await loadAccounts();focusAfterSelection('account-search',button);return;}
+ if(name==='all-accounts'){if(selectionLocked())return;accountsSearchValue=null;state.accountsQuery='';state.accountsFilter='';state.accountsOffset=0;await loadAccounts();focusAfterSelection('account-search',button);return;}
  if(name==='accounts-prev'||name==='accounts-next'){if(selectionLocked())return;state.accountsOffset=Math.max(0,Math.min(100000,state.accountsOffset+(name==='accounts-next'?20:-20)));const reading=loadAccounts(),pageRead=state.accountsRequest;await reading;if(pageRead===state.accountsRequest)focusAfterSelection('account-list',button,{reveal:true});return;}
  if(name==='catalog-close'){closeCatalog();return;}
  if(name==='catalog-size'){if(!['compact','comfortable','expanded'].includes(button.dataset.size))return;state.catalogSize=button.dataset.size;render();root.querySelector('[data-action="catalog-size"][data-size="'+state.catalogSize+'"]')?.focus({preventScroll:true});return;}
@@ -1114,7 +1146,6 @@ root.addEventListener('click',event=>{const button=event.target.closest('[data-a
  }
  if(name==='retry-gift-capabilities'){await loadGiftCapabilities();return;}
  if(name==='discard-gift'){invalidate();state.gift=null;state.giftLevel=0;state.giftQuantity='1';state.giftOptions=defaultOptions();state.giftAncient={setId:null,bonusLevel:0};state.giftCapabilities=null;state.giftCapabilitiesRequest++;state.giftCapabilitiesLoading=false;state.giftCapabilitiesError=null;message('Borrador de entrega descartado.');render();return;}
- if(name==='prepare-level'){await prepare(levelRequest(state.data,state.selected,Number(root.querySelector('[data-field="edit-level"]').value)));return;}
  if(name==='prepare-gift'){await prepare(giftRequest());return;}
  });});
 function updateSessionFilter(field,value){
@@ -1125,6 +1156,7 @@ function updateSessionFilter(field,value){
 }
 root.addEventListener('input',event=>{if(event.target.id==='account-search'){accountsSearchValue=event.target.value.slice(0,60);return;}if(event.target.dataset.sessionFilter==='query'){updateSessionFilter('query',event.target.value.slice(0,60));return;}if(event.target.dataset.field==='gift-quantity'){updateGiftQuantity(event.target.value);return;}if(event.target.dataset.field!=='query')return;state.query=event.target.value;state.limit=30;root.querySelector('#catalog-results').innerHTML=catalogResults();persistNavigation();});
 root.addEventListener('change',event=>{
+ if(event.target.dataset.accountFilter!==undefined){if(selectionLocked()||!accountFilters.includes(event.target.value))return;state.accountsFilter=event.target.value;state.accountsOffset=0;action(loadAccounts);return;}
  const field=event.target.dataset.field,value=event.target.value;
  if(field==='ancient-overview-set'&&ancientOverview){
   ancientOverview.setId=value;

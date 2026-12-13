@@ -193,6 +193,7 @@ a.home-tile:hover,.home-action:hover{box-shadow:0 14px 34px rgba(0,0,0,.5),0 0 0
 .ops-state[data-state=running]{color:var(--good)}
 .ops-state[data-state=running]::before{animation:studio-pulse 2.4s ease-in-out infinite}
 .ops-state[data-state=stopped]{color:var(--danger)}
+.ops-state[data-state=idle]{color:var(--muted)}
 .ops-state[data-state=unknown]{color:var(--warning)}
 @keyframes studio-pulse{0%,100%{opacity:1}50%{opacity:.35}}
 
@@ -232,6 +233,9 @@ input[type=checkbox],input[type=radio]{accent-color:var(--accent);min-height:0}
 .studio-openmu-card .studio-sign-in-notice h2{font-size:16px;margin:0 28px 6px 0}
 .studio-openmu-card .studio-openmu-form{display:grid;gap:8px;margin:10px 0 4px}
 .studio-openmu-card .studio-sign-in-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.studio-session-notice{position:fixed;left:20px;bottom:20px;z-index:81;width:min(380px,calc(100vw - 40px));display:grid;gap:10px;background:#0c0e13;border:1px solid var(--line-strong);border-left:4px solid var(--warning,#e0a23a);border-radius:12px;box-shadow:0 18px 50px rgba(0,0,0,.6);padding:14px 16px;font-family:var(--body,inherit)}
+.studio-session-notice p{margin:0}
+.studio-session-notice .button{justify-self:start}
 .studio-openmu-card-close{position:absolute;top:10px;right:12px;background:transparent;border:0;color:var(--muted);font-size:20px;line-height:1;cursor:pointer;padding:4px 6px}
 .studio-openmu-card-close:hover{color:#fff}
 .studio-openmu-card-reason{margin:12px 44px 0 16px;padding:8px 10px;border-radius:8px;background:rgba(255,196,92,.08);border:1px solid rgba(255,196,92,.28);color:#ffd99a;font-size:13px}

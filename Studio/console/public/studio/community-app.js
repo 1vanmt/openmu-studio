@@ -72,7 +72,7 @@ function guildRoster(state,lang){
   const transfer=canCheck&&master?`<button type="button" class="community-link" data-community-action="leadership"
     data-community-member="${row.id}" data-community-focus="leadership-${row.id}"
     aria-label="${esc(l('Transferir Guild Master a ','Transfer Guild Master to ')+row.name)}">${l('Transferir Guild Master','Transfer Guild Master')}</button>`:'';
-  return `<tr><th scope="row">${row.name===null?l('Personaje no disponible','Character unavailable'):esc(row.name)}</th><td>${esc(role(row.status,lang))}</td><td><div class="community-roster-actions">${edit}${transfer}</div></td></tr>`;
+  return `<tr><th scope="row">${row.name===null?l('Personaje no disponible','Character unavailable'):`<a class="community-link" href="/studio/activity/?${esc(new URLSearchParams({character:row.name}).toString())}" title="${esc(l('Ver la actividad de este personaje','See this character’s activity'))}">${esc(row.name)}</a>`}</th><td>${esc(role(row.status,lang))}</td><td><div class="community-roster-actions">${edit}${transfer}</div></td></tr>`;
  });
  if(!state.detail.memberCount)return empty(l('Esta Guild no tiene miembros.','This Guild has no members.'));
  const status=l(

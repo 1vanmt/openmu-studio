@@ -16,6 +16,6 @@ Los contratos administrativos de Studio están en el fork local de OpenMU, sobre
 
 La entrega incluye pruebas autocontenidas de Tiendas, recursos opcionales, Recipes, Guilds, Eventos y terreno de Spawns. Desde la raíz de Studio, ejecuta `bun test ./console`. Los recursos gráficos del juego se pueden agregar desde tu propia instalación. [Inventario de recursos](docs/resources.md)
 
-La vista de balance usa una lista de personajes de prueba configurada localmente. [Datos locales y ejemplos](docs/privacy.md)
+Qué datos privados usa Studio y qué ejemplos incluye: [Datos locales](docs/privacy.md)
 
 Para instalar desde la entrega, sigue [Arranque local](docs/local-setup.md). El manifiesto fija las revisiones y el árbol resultante de aplicar el parche de OpenMU. La [licencia de OpenMU](licenses/OpenMU-MIT.txt) acompaña el panel.

@@ -1,6 +1,6 @@
 // Read-only census of every saved character: who holds which Item, possible duplicates, and economy totals.
 // It reads accounts page by page and each character once; nothing is written to OpenMU.
-import {readFile,writeFile,rename,mkdir} from 'node:fs/promises';
+import {readFile,writeFile,rename,mkdir,rm} from 'node:fs/promises';
 import {dirname} from 'node:path';
 
 type Call=(tool:string,args:Record<string,unknown>)=>Promise<any>;
@@ -16,7 +16,21 @@ export const ECONOMY_JEWELS:[string,number,number][]=[
 export type Holding={id:string,definitionId:string,group:number,number:number,name:string,accountName:string,characterName:string|null,
  place:'Equipment'|'Inventory'|'Vault',slot:number,level:number,excellentOptions:number,ancient:boolean,sockets:number,harmony:boolean,fingerprint:string};
 /** zen is the total: characterZen (Inventory of every character) plus vaultZen (each account Vault once). */
-export type Census={at:string,durationMs:number,accounts:number,characters:number,zen:number,characterZen:number,vaultZen:number,partial:string[],holdings:Holding[]};
+export type Census={at:string,durationMs:number,accounts:number,characters:number,zen:number,characterZen:number,vaultZen:number,partial:string[],holdings:Holding[],
+ /** Reads that failed because OpenMU was busy, restarting or unreachable: worth retrying soon. Permanent failures are not counted. */
+ transientFailures?:number};
+
+/** Short Spanish reason for a failed read; never the raw technical (English) message. `transient` means a retry is likely to work. */
+export function readFailure(error:unknown):{text:string,transient:boolean}{
+ const message=String((error as any)?.message??error);
+ if(/\b429\b/.test(message))return {text:'OpenMU limitó las consultas',transient:true};
+ if(/ECONNREFUSED|fetch failed|Unable to connect|ConnectionRefused|ConnectionClosed|socket|ECONNRESET/i.test(message))return {text:'OpenMU no respondía (¿se estaba reiniciando?)',transient:true};
+ if(/TimeoutError|timed out|timeout/i.test(message))return {text:'OpenMU tardó demasiado en responder',transient:true};
+ if(/\bOpenMU 5\d\d\b|\b5\d\d\b/.test(message))return {text:'OpenMU tuvo un error interno',transient:true};
+ if(/\b40[13]\b/.test(message))return {text:'la clave de Studio no tiene permiso',transient:false};
+ if(/not found|\b404\b/i.test(message))return {text:'ya no existe',transient:false};
+ return {text:'OpenMU devolvió una respuesta que Studio no pudo usar',transient:false};
+}
 
 const neutral=(value:any)=>typeof value==='string'?value.split('||')[0]:value?.valueInNeutralLanguage??String(value?.value??'').split('||')[0];
 const list=(value:any)=>Array.isArray(value)?value:[];
@@ -43,7 +57,7 @@ async function pool<T,R>(rows:T[],size:number,work:(row:T)=>Promise<R>){
 
 /** Reads every account and character. Accounts or characters that fail to read are listed in `partial`, never guessed. */
 export async function runCensus(rawCall:Call,{now=()=>Date.now(),sleep=(ms:number)=>new Promise<void>(resolve=>setTimeout(resolve,ms))}:{now?:()=>number,sleep?:(ms:number)=>Promise<void>}={}):Promise<Census>{
- const started=now(),partial:string[]=[],accounts:string[]=[];let firstTotal:number|null=null,lastTotal:number|null=null;
+ const started=now(),partial:string[]=[],accounts:string[]=[];let transientFailures=0;let firstTotal:number|null=null,lastTotal:number|null=null;
  // Paced and retried on 429 so a census never takes the panel's whole request budget.
  let last=-Infinity;
  const call:Call=async(tool,args)=>{
@@ -66,7 +80,7 @@ export async function runCensus(rawCall:Call,{now=()=>Date.now(),sleep=(ms:numbe
  if(accounts.length>=CENSUS_LIMITS.accounts)partial.push(`Solo se leyeron las primeras ${CENSUS_LIMITS.accounts} cuentas.`);
  if(firstTotal!==null&&lastTotal!==null&&firstTotal!==lastTotal)partial.push('Se crearon o borraron cuentas durante el censo; puede faltar alguna.');
  const pairs:[string,string][]=[],seenCharacters=new Set<string>();let capped=false;
- const details=await pool(accounts,CENSUS_LIMITS.concurrency,async name=>{try{return await call('accounts_get',{loginName:name});}catch(error:any){partial.push(`Cuenta ${name}: no se pudo leer (${String(error?.message??error).slice(0,120)}).`);return null;}});
+ const details=await pool(accounts,CENSUS_LIMITS.concurrency,async name=>{try{return await call('accounts_get',{loginName:name});}catch(error:any){const why=readFailure(error);if(why.transient)transientFailures++;partial.push(`Cuenta ${name}: no se pudo leer (${why.text}).`);return null;}});
  details.forEach((detail,i)=>{for(const c of list(detail?.characters)){
   if(typeof c?.name!=='string'||!c.name||seenCharacters.has(c.name.toLowerCase()))continue;
   if(pairs.length>=CENSUS_LIMITS.characters){capped=true;continue;}
@@ -76,7 +90,7 @@ export async function runCensus(rawCall:Call,{now=()=>Date.now(),sleep=(ms:numbe
  const holdings:Holding[]=[],vaults=new Set<string>(),unknownVaults=new Set<string>();let characterZen=0,vaultZen=0,characters=0,vaultMoneyMissing=false;
  await pool(pairs,CENSUS_LIMITS.concurrency,async([accountName,characterName])=>{
   let saved:any;
-  try{saved=await call('characters_get',{characterName});}catch(error:any){partial.push(`Personaje ${characterName}: no se pudo leer (${String(error?.message??error).slice(0,120)}).`);return;}
+  try{saved=await call('characters_get',{characterName});}catch(error:any){const why=readFailure(error);if(why.transient)transientFailures++;partial.push(`Personaje ${characterName}: no se pudo leer (${why.text}).`);return;}
   characters++;
   if(Number.isSafeInteger(saved?.money)&&saved.money>0)characterZen+=saved.money;
   for(const item of list(saved?.inventory)){const row=holding(item,accountName,characterName,item?.equipped===true?'Equipment':'Inventory');if(row)holdings.push(row);}
@@ -92,7 +106,7 @@ export async function runCensus(rawCall:Call,{now=()=>Date.now(),sleep=(ms:numbe
   }
  });
  if(vaultMoneyMissing)partial.push('OpenMU no devolvió el Zen de algún Vault; el total no lo incluye. Actualiza OpenMU.');
- return {at:new Date(started).toISOString(),durationMs:now()-started,accounts:accounts.length,characters,zen:characterZen+vaultZen,characterZen,vaultZen,partial,holdings};
+ return {at:new Date(started).toISOString(),durationMs:now()-started,accounts:accounts.length,characters,zen:characterZen+vaultZen,characterZen,vaultZen,partial,holdings,...(transientFailures?{transientFailures}:{})};
 }
 
 /** Holders of one Item definition, with exact-copy (same id) and identical rare Item warnings. */
@@ -144,10 +158,14 @@ export async function recheckSameId(result:ReturnType<typeof itemHolders>,call:C
  return {...result,sameId:confirmed,moved};
 }
 
+/** Packed Jewels (group 12) hold (level + 1) × 10 single Jewels, as OpenMU's unpacking does. */
+export const PACKED_JEWELS:Record<string,number>={'Jewel of Bless':30,'Jewel of Soul':31,'Jewel of Chaos':141,'Jewel of Life':136,'Jewel of Creation':137,'Jewel of Guardian':138,'Jewel of Harmony':140};
+export const packedPieces=(level:number)=>(Math.min(Math.max(Math.trunc(level)||0,0),2)+1)*10;
+
 export function economySample(census:Census){
  const jewels:Record<string,number>={};
- for(const [name,group,number] of ECONOMY_JEWELS)jewels[name]=census.holdings.filter(row=>row.group===group&&row.number===number).length;
- return {at:census.at,accounts:census.accounts,characters:census.characters,zen:census.zen,characterZen:census.characterZen,vaultZen:census.vaultZen,jewels,partial:census.partial.length>0};
+ for(const [name,group,number] of ECONOMY_JEWELS)jewels[name]=census.holdings.filter(row=>row.group===group&&row.number===number).length+census.holdings.filter(row=>row.group===12&&row.number===PACKED_JEWELS[name]).reduce((sum,row)=>sum+packedPieces(row.level),0);
+ return {at:census.at,accounts:census.accounts,characters:census.characters,zen:census.zen,characterZen:census.characterZen,vaultZen:census.vaultZen,jewels,jewelBundles:true,partial:census.partial.length>0};
 }
 
 /** Economy samples kept on disk; at most one per hour and 90 days. */
@@ -169,5 +187,72 @@ export function createEconomyHistory(path:string){
    });
    queue=run.catch(()=>{});return run;
   },
+ };
+}
+
+/** Census persistence: the last census survives a Studio restart. Larger than the cap it is not written (the next run rebuilds it). */
+export const CENSUS_FILE_LIMIT=16*1024*1024;
+const text=(value:unknown,max=200)=>typeof value==='string'&&value.length<=max;
+const count=(value:unknown)=>Number.isSafeInteger(value)&&(value as number)>=0;
+function validHolding(row:any){
+ return row&&typeof row==='object'&&text(row.id,64)&&text(row.definitionId,64)&&Number.isInteger(row.group)&&Number.isInteger(row.number)&&text(row.name)&&text(row.accountName,32)
+  &&(row.characterName===null||text(row.characterName,32))&&['Equipment','Inventory','Vault'].includes(row.place)&&Number.isInteger(row.slot)&&Number.isInteger(row.level)
+  &&Number.isInteger(row.excellentOptions)&&typeof row.ancient==='boolean'&&Number.isInteger(row.sockets)&&typeof row.harmony==='boolean'&&text(row.fingerprint,2000);
+}
+export function validCensus(value:any):value is Census{
+ return !!value&&typeof value==='object'&&text(value.at,40)&&Number.isFinite(Date.parse(value.at))&&count(value.durationMs)&&count(value.accounts)&&count(value.characters)
+  &&count(value.zen)&&count(value.characterZen)&&count(value.vaultZen)&&Array.isArray(value.partial)&&value.partial.length<=5000&&value.partial.every((row:unknown)=>text(row,400))
+  &&Array.isArray(value.holdings)&&value.holdings.length<=200000&&value.holdings.every(validHolding)&&(value.transientFailures===undefined||count(value.transientFailures));
+}
+export async function loadCensus(path:string):Promise<Census|null>{
+ let raw:string;
+ try{raw=await readFile(path,'utf8');}catch(error:any){if(error?.code!=='ENOENT')console.warn('Censo guardado ilegible; se ignora.');return null;}
+ try{const data=JSON.parse(raw);if(data?.schemaVersion===1&&validCensus(data.census))return data.census;}catch{}
+ try{await rename(path,path+'.corrupt');}catch{}
+ console.warn('Censo guardado no válido; se guardó aparte como .corrupt.');
+ return null;
+}
+export async function saveCensus(path:string,census:Census){
+ const body=JSON.stringify({schemaVersion:1,census});
+ if(body.length>CENSUS_FILE_LIMIT){
+  // Do not leave an older census on disk: after a restart it would be shown as the latest one.
+  await rm(path,{force:true}).catch(()=>{});
+  console.warn('Censo demasiado grande para guardarlo; se quit� el censo guardado anterior.');
+  return false;
+ }
+ await mkdir(dirname(path),{recursive:true});
+ await writeFile(path+'.tmp',body);await rename(path+'.tmp',path);
+ return true;
+}
+
+/** Retry policy: complete censuses repeat every 6 hours; one cut short by a restarting OpenMU is retried after 10 minutes, at most 3 retries in a row. */
+export const CENSUS_SCHEDULE={firstMs:30_000,intervalMs:6*3600_000,retryMs:10*60_000,maxRetries:3};
+/** A census worth retrying soon: some reads failed for reasons that usually pass (OpenMU busy, restarting, slow). */
+export const needsRetry=(census:Census|null)=>!census||census.partial.length>0&&(census.transientFailures??0)>0;
+/** Milliseconds until the next run. `failures` is how many runs in a row ended incomplete or failed; `failed` is whether the last run threw. */
+export function censusDelay(census:Census|null,failures:number,now:number,failed=false){
+ const s=CENSUS_SCHEDULE;
+ const finished=census?Date.parse(census.at)+census.durationMs:null;
+ if(finished===null)return failures===0?s.firstMs:failures<=s.maxRetries?s.retryMs:s.intervalMs;
+ if((failed||needsRetry(census))&&failures<=s.maxRetries)return failed?s.retryMs:Math.max(s.firstMs,finished+s.retryMs-now);
+ return Math.max(s.firstMs,finished+s.intervalMs-now);
+}
+
+/** Runs the census when due and schedules the next run; `after` is called whenever a run ends (scheduled or manual). */
+export function createCensusScheduler({run,current,now=()=>Date.now(),timers=globalThis}:{run:()=>Promise<unknown>,current:()=>Census|null,now?:()=>number,timers?:{setTimeout:(fn:()=>void,ms:number)=>any,clearTimeout:(handle:any)=>void}}){
+ let handle:any=null,failures=0,failed=false;
+ const arm=()=>{
+  timers.clearTimeout(handle);
+  handle=timers.setTimeout(()=>{run().catch(()=>{});},censusDelay(current(),failures,now(),failed));
+ };
+ return {
+  start:arm,
+  after(ok:boolean){
+   failed=!ok;
+   failures=!ok||needsRetry(current())?failures+1:0;
+   arm();
+  },
+  stop(){timers.clearTimeout(handle);},
+  get failures(){return failures;},
  };
 }

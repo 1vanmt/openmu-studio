@@ -20,8 +20,8 @@ export function mountRules(root,{fetcher=fetch,doc=root.ownerDocument}={}){
   if(state.loading){content.innerHTML=head+`<p class="muted" role="status">${l('Consultando OpenMU…','Checking OpenMU…')}</p>`;return;}
   const sections=rulesSections(state.value,language);
   if(!sections){content.innerHTML=head+`<p class="home-alert" role="alert">${esc(state.error||l('OpenMU no devolvió las reglas. Comprueba que está iniciado y actualizado con el parche de Studio.','OpenMU did not return the rules. Make sure it is running with the Studio patch.'))}</p>`;return;}
-  content.innerHTML=head+`<div class="rules-grid">${sections.map(section=>`<section class="home-panel rules-card"><h2>${esc(section.title)}</h2><dl>${section.rows.map(([label,value])=>`<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>${section.hint?`<p class="rules-hint">${esc(section.hint)}</p>`:''}</section>`).join('')}</div>
-   <p class="muted small rules-foot">${l('Solo lectura. Rates, Drops y eventos se editan en Configuración del mundo; el resto, por ahora, en el panel de OpenMU.','Read only. Rates, Drops and events are edited in World settings; the rest, for now, in the OpenMU panel.')}</p>`;
+  content.innerHTML=head+`<div class="rules-grid">${sections.map(section=>`<section class="home-panel rules-card"><h2>${esc(section.title)}</h2><dl>${section.rows.map(([label,value])=>`<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>${section.hint?`<p class="rules-hint">${esc(section.hint)}${section.link?` <a class="plain-link" href="${esc(section.link)}">${l('Abrir Plugins','Open Plugins')} →</a>`:''}</p>`:''}</section>`).join('')}</div>
+   <p class="muted small rules-foot">${l('Solo lectura. Rates, Drops y eventos se editan en Configuración del mundo; el Reset, en Plugins; el resto, por ahora, en el panel de OpenMU.','Read only. Rates, Drops and events are edited in World settings; Reset, in Plugins; the rest, for now, in the OpenMU panel.')}</p>`;
  }
  async function load(){
   state.loading=true;draw();

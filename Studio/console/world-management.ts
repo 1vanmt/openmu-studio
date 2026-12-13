@@ -103,7 +103,7 @@ export function prepareWorld(body:any){
  }else if(body?.action==='worldRate'){
   exact(body,['rate','value','serverId']);if(!['experience','masterExperience','money'].includes(body.rate))throw new Error('Elige un rate disponible.');
   const serverId=body.serverId===null||body.serverId===undefined?null:number(body.serverId,0,65535,true);if(serverId!==null&&body.rate!=='experience')throw new Error('Master EXP y Zen son globales.');
-  args={rate:body.rate,value:number(body.value,0,1000),serverId};tool='rates_set';target=serverId===null?'global':String(serverId);title=`${serverId===null?'Configuración global':`Server ${serverId}`}: ${body.rate} ×${body.value}`;
+  args={rate:body.rate,value:number(body.value,body.rate==='money'?0:1,1000),serverId};tool='rates_set';target=serverId===null?'global':String(serverId);title=`${serverId===null?'Configuración global':`Server ${serverId}`}: ${body.rate} ×${body.value}`;
  }else if(body?.action==='worldDrop'){
   exact(body,['groupId','chance','addItemId','removeItemId']);const groupId=guid(body.groupId),addItemId=body.addItemId==null?null:guid(body.addItemId),removeItemId=body.removeItemId==null?null:guid(body.removeItemId);if(addItemId&&addItemId===removeItemId)throw new Error('Elige agregar o retirar ese Item.');
   args={groupId,chance:number(body.chance,0,1),addItemId,removeItemId};tool='drops_update';target=groupId;title=`Drop ${groupId}: ${body.chance*100}% por grupo${addItemId?' · agregar Item':''}${removeItemId?' · retirar Item':''}`;

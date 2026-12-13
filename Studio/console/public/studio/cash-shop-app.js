@@ -26,12 +26,14 @@ function pill(onSale){
  return '<span class="history-badge '+(onSale?'good':'')+'">'+(onSale?t('En venta','On sale'):t('Fuera de venta','Off sale'))+'</span>';
 }
 
+/** A negative saved price is how OpenMU marks an option as not offered; it is shown as such, never as a number. */
+function price(value,type){return Number.isFinite(value)&&value<0?'<span class="muted">'+t('No se ofrece (precio negativo guardado)','Not offered (negative saved price)')+'</span>':amount(value)+' '+coin(type);}
 function packageTitle(item){return esc(item.name||'#'+item.packageSequence);}
 function heading(cells){return '<thead><tr>'+cells.map(cell=>'<th scope="col">'+cell+'</th>').join('')+'</tr></thead>';}
 function version(value){return '<code>'+esc(value??'—')+'</code>';}
 function purchaseSummary(item){
- if(item.isBundle)return amount(item.bundlePrice)+' '+coin(item.coinType);
- if(item.productTotal===1&&item.products.length===1)return amount(item.products[0].price)+' '+coin(item.coinType);
+ if(item.isBundle)return price(item.bundlePrice,item.coinType);
+ if(item.productTotal===1&&item.products.length===1)return price(item.products[0].price,item.coinType);
  if(item.productTotal===0)return t('Sin opciones','No options');
  return item.productTotal===1?t('Ver precio de la opción','See option price'):amount(item.productTotal)+' '+t('opciones de compra','purchase options');
 }
@@ -46,7 +48,7 @@ function productDetail(item){
  const rows=item.products.map(product=>'<tr><td><strong>'+esc(product.itemName??t('Sin Item asociado','No linked Item'))+'</strong>'
   +'<span>'+t('Producto','Product')+' #'+amount(product.productSequence)+' · '+t('Opción','Option')+' #'+amount(product.priceSequence)+'</span></td>'
   +'<td>'+amount(product.quantity)+'</td><td>+'+amount(product.itemLevel)+'</td><td>'+duration(product.durationSeconds)+'</td>'
-  +(item.isBundle?'':'<td class="cash-shop-price-cell"><strong>'+amount(product.price)+' '+coin(item.coinType)+'</strong>'+editButton(product.id,t('Editar opción','Edit option'))+'</td>')+'</tr>').join('');
+  +(item.isBundle?'':'<td class="cash-shop-price-cell"><strong>'+price(product.price,item.coinType)+'</strong>'+editButton(product.id,t('Editar opción','Edit option'))+'</td>')+'</tr>').join('');
  return '<article id="cash-shop-details" class="history-card history-ledger cash-shop-card" aria-label="'+t('Detalle del paquete','Package details')+'"><div class="history-section-heading"><div>'
   +'<h2>'+packageTitle(item)+'</h2><p>'+t('Paquete','Package')+' #'+amount(item.packageSequence)+'</p></div><div class="cash-shop-header-links">'+pill(item.isForSale)
   +editButton(null,item.isBundle?t('Editar precio y venta','Edit price and availability'):t('Editar venta','Edit availability'))+'</div></div>'
@@ -172,7 +174,7 @@ function render(focus=''){
  if(state.failure&&![401,428,404].includes(state.failure))availability=t('OpenMU no pudo responder a la consulta.','OpenMU could not return this information.');
  const listScroll=root.querySelector('.cash-shop-list')?.scrollTop;
  root.innerHTML='<div class="history-shell">'+renderStudioSidebar({active:'cashShop',hostname:location.hostname,language:studioLanguage(document)})
-  +'<main class="history-main"><header class="history-topbar"><span>Studio / Cash Shop</span><span>'+(isBalances||state.preview?t('Solo lectura','Read only'):t('Catálogo guardado','Saved catalog'))+'</span></header>'
+  +'<main class="history-main"><header class="history-topbar"><span>Studio / Cash Shop</span><span>'+(state.preview?t('Solo lectura','Read only'):isBalances?t('Saldos por cuenta','Account balances'):t('Catálogo guardado','Saved catalog'))+'</span></header>'
   +'<div class="history-content cash-shop-workspace"><header class="history-heading studio-cover studio-cover-economy"><div><h1>Cash Shop</h1><p>'+description+'</p></div><div class="cash-shop-header-links">'
   +'<a class="button" href="'+original+(isBalances?(account?'/accounts/'+encodeURIComponent(account)+'/cash-shop':'/accounts'):'/cash-shop-catalog')+'" target="_blank" rel="noopener">'+t('Abrir en OpenMU','Open in OpenMU')+' ↗</a>'
   +((!isBalances||account&&accountId)?'<button class="button" type="button" data-cash-refresh'+(state.loading?' disabled':'')+'>'+t('Actualizar','Refresh')+'</button>':'')+'</div></header><nav class="cash-shop-tabs" aria-label="Cash Shop"><a class="button" href="'+catalogHref+'"'+(!isBalances?' aria-current="page"':'')+'>'

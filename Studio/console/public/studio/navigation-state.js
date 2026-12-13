@@ -69,7 +69,7 @@ const languageLabels={
  history:['Historial y mantenimiento','History and maintenance'],logs:['Registros del servidor','Server logs'],admins:['Administradores','Admin users'],plugins:['Plugins y contenido','Plugins and content'],classicPanel:['Panel clásico','Classic panel'],
  manage:['Gestionar','Manage'],areas:['Áreas de Studio','Studio sections'],
  studioPlay:['Juego','Game'],studioAdmin:['Administración','Administration'],studioDaily:['Día a día','Day to day'],studioPlayers:['Jugadores','Players'],studioWorldGroup:['Mundo y reglas','World and rules'],originalPanels:['Otros paneles','Other panels'],
- audit:['Auditoría','Audit'],cashShop:['Cash Shop','Cash Shop'],openMuPanel:['Panel de OpenMU','OpenMU panel'],
+ audit:['Auditoría','Audit'],cashShop:['Cash Shop','Cash Shop'],openMuPanel:['Panel de OpenMU','OpenMU panel'],guide:['Guía del jugador','Player guide'],
  openMuCredits:['sven-n, MUnique y colaboradores','sven-n, MUnique and contributors'],
  showShopDirectory:['Mostrar tiendas de esta vista','Show shops in this view'],
  chooseCharacter:['Elige tu personaje','Choose a character'],login:['Entrar a Studio','Sign in to Studio'],

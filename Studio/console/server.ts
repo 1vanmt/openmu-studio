@@ -14,6 +14,7 @@ import {handleDispatchMarker,studioClosePending,type MarkerReviews} from './stud
 import {handleStudioLogs} from './studio-logs';
 import {handleStudioAdmins} from './studio-admins';
 import {handleStudioPlugins} from './studio-plugins';
+import {createCompensationLedger,handleCompensationLedger} from './compensation-ledger';
 import {createOpenMuLauncher} from './openmu-launcher';
 import {createBackupExporter} from './studio-backup-export';
 import {createRecoveryService} from './studio-recovery';
@@ -33,14 +34,15 @@ import {checkOpenMuSession,cookieHeaderFrom,createLocalSignIn,principalMatches,s
 import {readFile,appendFile,mkdir} from 'node:fs/promises';
 import {randomBytes,timingSafeEqual,createHash} from 'node:crypto';
 import {createSessionStore,SESSION_HOURS,type StudioPrincipal,type StudioSession} from './session-store';
-import {createBanReasons} from './ban-reasons';
+import {createBanReasons,noteForAccount} from './ban-reasons';
 import {call,callWithStatus} from './mcp';
 import {catalog,text} from './catalog';
 import {globalSearch} from './global-search';
 import {createOnlineHistory} from './online-history';
 import {spawnTerrainFlags,verifySpawnTerrain} from './public/studio/world-spawn-terrain.js';
-import {createTemporaryBans,liftWithApiKey,type TemporaryBan} from './temporary-bans';
-import {runCensus,itemHolders,recheckSameId,economySample,createEconomyHistory,type Census} from './item-census';
+import {createTemporaryBans,liftWithApiKey,publicBan,type TemporaryBan} from './temporary-bans';
+import {runCensus,itemHolders,recheckSameId,economySample,createEconomyHistory,loadCensus,saveCensus,createCensusScheduler,type Census} from './item-census';
+import {readSystemActivity} from './system-activity';
 import {fileURLToPath} from 'node:url';
 import {creationOptions,itemCapabilityRequest,prepareItemCreation} from './item-creation';
 import {prepareKundunBatch,validateKundunBatchRequest,verifyKundunBatchPreview} from './kundun-batch';
@@ -48,12 +50,9 @@ import {worldProfile} from './world-profile';
 import {maintenance} from './maintenance';
 import {studioMaintenance} from './studio-maintenance';
 import {readCharacterReset} from './character-reset';
-import {packageGuide} from './package-guide';
 import {openMuPort} from './openmu-endpoint';
 import {prepareProgression} from './progression';
-import {balanceOverview} from './balance-overview';
 import {atlas} from './atlas';
-import {acquisitionAtlas} from './atlas-acquisition';
 import {prepareEquipment,prepareInventoryMove,prepareAncient} from './equipment';
 import {prepareHarmony} from './equipment-harmony';
 import {prepareSockets} from './equipment-sockets';
@@ -69,12 +68,14 @@ const banReasons=createBanReasons(previewMode?null:new URL('../state/ban-reasons
 const onlineHistory=createOnlineHistory(new URL('../state/online-history.json',import.meta.url));
 const economyHistory=createEconomyHistory(fileURLToPath(new URL('../state/economy-history.json',import.meta.url)));
 // The latest read-only census of saved characters; one run at a time, at most one per minute on request.
-let census:Census|null=null,censusRun:Promise<Census>|null=null,censusError='';
+const censusFile=fileURLToPath(new URL('../state/census-latest.json',import.meta.url));
+let census:Census|null=await loadCensus(censusFile),censusRun:Promise<Census>|null=null,censusError='';
+let censusSchedule:ReturnType<typeof createCensusScheduler>|null=null;
 const holderChecks=new Map<string,Promise<any>>();
 function refreshCensus(){
  if(censusRun)return censusRun;
- censusRun=runCensus(call).then(async result=>{census=result;censusError='';try{await economyHistory.append(economySample(result));}catch{}return result;})
-  .catch(error=>{censusError=cleanError(error);throw error;}).finally(()=>{censusRun=null;});
+ censusRun=runCensus(call).then(async result=>{census=result;censusError='';try{await economyHistory.append(economySample(result));}catch{}try{await saveCensus(censusFile,result);}catch{}censusSchedule?.after(true);return result;})
+  .catch(error=>{censusError=cleanError(error);censusSchedule?.after(false);throw error;}).finally(()=>{censusRun=null;});
  return censusRun;
 }
 const censusStatus=()=>({at:census?.at??null,durationMs:census?.durationMs??null,accounts:census?.accounts??null,characters:census?.characters??null,
@@ -109,6 +110,7 @@ const serverName=typeof config.ServerName==='string'&&config.ServerName.trim()?c
 const ownerId=createHash('sha256').update('openmu-studio-owner-v1\0'+config.AdminUser).digest('hex');
 const operationJournal=createOperationJournal(new URL(previewMode?'../state/console-operations-preview/':'../state/console-operations/',import.meta.url));
 const accountDispatches=accountDispatch(new URL('../state/studio-account-dispatch.id',import.meta.url));
+const compensationLedger=createCompensationLedger(previewMode?null:new URL('../state/studio-compensation-ledger.json',import.meta.url));
 const backupExporter=createBackupExporter({port:openMuPort,log:entry=>banLog(entry),readAccess:request=>createWorldBridge(request).invoke('world_access')});
 const openMuLauncher=createOpenMuLauncher({config,port:openMuPort,log:entry=>banLog(entry),
  assertIdle:()=>operationJournal.transaction(async tx=>{tx.assertClear();await accountDispatches.assertClear();})});
@@ -161,14 +163,14 @@ let homeMaps:Promise<Set<string>>|undefined;
 // Event maps whose default safe zone may still be the map itself: Kalima 1-7, Land of Trials, Kanturu event, Silent Map,
 // Balgass Refuge and Illusion Temple 1-6. The SafezoneMap check covers Blood Castle, Chaos Castle, Devil Square and others.
 const EVENT_MAP_NUMBERS=new Set([24,25,26,27,28,29,36,31,39,40,42,45,46,47,48,49,50]);
+const loadHomeMaps=()=>(homeMaps??=call('config_query',{type:'GameMapDefinition',fields:'Number,SafezoneMap',limit:100}).then(page=>new Set<string>(page.items.filter((m:any)=>m.SafezoneMap?.$ref===m.id).map((m:any)=>m.id)))).catch(error=>{homeMaps=undefined;throw error;});
 async function requireWalkableTile(request:Request,mapNumber:number,x:number,y:number){
  const maps=(await catalog()).maps.filter((m:any)=>m.number===mapNumber);
  if(maps.length!==1)throw new Error('Ese mapa tiene variantes. Sin conexión elige otro mapa o espera a que el jugador entre.');
  // Offline, only ordinary town or field maps: their safe zone is the map itself. Event maps (Blood Castle, Devil
  // Square, Kalima, Doppelganger…) send players elsewhere and would be entered without their event. Illusion Temple
  // keeps its own safe zone, so it and other event maps are excluded by number.
- homeMaps??=call('config_query',{type:'GameMapDefinition',fields:'Number,SafezoneMap',limit:100}).then(page=>new Set<string>(page.items.filter((m:any)=>m.SafezoneMap?.$ref===m.id).map((m:any)=>m.id)));
- const homes=await homeMaps.catch(error=>{homeMaps=undefined;throw error;});
+ const homes=await loadHomeMaps();
  if(!homes.has(maps[0].id)||EVENT_MAP_NUMBERS.has(mapNumber))throw new Error('Sin conexión solo puedes moverlo a un mapa normal (no de evento). Para este mapa, espera a que el jugador entre.');
  const bridge=createWorldBridge(request),access=await bridge.invoke('world_access',{});
  const scope={configurationId:access?.configurationId,mapDefinitionId:maps[0].id};
@@ -456,7 +458,7 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
     try{await studioAccountRead(request,'channels',new URLSearchParams());return json({connected:true});}
     catch(error){return json({connected:error instanceof WorldAccessError&&error.status===428?false:null});}
    }
-   if(url.pathname==='/api/session')return json({user:current.user,ownerId,preview:previewMode,serverName,openMuPort});
+   if(url.pathname==='/api/session')return json({user:current.user,expiresAt:current.expires,ownerId,preview:previewMode,serverName,openMuPort});
    {const adminsResponse=await handleStudioAdmins(request,url,{json,onApplied:(path,result)=>{
     // OpenMU ended that user's sessions; end the Studio ones at once instead of at the next check.
     if(path==='users/change'&&result.action==='create')return null;
@@ -465,7 +467,8 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
     const ended=sessions.revokeUser({userId:result.userId,loginName:result.loginName});
     return {studioSessionsEnded:ended,...(localPasswordStale?{localPasswordStale:true}:{})};
    }});if(adminsResponse)return adminsResponse;}
-   {const pluginsResponse=await handleStudioPlugins(request,url,{json,previewMode,assertClear:async()=>{await operationJournal.transaction(async tx=>tx.assertClear());await accountDispatches.assertClear();}});if(pluginsResponse)return pluginsResponse;}
+   {const ledgerResponse=await handleCompensationLedger(request,url,{ledger:compensationLedger,json,previewMode,requireAdmin:async()=>{worldAccess(await createWorldBridge(request).invoke('world_access'));}});if(ledgerResponse)return ledgerResponse;}
+   {const pluginsResponse=await handleStudioPlugins(request,url,{json,previewMode,assertClear:async()=>{await operationJournal.transaction(async tx=>tx.assertClear());await accountDispatches.assertClear();},serialize:run=>operationJournal.transaction(async tx=>{tx.assertClear();await accountDispatches.assertClear();return run();}),record:entry=>banLog(entry)});if(pluginsResponse)return pluginsResponse;}
    if(url.pathname.startsWith('/api/operations/')){
     const operationPath=url.pathname.slice('/api/operations/'.length);
     if(operationPath==='recovery'||operationPath.startsWith('recovery/'))return await handleRecovery(request,{session,ownerId,readOnly:previewMode,json,readAccess:async()=>{
@@ -514,7 +517,15 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
     return json({error:'Ruta de recuperación no disponible.'},404);
    }
    if(url.pathname==='/api/studio-accounts/status'&&request.method==='POST'){
-    return await operationJournal.transaction(async()=>json(await accountDispatches.status(request,fetch,true)));
+    return await operationJournal.transaction(async()=>{
+     const status=await accountDispatches.status(request,fetch,true);
+     // A change whose answer was lost: once Audit History settles that exact operation, finish what the answer would have done.
+     if(!status.pending&&status.operationId){
+      if(status.outcome==='Succeeded'){banReasons.commit(status.operationId);await temporaryBans.confirm(status.operationId);}
+      else{banReasons.discard(status.operationId);await temporaryBans.drop({operationId:status.operationId});}
+     }
+     return json(status);
+    });
    }
    if((url.pathname==='/api/studio-accounts/dispatch/preview'||url.pathname==='/api/studio-accounts/dispatch/clear')&&request.method==='POST'){
     if(url.search)throw new WorldAccessError('El marcador no admite parámetros.',400);
@@ -553,12 +564,17 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
       // The end time is stored before OpenMU applies the ban, so Studio can always lift it later.
       if(temporary)await temporaryBans.reserve({loginName:command.loginName,accountId:command.accountId!,operationId:command.operationId,hours:command.banHours!,until:reviewed?.until});
       let result:any;
+      // The note waits next to the dispatch marker: if OpenMU's answer is lost, "Comprobar resultado" still saves it.
+      if(command.action==='state')banReasons.stage(command.operationId,command.accountId!,command.targetState==='Normal'?null:command.reason??null,current.user,command.targetState!);
       try{result=await accountDispatches.run(command.operationId,()=>studioAccountChange(request,command));}
-      catch(error){if(temporary&&error instanceof WorldAccessError&&[400,409,428].includes(error.status))await temporaryBans.drop({operationId:command.operationId});throw error;}
+      catch(error){
+       if(error instanceof WorldAccessError&&[400,409,428].includes(error.status)){banReasons.discard(command.operationId);if(temporary)await temporaryBans.drop({operationId:command.operationId});}
+       throw error;
+      }
       reviewedBanHours.delete(command.operationId);
       if(temporary){await temporaryBans.confirm(command.operationId);result={...result,until:(await temporaryBans.forAccount(command.accountId))?.until??null};}
       else if(command.action==='state'&&command.targetState==='Normal')await temporaryBans.drop({accountId:command.accountId!});
-      if(command.action==='state')banReasons.set(command.accountId!,command.targetState==='Normal'?null:command.reason??null,current.user,command.targetState);
+      if(command.action==='state')banReasons.commit(command.operationId);
       return json(result);
      }
      const status=await accountDispatches.status(request);
@@ -669,13 +685,23 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
     if(url.pathname==='/api/search')return json(await globalSearch(url.searchParams.get('q'),call,async()=>(await catalog()).items));
     if(url.pathname==='/api/accounts'){
      const state=url.searchParams.get('state');
-     if(state!==null&&!['Banned','TemporarilyBanned'].includes(state))return json({error:'Estado no permitido.'},400);
-     return json(await call('accounts_search',{text:(url.searchParams.get('q')??'').slice(0,60),offset:integer(Number(url.searchParams.get('offset')??0),0,100000),limit:20,...(state?{state}:{})}));
+     if(state!==null&&!['Normal','Banned','TemporarilyBanned'].includes(state))return json({error:'Estado no permitido.'},400);
+     const readStartedAt=new Date();
+     const page=await call('accounts_search',{text:(url.searchParams.get('q')??'').slice(0,60),offset:integer(Number(url.searchParams.get('offset')??0),0,100000),limit:20,...(state?{state}:{})});
+     // An account seen as Normal has no ban any more: a note saved earlier must not show on a later ban made in OpenMU.
+     for(const row of Array.isArray(page?.items)?page.items:[])if(row?.state==='Normal'&&typeof row.id==='string')banReasons.deleteBefore(row.id,readStartedAt);
+     return json(page);
     }
     if(url.pathname==='/api/castle-siege'&&request.method==='GET'){
      // Read-only: changes stay in OpenMU's own Castle Siege page.
      try{return json(await callWithStatus('castle_siege_get',{serverId:0}));}
      catch(error){return json({error:cleanError(error),needsPermission:/castle_siege_get|not allowed|forbidden|denied|403/i.test(String((error as Error)?.message??error))},502);}
+    }
+    if(url.pathname==='/api/move-maps'&&request.method==='GET'){
+     // Only maps a character can really be moved to: event maps and maps whose safe zone is another map are left out.
+     // If the home-map query fails, still return the catalog (home unknown): online characters can go to any map; offline moves need the answer.
+     const homes=await loadHomeMaps().catch(()=>null);
+     return json({maps:(await catalog()).maps.map((map:any)=>({...map,home:homes?homes.has(map.id):null,event:EVENT_MAP_NUMBERS.has(map.number)})),homesKnown:homes!==null});
     }
     if(url.pathname==='/api/census'&&request.method==='GET')return json(censusStatus());
     if(url.pathname==='/api/census/item'&&request.method==='GET'){
@@ -689,12 +715,15 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
     }
     if(url.pathname==='/api/economy'&&request.method==='GET')return json({status:censusStatus(),samples:await economyHistory.read()});
     if(url.pathname==='/api/online-history')return json(await onlineHistory.read(Number(url.searchParams.get('hours')??24)));
-    if(url.pathname==='/api/temporary-bans')return json({items:(await temporaryBans.list()).map(row=>({loginName:row.loginName,accountId:row.accountId,until:row.until,createdAt:row.createdAt,lastError:row.lastError??null}))});
+    if(url.pathname==='/api/temporary-bans')return json({items:(await temporaryBans.list()).map(publicBan)});
     if(url.pathname==='/api/account'){
+     const readStartedAt=new Date();
      const account=await call('accounts_get',{loginName:safeName(url.searchParams.get('name'))});
      const ban=account?.state==='TemporarilyBanned'?await temporaryBans.forAccount(account.id).catch(()=>null):null;
      const note=(account?.state==='TemporarilyBanned'||account?.state==='Banned')&&typeof account.id==='string'?banReasons.get(account.id):null;
-     const reason=note&&note.state===account.state&&(note.state!=='TemporarilyBanned'||ban)?note:null;
+     // A temporary ban shows only the note written for that very ban; any other state change seen later clears the note.
+     const reason=noteForAccount(note,account?.state,ban);
+     if(account?.state==='Normal'&&typeof account.id==='string')banReasons.deleteBefore(account.id,readStartedAt);
      return json(account&&typeof account==='object'?{...account,...(ban?{temporaryBan:{until:ban.until,lastError:ban.lastError??null}}:{}),...(reason?{banReason:reason}:{})}:account);
     }
     if(url.pathname==='/api/character-management')return json(await readCharacterManagement(safeName(url.searchParams.get('name')),call,{skillOffset:integer(Number(url.searchParams.get('skillOffset')??0),0,100000),questOffset:integer(Number(url.searchParams.get('questOffset')??0),0,100000)}));
@@ -715,16 +744,14 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
     if(url.pathname==='/api/studio-maintenance')return json(await studioMaintenance(request,url.searchParams));
     if(url.pathname==='/api/game-rules')return json(await createWorldBridge(request).invoke('game_rules_read'));
     if(url.pathname==='/api/character-reset')return json(await readCharacterReset(url.searchParams,createWorldBridge(request).invoke));
-    if(url.pathname==='/api/package-guide')return json(packageGuide());
-    if(url.pathname==='/api/balance-overview')return json(await balanceOverview(config.BalanceFixtureCharacters));
     if(url.pathname==='/api/atlas')return json(await atlas());
-    if(url.pathname==='/api/atlas/acquisition')return json(await acquisitionAtlas());
+    if(url.pathname==='/api/activity/system')return json({items:await readSystemActivity(logFile)});
     if(url.pathname==='/api/history'){let entries=[];try{entries=(await readFile(logFile,'utf8')).trim().split('\n').filter(Boolean).slice(-60).map(l=>JSON.parse(l)).reverse();}catch{}return json({items:entries});}
    }
    if(url.pathname==='/api/preview'&&request.method==='POST')return json(await preview(await request.json(),session,request));
    if(url.pathname==='/api/apply'&&request.method==='POST'){
     const body=await request.json() as any,id=body?.id;
-    if(!operationId(id))throw new Error('La operación no tiene una identidad válida.');
+    if(!operationId(id))return json({error:'La operación no tiene una identidad válida.',notSent:true},400);
     if(busy)return json({error:'Hay un cambio en curso. Espera a que termine.',notSent:true},409);
     busy=true;let sent=false;
     try{return await operationJournal.transaction(async tx=>{
@@ -783,7 +810,7 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
   if(Object.hasOwn(recoveryPaths,url.pathname))return new Response(Bun.file(new URL('./public/'+recoveryPaths[url.pathname],import.meta.url)),{headers});
   const catalogPaths:Record<string,string>={
    '/studio/community':'studio/community.html','/studio/community/':'studio/community.html',
-   '/studio/home':'studio/home.html','/studio/home/':'studio/home.html','/studio/home-app.js':'studio/home-app.js','/studio/home-model.js':'studio/home-model.js','/studio/home.css':'studio/home.css','/studio/option-labels.js':'studio/option-labels.js','/studio/activity':'studio/activity.html','/studio/activity/':'studio/activity.html','/studio/activity-app.js':'studio/activity-app.js','/studio/activity-model.js':'studio/activity-model.js','/studio/compensation':'studio/compensation.html','/studio/compensation/':'studio/compensation.html','/studio/compensation-app.js':'studio/compensation-app.js','/studio/compensation-model.js':'studio/compensation-model.js','/studio/economy':'studio/economy.html','/studio/economy/':'studio/economy.html','/studio/economy-app.js':'studio/economy-app.js','/studio/economy-model.js':'studio/economy-model.js','/studio/castle-siege':'studio/castle-siege.html','/studio/castle-siege/':'studio/castle-siege.html','/studio/castle-siege-app.js':'studio/castle-siege-app.js','/studio/openmu-tasks.js':'studio/openmu-tasks.js','/studio/rules':'studio/rules.html','/studio/rules/':'studio/rules.html','/studio/rules-app.js':'studio/rules-app.js','/studio/rules-model.js':'studio/rules-model.js',
+   '/studio/home':'studio/home.html','/studio/home/':'studio/home.html','/studio/home-app.js':'studio/home-app.js','/studio/home-model.js':'studio/home-model.js','/studio/home.css':'studio/home.css','/studio/option-labels.js':'studio/option-labels.js','/studio/activity':'studio/activity.html','/studio/activity/':'studio/activity.html','/studio/activity-app.js':'studio/activity-app.js','/studio/activity-model.js':'studio/activity-model.js','/studio/compensation':'studio/compensation.html','/studio/compensation/':'studio/compensation.html','/studio/compensation-app.js':'studio/compensation-app.js','/studio/compensation-model.js':'studio/compensation-model.js','/studio/economy':'studio/economy.html','/studio/economy/':'studio/economy.html','/studio/economy-app.js':'studio/economy-app.js','/studio/economy-model.js':'studio/economy-model.js','/studio/castle-siege':'studio/castle-siege.html','/studio/castle-siege/':'studio/castle-siege.html','/studio/castle-siege-app.js':'studio/castle-siege-app.js','/studio/castle-siege-model.js':'studio/castle-siege-model.js','/studio/openmu-tasks.js':'studio/openmu-tasks.js','/studio/rules':'studio/rules.html','/studio/rules/':'studio/rules.html','/studio/rules-app.js':'studio/rules-app.js','/studio/rules-model.js':'studio/rules-model.js',
    '/studio/community-app.js':'studio/community-app.js','/studio/community-model.js':'studio/community-model.js','/studio/community.css':'studio/community.css',
    '/studio/guild-notice-model.js':'studio/guild-notice-model.js','/studio/guild-notice-editor.js':'studio/guild-notice-editor.js',
    '/studio/guild-rank-model.js':'studio/guild-rank-model.js','/studio/guild-rank-editor.js':'studio/guild-rank-editor.js',
@@ -833,7 +860,7 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
   // The classic panel was retired: its address opens Studio.
   if(url.pathname==='/'||url.pathname==='/index.html')return new Response(null,{status:302,headers:{...headers,Location:'/studio/home/'}});
   if(paths[url.pathname])return new Response(Bun.file(new URL('./public/'+paths[url.pathname],import.meta.url)),{headers});
-  if(['/studio/contemporary.css','/studio/theme.css','/studio/contemporary.js','/studio/studio-sign-in-notice.js','/studio/openmu-launcher.js','/studio/openmu-launcher.css','/studio/studio-jump.js','/studio/global-search-model.js','/studio/move-character.js'].includes(url.pathname)){
+  if(['/studio/contemporary.css','/studio/theme.css','/studio/contemporary.js','/studio/studio-sign-in-notice.js','/studio/session-expiry.js','/studio/openmu-launcher.js','/studio/openmu-launcher.css','/studio/studio-jump.js','/studio/global-search-model.js','/studio/move-character.js'].includes(url.pathname)){
    return new Response(Bun.file(new URL('./public'+url.pathname,import.meta.url)),{headers});
   }
   // Cinzel (SIL OFL 1.1, see Studio/licenses/Cinzel-OFL.txt) for display titles.
@@ -859,8 +886,9 @@ if(!previewMode){
  setTimeout(sampleOnline,3000);
  setInterval(sampleOnline,5*60_000);
  setInterval(sweepBans,60_000);
- // Census for Economy and Item holders: shortly after start, then every 6 hours.
- setTimeout(()=>void refreshCensus().catch(error=>console.warn('Censo: '+cleanError(error))),30_000);
- setInterval(()=>void refreshCensus().catch(()=>{}),6*3600_000);
+ // Census for Economy and Item holders: shortly after start when none is saved, then every 6 hours. A census cut short by a
+ // restarting OpenMU is retried after 10 minutes (at most 3 times in a row). The last census is kept in state/census-latest.json.
+ censusSchedule=createCensusScheduler({run:()=>refreshCensus().catch(error=>{console.warn('Censo: '+cleanError(error));throw error;}),current:()=>census});
+ censusSchedule.start();
 }
 

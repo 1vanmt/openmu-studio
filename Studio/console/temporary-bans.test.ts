@@ -3,7 +3,7 @@ import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {createTemporaryBans,liftWithApiKey} from './temporary-bans';
+import {createTemporaryBans,liftWithApiKey,publicBan} from './temporary-bans';
 import {accountChange} from './studio-accounts';
 
 const id='bf4ea201-0000-733a-6055-91e29ccda57f',op='11111111-2222-4333-8444-555555555555';
@@ -107,4 +107,11 @@ test('forgets a confirmed ban that was lifted by hand before it ended',async()=>
   expect(await bans.sweep(normal,async()=>{throw new Error('must not lift');},async()=>{})).toEqual({lifted:0,forgotten:1,pending:0});
   expect(await bans.list()).toEqual([]);
  }finally{await done();}
+});
+
+test('the public list keeps the confirmed flag',()=>{
+ const row={loginName:'a',accountId:'x',until:'2026-12-09T00:00:00Z',createdAt:'2026-12-08T00:00:00Z',operationId:'o',confirmed:false};
+ expect(publicBan(row).confirmed).toBe(false);
+ expect(publicBan({...row,confirmed:true}).confirmed).toBe(true);
+ expect(publicBan(row)).not.toHaveProperty('operationId');
 });

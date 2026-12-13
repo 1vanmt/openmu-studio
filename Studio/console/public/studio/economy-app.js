@@ -2,7 +2,7 @@ import {renderStudioSidebar} from './studio-sidebar.js';
 import {studioSignInNotice} from './studio-sign-in-notice.js';
 import {bindStudioLanguage,STUDIO_LANGUAGE_EVENT,studioLanguage} from './navigation-state.js';
 import {escapeHistory as esc} from './history-model.js';
-import {JEWELS,trend,seriesChart,holderRows,formatAmount,formatChange,totalZenReader,vaultZen} from './economy-model.js';
+import {JEWELS,trend,seriesChart,holderRows,formatAmount,formatChange,totalZenReader,vaultZen,jewelReader} from './economy-model.js';
 
 export function mountEconomy(root,{fetcher=fetch,doc=root.ownerDocument,now=()=>new Date()}={}){
  const lang=()=>studioLanguage(doc),win=doc.defaultView,hostname=win.location.hostname;
@@ -28,12 +28,12 @@ export function mountEconomy(root,{fetcher=fetch,doc=root.ownerDocument,now=()=>
   if(state.loading){content.innerHTML=head+notes+`<p class="muted" role="status">${l('Consultando…','Loading…')}</p>`;return;}
   const totalZen=totalZenReader(state.samples),zen=trend(state.samples,totalZen,{now:now()}),vault=trend(state.samples,vaultZen,{now:now()}),chart=seriesChart(state.samples,totalZen,{now:now()});
   const tile=(label,value)=>`<div class="home-tile"><span class="home-tile-label">${esc(label)}</span><strong class="home-tile-value">${fmt(value.latest)}</strong><span class="home-tile-note">${value.change===null?l('Sin comparación todavía','No comparison yet'):esc(formatChange(value.change,language))+l(' en 7 días',' in 7 days')}</span></div>`;
-  const tiles=`<div class="home-tiles">${tile(l('Zen total (personajes + Vault)','Total Zen (characters + Vault)'),zen)}${tile(l('Zen en Vault','Zen in Vaults'),vault)}${JEWELS.map(name=>tile(name,trend(state.samples,row=>row.jewels?.[name],{now:now()}))).join('')}</div>`;
+  const tiles=`<div class="home-tiles">${tile(l('Zen total (personajes + Vault)','Total Zen (characters + Vault)'),zen)}${tile(l('Zen en Vault','Zen in Vaults'),vault)}${JEWELS.map(name=>tile(name,trend(state.samples,jewelReader(state.samples,name),{now:now()}))).join('')}</div>`;
   const zenPanel=`<section class="home-panel"><h2>${l('Zen total · 30 días','Total Zen · 30 days')}</h2>${chart.samples>1
    ?`<svg class="home-chart" viewBox="0 0 320 72" preserveAspectRatio="none" role="img" aria-label="${l('Zen entre ','Zen between ')}${fmt(chart.min)} ${l('y','and')} ${fmt(chart.max)}"><polyline points="${chart.points}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg><p class="home-chart-note">${l('Mín. ','Min ')}<strong>${fmt(chart.min)}</strong> · ${l('máx. ','max ')}<strong>${fmt(chart.max)}</strong> · ${chart.samples} ${l('censos','censuses')}</p>`
    :`<p class="muted">${l('La gráfica aparece desde el segundo censo (una muestra por hora como máximo).','The chart appears from the second census (at most one sample per hour).')}</p>`}
    <p class="muted small">${l('El Zen total suma el Inventory de cada personaje y el Vault de cada cuenta una sola vez.','Total Zen adds every character’s Inventory and each account’s Vault once.')}</p>
-   <p class="muted small">${l('Jewels cuenta Items sueltos en Equipment, Inventory y Vault; los paquetes de Jewels cuentan como uno.','Jewels count single Items in Equipment, Inventory and Vault; Jewel bundles count as one.')}</p></section>`;
+   <p class="muted small">${l('Jewels cuenta los sueltos y el contenido de los paquetes (Bundle +0 = 10, +1 = 20, +2 = 30) en Equipment, Inventory y Vault. Los censos anteriores a este cambio no contaban paquetes y no se comparan.','Jewels count single Jewels plus the contents of bundles (Bundle +0 = 10, +1 = 20, +2 = 30) in Equipment, Inventory and Vault. Censuses from before this change did not count bundles and are not compared.')}</p></section>`;
   content.innerHTML=head+notes+tiles+zenPanel+holdersSection(l,language);
  }
  function holdersSection(l,language){
@@ -58,13 +58,16 @@ export function mountEconomy(root,{fetcher=fetch,doc=root.ownerDocument,now=()=>
   return `<section class="home-panel eco-holders"><h2>${l('¿Quién tiene este Item?','Who has this Item?')}</h2>${form}${body}</section>`;
  }
  async function api(path,init){
-  const reply=await fetcher(path,{cache:'no-store',credentials:'same-origin',redirect:'error',...init});
+  // A network failure becomes an error result, so the page never stays on "Loading".
+  let reply;
+  try{reply=await fetcher(path,{cache:'no-store',credentials:'same-origin',redirect:'error',...init});}
+  catch{return {ok:false,status:0,data:{error:lang()==='en'?'Studio could not be reached. Check that it is running and try again.':'No se pudo conectar con Studio. Comprueba que esté en marcha e inténtalo de nuevo.'}};}
   const data=await reply.json().catch(()=>null);
   if(reply.status===401||reply.status===428)state.signIn=reply.status;
   return {ok:reply.ok,status:reply.status,data};
  }
  async function load(){
-  state.loading=true;draw();
+  state.loading=true;state.error='';draw();
   const [economy,catalog]=await Promise.all([api('/api/economy'),api('/api/catalog')]);
   if(economy.ok){state.status=economy.data?.status??null;state.samples=economy.data?.samples??[];state.signIn=0;}else if(!state.signIn)state.error=economy.data?.error??`HTTP ${economy.status}`;
   if(catalog.ok)state.catalog=catalog.data;
@@ -92,7 +95,7 @@ export function mountEconomy(root,{fetcher=fetch,doc=root.ownerDocument,now=()=>
   event.preventDefault();
   state.itemText=root.querySelector('[data-eco-item]').value.trim();
   const item=items().find(i=>itemKey(i)===state.itemText)??items().find(i=>i.name.toLowerCase()===state.itemText.toLowerCase());
-  if(!item){state.holdersError='Elige un Item del catálogo.';state.holders=null;draw();return;}
+  if(!item){state.holdersError=lang()==='en'?'Choose an Item from the catalog.':'Elige un Item del catálogo.';state.holders=null;draw();return;}
   state.itemId=item.id;win.history.replaceState(null,'','?'+new URLSearchParams({item:item.id}));
   void lookup(item.id);
  });

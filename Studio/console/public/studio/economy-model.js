@@ -13,6 +13,14 @@ export function totalZenReader(samples){
  const latest=valid(samples).at(-1);
  return Number.isSafeInteger(latest?.vaultZen)?row=>Number.isSafeInteger(row?.vaultZen)?row.zen:undefined:row=>row?.zen;
 }
+/**
+ * Jewel count for one Jewel. Samples from before Packed Jewels were counted held singles only, so once the
+ * latest sample counts bundles, older samples are left out instead of showing a false jump.
+ */
+export function jewelReader(samples,name){
+ const latest=valid(samples).at(-1);
+ return latest?.jewelBundles===true?row=>row?.jewelBundles===true?row.jewels?.[name]:undefined:row=>row?.jewels?.[name];
+}
 export const vaultZen=row=>Number.isSafeInteger(row?.vaultZen)&&row.vaultZen>=0?row.vaultZen:undefined;
 
 /** Latest value and the change against the first sample inside the window (days) that has a value. */
