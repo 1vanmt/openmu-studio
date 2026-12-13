@@ -2,6 +2,7 @@ import {renderStudioSidebar} from './studio-sidebar.js';
 import {renderMaintenanceDetails} from './maintenance-details.js';
 import {exportFailure,exportKind} from './backup-model.js';
 import {openAccountAction} from './account-actions.js';
+import {openAccountAdmin} from './account-admin.js';
 import {openMoveCharacter} from './move-character.js';
 import {openChannelAnnouncement,openChannelRestart,renderChannels} from './channel-operations.js';
 import {bindStudioLanguage,createNavigationState,renderStudioLanguage,sameNavigationIdentity,studioLanguage,STUDIO_LANGUAGE_EVENT} from './navigation-state.js';
@@ -805,6 +806,7 @@ function accountDetailsHTML(account,locked){
   ${account.characters.length===100?'<p class="small muted">'+uiText('Se muestran hasta 100 personajes.','Showing up to 100 characters.')+'</p>':''}
   <div class="account-management">
    <h4>${uiText('Administrar cuenta','Manage account')}</h4>
+   ${targetState&&/^[A-Za-z0-9]{3,10}$/.test(account.loginName)?'<div class="account-detail-links"><button type="button" class="button" data-action="account-admin" '+(locked?'disabled':'')+'>'+uiText('Correo, Vault y personajes','E-mail, Vault and characters')+'</button></div>':''}
    ${!targetState?'<p class="small muted account-restricted-note" role="note">'+uiText('Studio no gestiona cuentas Game Master ni Espectador: OpenMU rechaza bloquearlas o cambiar su contraseña desde aquí. Hazlo en la página de cuentas de OpenMU.','Studio does not manage Game Master or Spectator accounts: OpenMU refuses to ban them or change their password from here. Use the OpenMU account page.')+' <a class="plain-link" href="'+esc(originalAdmin)+'/accounts" target="_blank" rel="noopener">'+uiText('Abrir Accounts en OpenMU','Open Accounts in OpenMU')+' ↗</a></p>':''}
    ${canManage&&targetState?'<div class="account-detail-links"><button type="button" class="button" data-action="account-password" '+(locked?'disabled':'')+'>'+uiText('Restablecer contraseña','Reset password')+'</button>'+(targetState==='Banned'?'<button type="button" class="button" data-action="account-temporary-ban" '+(locked?'disabled':'')+'>'+uiText('Bloqueo temporal','Temporary ban')+'</button>':'')+'<button type="button" class="button" data-action="account-state" '+(locked?'disabled':'')+'>'+(targetState==='Banned'?uiText('Bloquear sin fecha','Ban indefinitely'):uiText('Reactivar cuenta','Unban account'))+'</button></div>':''}
    ${account.online?'<p class="small muted">'+uiText('Para bloquear la cuenta o cambiar su contraseña, primero cierra su conexión de juego.','To ban the account or change its password, first close its game connection.')+'</p>'+(state.previewMode?'':'<div class="account-detail-links"><button type="button" class="button" data-action="account-disconnect-here" '+(locked?'disabled':'')+'>'+uiText('Cerrar conexión','Disconnect client')+'</button>'+(account.state==='Normal'&&/^[A-Za-z0-9]{3,10}$/.test(account.loginName)?'<button type="button" class="button" data-action="account-disconnect-ban" '+(locked?'disabled':'')+'>'+uiText('Desconectar y bloquear','Disconnect and ban')+'</button><button type="button" class="button" data-action="account-disconnect-temp-ban" '+(locked?'disabled':'')+'>'+uiText('Desconectar y bloqueo temporal','Disconnect and temporary ban')+'</button>':'')+'</div>'):''}
@@ -965,6 +967,16 @@ root.addEventListener('submit',event=>{
 });
 root.addEventListener('click',event=>{const button=event.target.closest('[data-action]');if(!button||button.disabled||gate.applying)return;originalAdmin=openMuAdmin();action(async()=>{
  const name=button.dataset.action;if(['legacy-items-review','legacy-items-cancel','legacy-items-confirm'].includes(name)){if(selectionLocked())return;if(name==='legacy-items-confirm'){if(!state.legacyDiscardReview||!discardLegacyItemsContext(navigation))throw Error('No se pudo descartar el contexto anterior. Sigue conservado.');state.legacyDiscardReview=false;message('Contexto anterior de Items descartado. Los borradores actuales y el juego se conservan.');}else state.legacyDiscardReview=name==='legacy-items-review';render();return;}if(name==='apply'){await apply();return;}if(name==='cancel-preview'){cancelPreview();return;}
+ if(name==='account-admin'){
+  const account=state.account;
+  if(selectionLocked()||!account||!moderationTarget(account.state))return;
+  // Reads and changes go through OpenMU's Administrator session: ask for it before the dialog.
+  if(!state.previewMode&&globalThis.studioOpenMu?.connected===false){globalThis.studioOpenMu.prompt(uiText('Conecta OpenMU para administrar la cuenta. Después vuelve a pulsar el botón.','Connect OpenMU to manage the account. Then select the button again.'));return;}
+  const auth=state.authGeneration;
+  openAccountAdmin({loginName:account.loginName,api,esc,t:uiText,originalAdmin,readOnly:state.previewMode,onChanged:async()=>{
+   if(auth===state.authGeneration&&state.account?.id===account.id&&!selectionLocked())await selectAccount(account.loginName,{expectedId:account.id});
+  }});return;
+ }
  if(['account-create','account-password','account-disconnect','account-state','account-temporary-ban','account-disconnect-here','account-disconnect-ban','account-disconnect-temp-ban'].includes(name)){
   if(state.previewMode||selectionLocked())return;
   // These changes go through OpenMU's Administrator session: ask for it before the form, not after.
