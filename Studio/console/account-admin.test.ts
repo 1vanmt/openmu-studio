@@ -155,3 +155,25 @@ test('page helpers build exact commands and explain changes in both languages',(
  expect(formatAdminValue('none',en)).toBe('not set');
  expect(formatAdminValue(['Magic Gladiator','Dark Lord'],en)).toBe('Magic Gladiator, Dark Lord');
 });
+test('route refusals and review notes are bilingual and never offer GameMaster',async()=>{
+ const route=(path:string,method:string,previewMode=false)=>handleStudioAccountAdmin(request(path,{method}),new URL('http://127.0.0.1:8091'+path),{json,previewMode,serialize:(async()=>{throw Error('no dispatch');}) as any});
+ for(const [path,method] of [['/api/studio-account-admin/account','POST'],['/api/studio-account-admin/change','GET']]){
+  const response=await route(path,method);
+  expect(response!.status).toBe(405);
+  expect(await response!.json()).toEqual({error:'Método no disponible.',errorEn:'Method not allowed.'});
+ }
+ const preview=await route('/api/studio-account-admin/change','POST',true);
+ expect(preview!.status).toBe(403);
+ expect((await preview!.json()).errorEn).toContain('read-only');
+ await expect(studioAccountAdminRead(request('/',{},'example.test:8091'),new URLSearchParams({loginName:'adminqa'}))).rejects.toMatchObject({status:403,message:'Host no permitido. / Host not allowed.'});
+ await expect(route('/api/studio-account-admin/change?x=1','POST')).rejects.toMatchObject({status:400,message:expect.stringContaining('exact route')});
+
+ expect(accountAdminNotes('characterStatus',{characterStatus:'Normal'},en,{characterStatus:'GameMaster'})[0]).toContain('loses');
+ expect(accountAdminNotes('characterStatus',{characterStatus:'Banned'},en,{characterStatus:'Normal'})).toEqual([]);
+ expect(accountAdminNotes('securityCode',{securityCode:'none'},en)[0]).toContain('kick Guild members');
+ expect(accountAdminNotes('securityCode',{securityCode:'none'},es)[0]).toContain('expulsar miembros de la Guild');
+ const rename=accountAdminNotes('rename',{name:'HeroQA2',linkedCharacterName:'HeroQA2'},en);
+ expect(rename.join(' ')).toContain('log in again');
+ expect(rename.join(' ')).toContain('Discord');
+ expect(accountAdminNotes('rename',{name:'HeroQA2',linkedCharacterName:null},es).join(' ')).not.toContain('Discord');
+});

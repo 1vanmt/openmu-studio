@@ -11,27 +11,31 @@ export function accountAdminLabels(t){
 }
 
 /** Explains each change in both languages; OpenMU's own notes are English only. */
-export function accountAdminNotes(action,after,t){
+export function accountAdminNotes(action,after,t,before={}){
  return {
-  securityCode:after?.securityCode==='none'?[t('Sin Security Code, el juego pide la contraseña de la cuenta para borrar personajes.','Without a Security Code, the game asks for the account password to delete characters.')]:[],
+  securityCode:after?.securityCode==='none'?[t('Sin Security Code, el juego pide la contraseña de la cuenta para borrar personajes y expulsar miembros de la Guild.','Without a Security Code, the game asks for the account password to delete characters and kick Guild members.')]:[],
   vaultPassword:[t('El Vault se abrirá sin PIN hasta que el jugador defina uno nuevo.','The Vault opens without a PIN until the player sets a new one.')],
   chatBan:after?.chatBanHours?[t('El bloqueo empieza al confirmar y dura ','The ban starts when you confirm and lasts ')+after.chatBanHours+t(' h.',' h.')]:[t('El jugador podrá volver a escribir en el chat.','The player can chat again.')],
   unlockClasses:[t('Los personajes que ya existen conservan su clase.','Existing characters keep their class.')],
   createCharacter:[t('El personaje empieza como uno creado en el juego: Stats iniciales de la clase, mapa de inicio, teclas por defecto y los Items y Skills iniciales de los plug-ins del servidor.','The character starts like one created in the game: class start Stats, home map, default keys and the starting Items and Skills of the server plug-ins.')],
   deleteCharacter:[t('Se borran para siempre el personaje, su Equipment, los Items del Inventory, su Zen, Skills, Quests y cartas. El Vault queda en la cuenta.','The character, its Equipment, Inventory Items, Zen, Skills, Quests and letters are deleted permanently. The Vault stays with the account.')],
-  rename:[t('Amigos, cartas y rankings mostrarán el nombre nuevo; las cartas antiguas conservan el remitente anterior.','Friends, letters and rankings show the new name; old letters keep the old sender name.')],
-  characterStatus:after?.characterStatus==='GameMaster'?[t('Un personaje GameMaster puede usar los comandos de Game Master del juego.','A GameMaster character can use the game’s Game Master commands.')]:[],
+  rename:[t('Amigos, cartas y rankings mostrarán el nombre nuevo; las cartas antiguas conservan el remitente anterior.','Friends, letters and rankings show the new name; old letters keep the old sender name.'),
+   t('Los amigos conectados verán el nombre nuevo cuando vuelvan a entrar al juego.','Friends who are online see the new name after they log in again.'),
+   ...(after?.linkedCharacterName?[t('La vinculación con Discord pasa al nombre nuevo.','The Discord link follows the new name.')]:[])],
+  characterStatus:before?.characterStatus==='GameMaster'?[t('El personaje pierde los comandos de Game Master del juego.','The character loses the game’s Game Master commands.')]:[],
   resets:[t('Solo cambia el contador: Level, Experience, Stats, Points, Zen e Items no cambian. No es un Reset jugable.','Only the counter changes: Level, Experience, Stats, Points, Zen and Items stay. This is not a gameplay Reset.')],
  }[action]??[];
 }
 
+// Identifiers OpenMU binds into the review; the names next to them are what people read.
+const BOUND_ONLY=new Set(['classId','unlockedClassIds']);
 const fieldLabels=t=>({
  eMail:t('Correo','E-mail'),securityCode:'Security Code',vaultZen:t('Zen del Vault','Vault Zen'),vaultPassword:t('Contraseña del Vault','Vault password'),
  isVaultExtended:t('Vault ampliado','Extended Vault'),chatBanUntil:t('Chat bloqueado hasta','Chat banned until'),chatBanHours:t('Horas de bloqueo','Ban hours'),
  unlockedClasses:t('Clases desbloqueadas','Unlocked classes'),characterCount:t('Personajes','Characters'),name:t('Nombre','Name'),characterClass:t('Clase','Class'),
  slot:t('Posición','Slot'),homeMap:t('Mapa de inicio','Home map'),level:'Level',masterLevel:'Master Level',resets:'Resets',zen:'Zen',itemCount:'Items',
  equippedCount:t('Items equipados','Equipped Items'),letterCount:t('Cartas','Letters'),skillCount:'Skills',questCount:'Quests',deleted:t('Borrado','Deleted'),
- heroState:'HeroState',playerKillCount:t('Kills PK','Player kills'),stateRemainingSeconds:t('Segundos restantes del estado','State seconds left'),
+ linkedCharacterName:t('Personaje vinculado (Discord)','Linked character (Discord)'),heroState:'HeroState',playerKillCount:t('Kills PK','Player kills'),stateRemainingSeconds:t('Segundos restantes del estado','State seconds left'),
  characterStatus:'CharacterStatus',inventoryExtensions:t('Ampliaciones de Inventory','Inventory extensions'),
 });
 
@@ -91,7 +95,7 @@ export function openAccountAdmin({loginName,api,esc,t,onChanged=async()=>{},orig
   return '<details class="account-admin-character" data-character-row="'+esc(row.id)+'"><summary>'+summary+'</summary>'
    +form('rename','<label>'+t('Nombre nuevo','New name')+'<input name="text" maxlength="10" pattern="[A-Za-z0-9]{3,10}" required value="'+esc(row.name)+'" autocomplete="off" spellcheck="false"></label>',{character:row,note:guild?t('Un miembro de Guild no se puede renombrar desde Studio.','A Guild member can’t be renamed from Studio.'):''})
    +form('heroState','<label>HeroState<select name="choice">'+rules.heroStates.map(value=>option(value,value,value===row.heroState)).join('')+'</select></label><label>'+t('Kills PK','Player kills')+'<input name="number" type="number" min="0" max="'+rules.maximumPlayerKillCount+'" step="1" required value="'+row.playerKillCount+'"></label>',{character:row,note:t('Normal y los estados de héroe tienen 0 kills; PlayerKillWarning, PlayerKiller1stStage y PlayerKiller2ndStage necesitan 1, 2 y 3 como mínimo.','Normal and hero states have 0 kills; PlayerKillWarning, PlayerKiller1stStage and PlayerKiller2ndStage need at least 1, 2 and 3.')})
-   +form('characterStatus','<label>CharacterStatus<select name="choice">'+rules.characterStatuses.map(value=>option(value,value,value===row.status)).join('')+'</select></label>',{character:row})
+   +form('characterStatus','<label>CharacterStatus<select name="choice">'+(rules.characterStatuses.includes(row.status)?'':'<option value="'+esc(row.status)+'" selected disabled>'+esc(row.status)+'</option>')+rules.characterStatuses.map(value=>option(value,value,value===row.status)).join('')+'</select></label>',{character:row,note:t('Studio puede bloquear, desbloquear o quitar GameMaster; no puede dar GameMaster.','Studio can ban, unban or remove GameMaster; it can’t grant GameMaster.')})
    +form('inventoryExtensions','<label>'+t('Ampliaciones','Extensions')+'<input name="number" type="number" min="0" max="'+rules.maximumInventoryExtensions+'" step="1" required value="'+row.inventoryExtensions+'"></label>',{character:row,note:t('Para quitar una ampliación, primero vacíala de Items.','To remove an extension, first empty it of Items.')})
    +form('resets','<label>Resets<input name="number" type="number" min="0" max="'+rules.maximumResets+'" step="1" required value="'+(row.resets??0)+'"></label>',{character:row,note:t('Corrige solo el contador (máximo ','Corrects only the counter (maximum ')+rules.maximumResets+'). '+t('El Reset jugable se hace en el juego con sus reglas.','A gameplay Reset happens in game, with its own rules.')})
    +form('deleteCharacter','<p class="small">'+lost+'</p>'+(guild?'<p class="small muted">'+t('Como en el juego, un miembro de Guild no se puede borrar: primero debe salir de la Guild.','Like in the game, a Guild member can’t be deleted: it must leave the Guild first.')+'</p>':'')+'<label>'+t('Escribe «','Type “')+esc(row.name)+t('» para confirmar','” to confirm')+'<input name="confirmName" maxlength="10" autocomplete="off" spellcheck="false" required></label>',{character:row,danger:true})
@@ -134,11 +138,11 @@ export function openAccountAdmin({loginName,api,esc,t,onChanged=async()=>{},orig
 
  function showReview(command,review){
   const change=review.change,character=snapshot.characters.find(row=>row.id.toLowerCase()===command.characterId);
-  const rows=key=>Object.entries(change[key]).map(([name,value])=>'<div><dt>'+esc(fields[name]??name)+'</dt><dd>'+esc(formatAdminValue(value,t))+'</dd></div>').join('');
+  const rows=key=>Object.entries(change[key]).filter(([name])=>!BOUND_ONLY.has(name)).map(([name,value])=>'<div><dt>'+esc(fields[name]??name)+'</dt><dd>'+esc(formatAdminValue(value,t))+'</dd></div>').join('');
   const danger=command.action==='deleteCharacter';
   reviewPane.innerHTML='<p class="eyebrow">'+t('VISTA PREVIA DE OPENMU','OPENMU REVIEW')+'</p><h3>'+esc(labels[command.action])+(character?' · '+esc(character.name):'')+'</h3>'
    +'<div class="account-admin-diff"><div><h4>'+t('Antes','Before')+'</h4><dl>'+rows('before')+'</dl></div><div><h4>'+t('Después','After')+'</h4><dl>'+rows('after')+'</dl></div></div>'
-   +accountAdminNotes(command.action,change.after,t).map(note=>'<p class="small'+(danger?' removal-warning':' muted')+'">'+esc(note)+'</p>').join('')
+   +accountAdminNotes(command.action,change.after,t,change.before).map(note=>'<p class="small'+(danger?' removal-warning':' muted')+'">'+esc(note)+'</p>').join('')
    +'<p class="small muted">'+t('Esta confirmación es de un solo uso y vence en unos minutos.','Confirm once. This review expires in a few minutes.')+'</p>'
    +'<footer><button type="button" class="button" data-review-cancel>'+t('Cancelar','Cancel')+'</button><button type="button" class="button primary'+(danger?' item-removal-button':'')+'" data-review-apply>'+(danger?t('Borrar definitivamente','Delete permanently'):t('Confirmar cambio','Confirm change'))+'</button></footer>';
   reviewPane.hidden=false;body.hidden=true;
