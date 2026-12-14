@@ -10,7 +10,7 @@ Edit any character's Equipment, Inventory and Vault, give Items, Zen and WCoin t
 ![OpenMU Season 6 Ep 3](https://img.shields.io/badge/OpenMU-Season%206%20Ep%203-8a6d3b)
 ![Runtime: Bun](https://img.shields.io/badge/runtime-Bun-black)
 ![UI: English and Español](https://img.shields.io/badge/UI-English%20%C2%B7%20Espa%C3%B1ol-4a6fa5)
-![Tests: 605 passing](https://img.shields.io/badge/tests-605%20passing-2ea44f)
+![Tests: 600+ passing](https://img.shields.io/badge/tests-600%2B%20passing-2ea44f)
 
 🇪🇸 **Studio está completo en español.** [Lee este README en español](#versión-en-español) · [Guía de instalación en español](Studio/docs/local-setup.md).
 
