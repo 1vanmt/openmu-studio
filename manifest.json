@@ -1,6 +1,6 @@
 {
     "format":  2,
-    "studioCommit":  "eb8f134208215b5d9c51888afed9917fdc3a2839",
+    "studioCommit":  "16b62b2f9bb88e3a3de7c7a32d08a66f6d3e931c",
     "openMuBase":  "83a0d956f19e1d87a384312e5bf92279c0daada1",
     "openMuCommit":  "07b44b8954692ecc4d8343e5cec00acfff1aaf48",
     "openMuTree":  "09e9b5fbfc6b39108e266dba03a7c3c3930c878f",
@@ -1342,8 +1342,8 @@
                   },
                   {
                       "path":  "Studio/docs/privacy.md",
-                      "bytes":  356,
-                      "sha256":  "427378c26ff4ab922a888d04e8d5cf329cd11bfc41ede58d745e6dd191379a53"
+                      "bytes":  1976,
+                      "sha256":  "abb0fc1724530aa99b1fd4939383ef26bb24712e9efc1c741fa102c5061c1643"
                   },
                   {
                       "path":  "Studio/docs/resources.md",
