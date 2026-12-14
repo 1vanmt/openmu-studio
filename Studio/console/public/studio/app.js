@@ -5,6 +5,7 @@ import {openAccountAction} from './account-actions.js';
 import {openAccountAdmin} from './account-admin.js';
 import {openMoveCharacter} from './move-character.js';
 import {openChannelAnnouncement,openChannelRestart,renderChannels} from './channel-operations.js';
+import {openAnnounceAll,openServicePower,renderServices} from './services-panel.js';
 import {bindStudioLanguage,createNavigationState,renderStudioLanguage,sameNavigationIdentity,studioLanguage,STUDIO_LANGUAGE_EVENT} from './navigation-state.js';
 import {itemsInitialTarget,rememberItemsContext,restoreItemsContext,savedItemsContext,legacyItemsContext,discardLegacyItemsContext} from './items-navigation.js';
 import {createOperationRecovery,recoveryMarkup,bindRecoveryPanel,recoveryResolved,discardPreparedPreview} from './operation-recovery.js';
@@ -52,7 +53,7 @@ const optionOrder=['skill','option','luck','excellent','wing','pet','ancient','h
 const itemControls=[['options','Options'],['ancient','Ancient'],['harmony','Harmony']];
 const operationSection=typeof location!=='undefined'&&new URLSearchParams(location.search).get('section')==='operations';
 const offlineState={loading:false,page:null,error:null};
-const operationState={loading:false,services:null,diagnostics:null,diagnosticsError:null,online:null,offset:0,sessionError:null,channels:null,channelError:null,channelsCheckedAt:null,openChannels:[],checkedAt:null,query:'',filter:'all',exportState:null};
+const operationState={loading:false,services:null,diagnostics:null,diagnosticsError:null,online:null,offset:0,sessionError:null,channels:null,channelError:null,channelsCheckedAt:null,serviceList:null,serviceError:null,openChannels:[],checkedAt:null,query:'',filter:'all',exportState:null};
 const uiText=(spanish,english)=>typeof window!=='undefined'&&studioLanguage(document)==='en'?english:spanish;
 function accountStateLabel(value){
  switch(value){
@@ -238,6 +239,9 @@ function renderOperations(openDetails){
  (operationState.channelsCheckedAt&&!loading?'<p class="ops-snapshot">'+uiText('Canales consultados · ','Channels checked · ')+esc(dateLabel(operationState.channelsCheckedAt))+'</p>':'')+
  '<a class="button secondary" href="#ops-directory-heading">'+uiText('Herramientas de OpenMU','OpenMU tools')+'</a><button id="operations-refresh" class="button" type="button" data-action="operations-refresh" '+(loading?'disabled':'')+'>'+uiText('↻ Actualizar','↻ Refresh')+'</button></div></div>'+
  renderChannels({page:operationState.channels,loading,error:operationState.channelError,preview:state.previewMode,open:operationState.openChannels,announced:operationState.announced??{}},{t:uiText,esc,originalAdmin})+
+ (!state.previewMode&&!loading&&operationState.channels?.items.some(row=>row.canAnnounce)?'<div class="ops-announce-all"><button type="button" class="button" data-action="channels-announce-all">'+uiText('Anuncio a todos los canales en ejecución','Announcement to all running channels')+'</button>'
+  +(operationState.announcedAll?'<p class="channel-announced" role="status">'+esc(operationState.announcedAll)+'</p>':'')+'</div>':'')+
+ renderServices({page:operationState.serviceList,loading,error:operationState.serviceError,preview:state.previewMode},{t:uiText,esc,originalAdmin})+
  '<div class="ops-overview" aria-busy="'+loading+'"><section class="ops-panel" aria-labelledby="ops-service-heading"><h2 id="ops-service-heading">'+uiText('Servicios locales','Local services')+'</h2>'+
  (services?'<ul class="ops-list">'+services.services.map(row=>'<li><span>'+esc(uiText(row.label,Object.hasOwn(serviceLabels,row.id)?serviceLabels[row.id]:row.label))+'</span><span class="ops-state" data-state="'+esc(row.status)+'"'+(row.detectedBy==='port'?' title="'+esc(uiText('Responde en el puerto '+row.port+'; iniciado fuera del launcher','Answers on port '+row.port+'; started outside the launcher'))+'"':'')+'>'+esc(uiText(...serviceStatus[row.status]))+'</span></li>').join('')+'</ul>':'<p class="muted">'+(loading?uiText('Consultando servicios…','Loading services…'):uiText('Sin lectura de servicios.','Service data unavailable.'))+'</p>')+
  '<p class="small muted">'+uiText('Estado de los procesos locales · ','Local process status · ')+(services?esc(dateLabel(services.checkedAt)):'—')+'</p></section>'+
@@ -263,11 +267,12 @@ async function loadOperations({fromRefresh=false,offset=operationState.offset}={
  operationState.sessionError=null;
  operationState.channelError=null;
  render();
- const [maintenance,diagnostics,sessions,channels]=await Promise.allSettled([
+ const [maintenance,diagnostics,sessions,channels,serviceList]=await Promise.allSettled([
   api('maintenance'),
   api('studio-maintenance'),
   api('studio-accounts/connected-sessions?'+new URLSearchParams({offset})),
-  api('studio-accounts/channels').then(page=>({page,checkedAt:new Date().toISOString()}))
+  api('studio-accounts/channels').then(page=>({page,checkedAt:new Date().toISOString()})),
+  api('studio-services/services')
  ]);
  if(auth!==state.authGeneration||!state.authenticated)return;
  const result=maintenance.status==='fulfilled'?maintenance.value:null;
@@ -282,6 +287,8 @@ async function loadOperations({fromRefresh=false,offset=operationState.offset}={
  operationState.channels=channels.status==='fulfilled'?channels.value.page:null;
  operationState.channelsCheckedAt=channels.status==='fulfilled'?channels.value.checkedAt:null;
  if(channels.status==='rejected')operationState.channelError=channels.reason;
+ operationState.serviceList=serviceList.status==='fulfilled'?serviceList.value:null;
+ operationState.serviceError=serviceList.status==='rejected'?serviceList.reason:null;
  operationState.loading=false;
  const active=document.activeElement;
  const navigation=active?.closest?.('a[href]');
@@ -446,7 +453,7 @@ function clearSession(){
  state.authGeneration++;state.selectionGeneration++;state.accountRequest++;state.characterRequest++;state.accountsRequest++;
  accountsSearchValue=null;
  offlineState.loading=false;offlineState.page=null;offlineState.error=null;
- operationState.loading=false;operationState.services=null;operationState.diagnostics=null;operationState.diagnosticsError=null;operationState.online=null;operationState.offset=0;operationState.sessionError=null;operationState.channels=null;operationState.channelError=null;operationState.checkedAt=null;operationState.notice=null;
+ operationState.loading=false;operationState.services=null;operationState.diagnostics=null;operationState.diagnosticsError=null;operationState.online=null;operationState.offset=0;operationState.sessionError=null;operationState.channels=null;operationState.channelError=null;operationState.serviceList=null;operationState.serviceError=null;operationState.announcedAll=null;operationState.checkedAt=null;operationState.notice=null;
  state.authenticated=false;state.accountName=null;state.characterName=null;state.account=null;state.accounts=[];state.accountsTotal=null;state.accountsLoading=false;state.accountLoading=false;state.characterLoading=false;state.catalog=[];state.catalogError=null;state.reconciling=false;clearCharacter();message(state.operation?'La sesión venció. Inicia sesión y actualiza el destinatario original antes de preparar otro cambio.':'La sesión venció. Inicia sesión para consultar las cuentas.',true);
 }
 async function api(path,data){
@@ -1054,6 +1061,31 @@ root.addEventListener('click',event=>{const button=event.target.closest('[data-a
     stop:uiText('Los puertos del canal están cerrados.','The channel ports are closed.')
    }[action];
    await loadOperations({fromRefresh:true});
+  }});
+  return;
+ }
+ if(['service-start','service-stop','service-restart'].includes(name)&&operationSection){
+  if(state.previewMode||operationState.loading)return;
+  const action=name.slice('service-'.length);
+  const service=operationState.serviceList?.items.find(row=>row.type===button.dataset.type&&row.id===Number(button.dataset.id)&&row.configurationId===button.dataset.configuration);
+  if(!service?.['can'+action[0].toUpperCase()+action.slice(1)])return;
+  const auth=state.authGeneration;
+  openServicePower({service,action,api,t:uiText,esc,originalAdmin,onSaved:async()=>{
+   if(auth!==state.authGeneration)return;
+   operationState.notice={start:uiText('Servicio iniciado.','Service started.'),stop:uiText('Servicio detenido.','Service stopped.'),restart:uiText('Servicio reiniciado.','Service restarted.')}[action];
+   await loadOperations({fromRefresh:true});
+  }});
+  return;
+ }
+ if(name==='channels-announce-all'&&operationSection){
+  if(state.previewMode||operationState.loading)return;
+  const auth=state.authGeneration;
+  openAnnounceAll({api,t:uiText,esc,originalAdmin,onSaved:result=>{
+   if(auth!==state.authGeneration)return;
+   const time=new Date().toLocaleTimeString(uiText('es-PE','en-US'),{hour:'2-digit',minute:'2-digit'});
+   const missed=result?.notSentTo?.length?uiText(' · no lo recibieron: Server ',' · not received by: Server ')+result.notSentTo.join(', '):'';
+   operationState.announcedAll='✓ '+(result?.sentTo?uiText('Anuncio enviado a ','Announcement sent to ')+result.sentTo.length+uiText(' canales a las ',' channels at '):uiText('Anuncio registrado a las ','Announcement recorded at '))+time+missed;
+   render();
   }});
   return;
  }
