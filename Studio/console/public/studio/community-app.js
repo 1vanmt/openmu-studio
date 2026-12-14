@@ -348,7 +348,8 @@ export function mountCommunity(root,fetcher=fetch){
  function membershipSaved(result){
   if(state.selectedId!==result.guildId)return;
   if(result.kind==='Disband'){clearDetail();void loadPrimary();return;}
-  void loadGuild(result.guildId,{expandAlliance:state.allianceOpen});
+  // Members, alliance and rivalry also show in the directory: reload it with the profile.
+  void loadPrimary();void loadGuild(result.guildId,{expandAlliance:state.allianceOpen});
  }
  function drawAlliance(){
   const panel=content.querySelector('[data-community-alliance]');
