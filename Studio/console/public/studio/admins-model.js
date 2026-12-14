@@ -11,7 +11,9 @@ const prefixPattern=/^[A-Za-z0-9_-]{1,12}$/;
 
 export const ADMIN_ROLES=Object.freeze(['Viewer','Operator','Administrator']);
 export const API_KEY_ROLES=Object.freeze(['Viewer','Operator','Administrator','CashShop']);
-export const USER_ACTIONS=Object.freeze(['create','role','password','resetTwoFactor','delete']);
+export const USER_ACTIONS=Object.freeze(['create','role','password','resetTwoFactor','unlock','enable','disable','delete']);
+/** User actions which leave the user's open sessions alone. */
+const KEEPS_SESSIONS=['create','unlock','enable'];
 export const KEY_ACTIONS=Object.freeze(['create','toolGroups','enable','disable','delete']);
 export const PASSWORD_MIN=12;
 export const PASSWORD_MAX=100;
@@ -150,14 +152,18 @@ export function verifyUserReview(command,data){
   ||(command.action==='create'&&change.loginName!==command.loginName)
   ||((command.action==='create'||command.action==='role')&&change.afterRole!==command.role)
   ||!(change.beforeRole===null||change.beforeRole===undefined||typeof change.beforeRole==='string'&&change.beforeRole.length<=200)
-  ||typeof change.isTwoFactorEnabled!=='boolean'||change.endsSessions!==(command.action!=='create'))invalid();
+  ||typeof change.isTwoFactorEnabled!=='boolean'||change.endsSessions!==!KEEPS_SESSIONS.includes(command.action)
+  ||(command.action==='enable'&&(change.beforeDisabled!==true||change.afterDisabled!==false))
+  ||(command.action==='disable'&&(change.beforeDisabled!==false||change.afterDisabled!==true)))invalid();
+ const disabled=value=>typeof value==='boolean'?value:null;
  return {change:{action:change.action,userId:command.userId,loginName:change.loginName,beforeRole:change.beforeRole??null,afterRole:change.afterRole??null,
-  isTwoFactorEnabled:change.isTwoFactorEnabled,endsSessions:change.endsSessions},...token};
+  isTwoFactorEnabled:change.isTwoFactorEnabled,beforeDisabled:disabled(change.beforeDisabled),afterDisabled:disabled(change.afterDisabled),endsSessions:change.endsSessions},...token};
 }
 
 export function verifyUserApplied(command,data){
  if(!plain(data)||data.status!=='applied'||data.action!==command.action||!isGuid(data.userId)||(command.userId!==null&&data.userId.toLowerCase()!==command.userId)
-  ||!text(data.loginName,256)||(command.action==='create'&&data.loginName!==command.loginName))invalid();
+  ||!text(data.loginName,256)||(command.action==='create'&&data.loginName!==command.loginName)
+  ||((command.action==='enable'||command.action==='disable')&&data.isDisabled!==(command.action==='disable')))invalid();
  return {status:'applied',action:data.action,userId:data.userId.toLowerCase(),loginName:data.loginName};
 }
 
@@ -211,6 +217,10 @@ export function userActions(row,list){
   demote:editable&&!isLastAdmin,
   password:editable,
   resetTwoFactor:editable&&row.isTwoFactorEnabled,
+  unlock:editable&&row.isLockedOut,
+  enable:editable&&row.isDisabled,
+  // Disabling the last enabled Administrator would leave no one able to sign in and manage the panel.
+  disable:editable&&!row.isDisabled&&!isLastAdmin,
   delete:editable&&!isLastAdmin&&list.items.length>1,
  };
 }

@@ -14,6 +14,10 @@ const passwordMessages={
 // OpenMU's own refusals are English; known ones are shown in both languages, anything else as OpenMU wrote it.
 const refusalMessages=[
  [/^The last enabled Administrator can't be demoted or deleted\.?$/,'Es el último Administrator activo: no se puede bajar de rol ni eliminar.','It is the last enabled Administrator: it cannot be demoted or deleted.'],
+ [/^The last enabled Administrator can't be demoted, disabled or deleted\.?$/,'Es el último Administrator activo: no se puede bajar de rol, desactivar ni eliminar.','It is the last enabled Administrator: it cannot be demoted, disabled or deleted.'],
+ [/^This user is not locked out\.?$/,'Este usuario no está bloqueado.','This user is not locked out.'],
+ [/^This user is already enabled\.?$/,'Este usuario ya está activo.','This user is already enabled.'],
+ [/^This user is already disabled\.?$/,'Este usuario ya está desactivado.','This user is already disabled.'],
  [/^The last user can't be deleted\.?$/,'No se puede eliminar el último usuario.','The last user cannot be deleted.'],
  [/^A user with this login name already exists\.?$/,'Ya existe un usuario con ese nombre.','A user with this login name already exists.'],
  [/^This admin user no longer exists\. Refresh the list\.?$/,'Este usuario ya no existe. Actualiza la lista.','This admin user no longer exists. Refresh the list.'],
@@ -107,6 +111,9 @@ export function reviewLines(pending,t){
    role:[[t('Usuario','User'),c.loginName],[t('Rol actual','Current role'),c.beforeRole],[t('Rol nuevo','New role'),c.afterRole]],
    password:[[t('Usuario','User'),c.loginName],[t('Acción','Action'),t('Restablecer contraseña','Reset password')]],
    resetTwoFactor:[[t('Usuario','User'),c.loginName],[t('Acción','Action'),t('Quitar el doble factor','Remove the second factor')]],
+   unlock:[[t('Usuario','User'),c.loginName],[t('Acción','Action'),t('Desbloquear y poner a cero los intentos fallidos','Unlock and reset failed attempts')]],
+   enable:[[t('Usuario','User'),c.loginName],[t('Estado','State'),t('Desactivado','Disabled')+' → '+t('Activo','Enabled')]],
+   disable:[[t('Usuario','User'),c.loginName],[t('Rol','Role'),c.beforeRole],[t('Estado','State'),t('Activo','Enabled')+' → '+t('Desactivado','Disabled')]],
    delete:[[t('Usuario','User'),c.loginName],[t('Rol','Role'),c.beforeRole],[t('Acción','Action'),t('Eliminar definitivamente','Delete permanently')]],
   }[c.action];
   return lines;
@@ -129,6 +136,7 @@ export function reviewLines(pending,t){
 function reviewWarning(pending,t){
  const c=pending.review.change;
  if(pending.kind==='own')return t('Al aplicar, OpenMU cierra todas tus sesiones. Después tendrás que volver a conectar OpenMU en Studio.','When applied, OpenMU ends all your sessions. You will have to connect OpenMU in Studio again.');
+ if(pending.kind==='user'&&c.action==='disable')return t('Las sesiones abiertas de este usuario se cerrarán y no podrá iniciar sesión hasta que lo vuelvas a activar.','Open sessions of this user will be ended and it cannot sign in until you enable it again.');
  if(pending.kind==='user'&&c.endsSessions)return t('Las sesiones abiertas de este usuario se cerrarán.','Open sessions of this user will be ended.');
  if(pending.kind==='key'&&c.action==='create')return t('OpenMU mostrará la clave completa una sola vez. Guárdala en un lugar seguro.','OpenMU will show the full key only once. Store it somewhere safe.');
  if(pending.kind==='key'&&(c.action==='disable'||c.action==='delete'))return t('Las aplicaciones que usen esta clave dejarán de tener acceso.','Applications using this key will lose access.');
@@ -163,6 +171,9 @@ function usersMarkup(state,t){
    +button('edit-role',t('Rol','Role'),{id:row.id,disabled:busy||!allowed.role,title:why})
    +button('edit-password',t('Contraseña','Password'),{id:row.id,disabled:busy||!allowed.password,title:why})
    +(row.isTwoFactorEnabled?button('review-reset-2fa',t('Quitar 2FA','Reset 2FA'),{id:row.id,disabled:busy||!allowed.resetTwoFactor,title:why}):'')
+   +(row.isLockedOut?button('review-unlock-user',t('Desbloquear','Unlock'),{id:row.id,disabled:busy||!allowed.unlock,title:why}):'')
+   +(row.isDisabled?button('review-enable-user',t('Activar','Enable'),{id:row.id,disabled:busy||!allowed.enable,title:why})
+    :button('review-disable-user',t('Desactivar','Disable'),{id:row.id,disabled:busy||!allowed.disable,title:why||(!allowed.disable?lastAdmin:'')}))
    +button('review-delete-user',t('Eliminar','Delete'),{id:row.id,disabled:busy||!allowed.delete,title:why||(!allowed.delete?(list.items.length>1?lastAdmin:t('No se puede eliminar el último usuario.','The last user cannot be deleted.')):''),kind:'danger'})
    +'</td></tr>';
  }).join('')||'<tr><td colspan="5">'+t('No hay usuarios guardados en la base de datos.','There are no users stored in the database.')+'</td></tr>';
@@ -459,6 +470,9 @@ export function mountAdmins(root,fetcher=fetch){
   else if(action==='edit-role'||action==='edit-password'||action==='edit-groups'){state.editor={type:action.slice(5),id};state.result=null;dropEditorForms();draw();root.querySelector('.admins-editor input,.admins-editor select')?.focus();}
   else if(action==='review-reset-2fa')void prepare('user',{action:'resetTwoFactor',userId:id});
   else if(action==='review-delete-user')void prepare('user',{action:'delete',userId:id});
+  else if(action==='review-unlock-user')void prepare('user',{action:'unlock',userId:id});
+  else if(action==='review-enable-user')void prepare('user',{action:'enable',userId:id});
+  else if(action==='review-disable-user')void prepare('user',{action:'disable',userId:id});
   else if(action==='review-enable-key')void prepare('key',{action:'enable',apiKeyId:id});
   else if(action==='review-disable-key')void prepare('key',{action:'disable',apiKeyId:id});
   else if(action==='review-delete-key')void prepare('key',{action:'delete',apiKeyId:id});

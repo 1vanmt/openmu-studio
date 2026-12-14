@@ -464,7 +464,7 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
    if(url.pathname==='/api/session')return json({user:current.user,expiresAt:current.expires,ownerId,preview:previewMode,serverName,openMuPort});
    {const adminsResponse=await handleStudioAdmins(request,url,{json,onApplied:(path,result)=>{
     // OpenMU ended that user's sessions; end the Studio ones at once instead of at the next check.
-    if(path==='users/change'&&result.action==='create')return null;
+    if(path==='users/change'&&['create','unlock','enable'].includes(result.action))return null;
     const localPasswordStale=(path==='me/password'||result.action==='password')&&sameLogin(String(result.loginName??''),config.AdminUser);
     if(localPasswordStale)localSignIn.markStale();
     const ended=sessions.revokeUser({userId:result.userId,loginName:result.loginName});

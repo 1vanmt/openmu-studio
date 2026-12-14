@@ -95,7 +95,7 @@ test('a review must describe exactly the requested change',()=>{
 
 test('self, bootstrap and the last enabled Administrator are protected in the page',()=>{
  const list=checkUserList(userList([user(self,{isSelf:true}),user(other),user(third,{roles:'Viewer'})]));
- expect(userActions(list.items[0],list)).toEqual({role:false,demote:false,password:false,resetTwoFactor:false,delete:false});
+ expect(userActions(list.items[0],list)).toEqual({role:false,demote:false,password:false,resetTwoFactor:false,unlock:false,enable:false,disable:false,delete:false});
  expect(userActions(list.items[1],list).delete).toBe(true);
  const alone=checkUserList(userList([user(self,{isSelf:true,isBootstrap:false,roles:'Viewer'}),user(other),user(third,{roles:'Administrator',isDisabled:true})]));
  expect(userActions(alone.items[1],alone)).toMatchObject({role:true,demote:false,delete:false});
@@ -280,4 +280,46 @@ test('the original OpenMU links use the port known when the page is drawn, not a
   const me=checkMe({id:self,loginName:'admin1',roles:'Administrator',isBootstrap:false,isTwoFactorEnabled:false,remainingRecoveryCodes:0,lastLoginAt:null,createdAt:'2026-12-01T10:00:00',canChangePassword:true,minimumPasswordLength:12,maximumPasswordLength:100});
   expect(renderAdminsPage({...state,tab:'me',me},{t:es})).toContain('href="http://127.0.0.1:9200/account/security"');
  }finally{delete (globalThis as any).localStorage;}
+});
+
+test('unlock, enable and disable of another admin user: rules, review and applied checks',()=>{
+ // Only another user, only when the state allows it, and never the last enabled Administrator.
+ const list=checkUserList(userList([user(self,{isSelf:true,isLockedOut:true}),user(other,{isLockedOut:true}),user(third,{roles:'Viewer',isDisabled:true})]));
+ expect(userActions(list.items[0],list)).toMatchObject({unlock:false,enable:false,disable:false});
+ expect(userActions(list.items[1],list)).toMatchObject({unlock:true,enable:false,disable:true});
+ expect(userActions(list.items[2],list)).toMatchObject({unlock:false,enable:true,disable:false});
+ const alone=checkUserList(userList([user(self,{isSelf:true,roles:'Viewer'}),user(other)]));
+ expect(userActions(alone.items[1],alone).disable).toBe(false);
+ for(const action of ['unlock','enable','disable'])expect(adminUserCommand({action,userId:other,operationId:op,apply:false}).action).toBe(action);
+ expect(()=>adminUserCommand({action:'disable',userId:other,role:'Viewer',operationId:op,apply:false})).toThrow();
+ expect(()=>adminUserCommand({action:'unlock',userId:other,password:'twelve chars!',operationId:op,apply:true,confirmationToken:token})).toThrow();
+ const base={userId:other,loginName:'admin2',beforeRole:'Administrator',afterRole:'Administrator',isTwoFactorEnabled:false};
+ const ok=(action:string,change:any)=>verifyUserReview(adminUserCommand({action,userId:other,operationId:op,apply:false}),{change:{action,...base,...change},confirmationToken:token,expiresAt:future()});
+ expect(ok('disable',{beforeDisabled:false,afterDisabled:true,endsSessions:true}).change.afterDisabled).toBe(true);
+ expect(()=>ok('disable',{beforeDisabled:false,afterDisabled:false,endsSessions:true})).toThrow();
+ expect(()=>ok('disable',{beforeDisabled:false,afterDisabled:true,endsSessions:false})).toThrow();
+ expect(ok('enable',{beforeDisabled:true,afterDisabled:false,endsSessions:false}).change.endsSessions).toBe(false);
+ expect(()=>ok('enable',{beforeDisabled:true,afterDisabled:false,endsSessions:true})).toThrow();
+ expect(ok('unlock',{beforeDisabled:false,afterDisabled:false,endsSessions:false}).change.action).toBe('unlock');
+ const lines=reviewLines({kind:'user',review:ok('disable',{beforeDisabled:false,afterDisabled:true,endsSessions:true})},en).flat().join(' ');
+ expect(lines).toContain('Enabled → Disabled');
+ expect(localizeRefusal("The last enabled Administrator can't be demoted, disabled or deleted.",es)).toContain('desactivar');
+});
+
+test('an applied enable or disable must report the new state',async()=>{
+ const reply=(value:any,status=200)=>Response.json(value,{status});
+ const applied=(isDisabled:boolean)=>async()=>json({status:'applied',action:'disable',userId:other,loginName:'admin2',role:'Administrator',isDisabled});
+ const body={action:'disable',userId:other,operationId:op,apply:true,confirmationToken:token};
+ const good=await studioAdminUserChange(request(undefined,undefined,'POST',body),body,applied(true) as any);
+ expect(good.status).toBe('applied');
+ await expect(studioAdminUserChange(request(undefined,undefined,'POST',body),body,applied(false) as any)).rejects.toThrow();
+ // Studio ends the sessions of a disabled user, but not after an unlock or enable.
+ const seen:string[]=[];
+ const unlock={action:'unlock',userId:other,operationId:op,apply:true,confirmationToken:token};
+ const unlocked=async()=>json({status:'applied',action:'unlock',userId:other,loginName:'admin2',role:'Administrator',isDisabled:false});
+ const response=await handleStudioAdmins(request(undefined,undefined,'POST',unlock),new URL('http://127.0.0.1:8091/api/studio-admins/users/change'),{json:reply,fetcher:unlocked as any,onApplied:(_path,result)=>{seen.push(result.action);return null;}});
+ expect(response!.status).toBe(200);
+ expect(seen).toEqual(['unlock']);
+ const server=await Bun.file(new URL('./server.ts',import.meta.url)).text();
+ expect(server).toContain("['create','unlock','enable'].includes(result.action)");
 });
