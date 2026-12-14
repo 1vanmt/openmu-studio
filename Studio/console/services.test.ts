@@ -145,3 +145,9 @@ describe('announcement to all running channels',()=>{
   expect(await handleStudioServices(request(),new URL('http://127.0.0.1:8091/api/other'),ctx())).toBeNull();
  });
 });
+
+test('accepts the Connect Server ids OpenMU really uses (above 65535)',()=>{
+ const row={type:'ConnectServer',id:65536,configurationId:'00000006-0006-0003-0000-000000000000',description:'Connect Server (Season 6 Episode 3 GMO Client)',state:'Started',currentConnections:0,maximumConnections:10000,canStart:false,canStop:true,canRestart:true};
+ expect(checkServices({summary:'x',items:[row,{...row,id:65537,configurationId:'00000006-006a-0003-0000-000000000000'}],total:2,offset:0,limit:100}).items.map(item=>item.id)).toEqual([65536,65537]);
+ expect(servicePowerCommand({type:'ConnectServer',serverId:65536,configurationId:row.configurationId,action:'stop',expectedState:'Started',operationId:crypto.randomUUID(),apply:false}).serverId).toBe(65536);
+});

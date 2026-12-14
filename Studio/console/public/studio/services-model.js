@@ -57,7 +57,7 @@ function review(data){
 export function checkServices(value){
  if(!plain(value)||!Array.isArray(value.items)||value.offset!==0||value.limit!==100||!count(value.total)||value.items.length!==Math.min(value.total,100))invalid();
  const items=value.items.map(row=>{
-  if(!plain(row)||!SERVICE_TYPES.includes(row.type)||!Number.isSafeInteger(row.id)||row.id<0||row.id>65535||!isGuid(row.configurationId)
+  if(!plain(row)||!SERVICE_TYPES.includes(row.type)||!Number.isSafeInteger(row.id)||row.id<0||row.id>2147483647||!isGuid(row.configurationId)
    ||!text(row.description,200)||!SERVICE_STATES.includes(row.state)||!count(row.currentConnections)||!count(row.maximumConnections)
    ||row.canStart!==(row.state==='Stopped')||row.canStop!==(row.state==='Started')||row.canRestart!==(row.state==='Started'))invalid();
   return {type:row.type,id:row.id,configurationId:row.configurationId.toLowerCase(),description:row.description,state:row.state,
@@ -70,7 +70,7 @@ export function checkServices(value){
 export function servicePowerCommand(body){
  only(body,['type','serverId','configurationId','action','expectedState','operationId','apply','confirmationToken']);
  const base=common(body),{type,serverId,configurationId,action,expectedState}=body;
- if(!SERVICE_TYPES.includes(type)||!Number.isSafeInteger(serverId)||serverId<0||serverId>65535||!isGuid(configurationId)
+ if(!SERVICE_TYPES.includes(type)||!Number.isSafeInteger(serverId)||serverId<0||serverId>2147483647||!isGuid(configurationId)
   ||!Object.hasOwn(SERVICE_ACTIONS,action)||expectedState!==SERVICE_ACTIONS[action])invalid();
  return {type,serverId,configurationId:configurationId.toLowerCase(),action,expectedState,...base};
 }
