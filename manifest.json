@@ -1,6 +1,6 @@
 {
     "format":  2,
-    "studioCommit":  "16b62b2f9bb88e3a3de7c7a32d08a66f6d3e931c",
+    "studioCommit":  "35aeea62b6e2fd07c677de683ab766908bfbe556",
     "openMuBase":  "83a0d956f19e1d87a384312e5bf92279c0daada1",
     "openMuCommit":  "07b44b8954692ecc4d8343e5cec00acfff1aaf48",
     "openMuTree":  "09e9b5fbfc6b39108e266dba03a7c3c3930c878f",
@@ -392,8 +392,8 @@
                   },
                   {
                       "path":  "Studio/console/public/studio/app.js",
-                      "bytes":  165881,
-                      "sha256":  "4880960e95602666bac74020d40d782ce000b98ef7db89bc3e383a430bd87443"
+                      "bytes":  166072,
+                      "sha256":  "f3411e68e2ccc6e67afbf5d32b4dac620f5441e0327a351a988778706bebe03c"
                   },
                   {
                       "path":  "Studio/console/public/studio/audit.html",
@@ -402,8 +402,8 @@
                   },
                   {
                       "path":  "Studio/console/public/studio/audit-app.js",
-                      "bytes":  30612,
-                      "sha256":  "5f85bbb884fa55f94fd70634ff03736394f9b390160ea463e804d77d2ceb6423"
+                      "bytes":  33033,
+                      "sha256":  "ab6fba397060b9a24c8aaf723dd45f54b945ee0f7932d429523f728cf9987848"
                   },
                   {
                       "path":  "Studio/console/public/studio/backup-model.js",
@@ -562,8 +562,8 @@
                   },
                   {
                       "path":  "Studio/console/public/studio/economy-app.js",
-                      "bytes":  12950,
-                      "sha256":  "6bfe2e70fba8d4726788219d12a9821645daa090e788ce1e413591170fd9e7bc"
+                      "bytes":  12990,
+                      "sha256":  "5a50cfa81d00e27585d699eb21a7f161f5ef73d49e7db0300c21d528aa2a1ee2"
                   },
                   {
                       "path":  "Studio/console/public/studio/economy-model.js",
@@ -767,8 +767,8 @@
                   },
                   {
                       "path":  "Studio/console/public/studio/management-app.js",
-                      "bytes":  31126,
-                      "sha256":  "1020b63773597c5d9b18ce61b76b9a3e9ea61397317092cbff5cd538e09f8abd"
+                      "bytes":  31222,
+                      "sha256":  "e74dbee155909931f72f0ea406dc8c5e0710b7faf8d7eb9fe0e363bc2c03b52b"
                   },
                   {
                       "path":  "Studio/console/public/studio/management-model.js",
@@ -782,8 +782,8 @@
                   },
                   {
                       "path":  "Studio/console/public/studio/model.js",
-                      "bytes":  36370,
-                      "sha256":  "c94ecfef8c1f55f58d5aa202af83e15288933e04493e3125b7d3e98412ae2c4a"
+                      "bytes":  38896,
+                      "sha256":  "0468feb0dfd561a0236fbf01383bd2da0c241a97f740d9b7f8c0d061b63e1e5d"
                   },
                   {
                       "path":  "Studio/console/public/studio/move-character.js",
@@ -987,8 +987,8 @@
                   },
                   {
                       "path":  "Studio/console/public/studio/theme.css",
-                      "bytes":  18875,
-                      "sha256":  "5fb458a459a024f7f4e03ed707ba955bab24a20c258cd593ed93d88cc8ff16e2"
+                      "bytes":  19290,
+                      "sha256":  "fb1c25af9532b5f63d4d737cb2a27b7a479ea1b5a6a5c04c2acc1d78426fea04"
                   },
                   {
                       "path":  "Studio/console/public/studio/world-boxes.js",
