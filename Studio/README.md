@@ -18,4 +18,4 @@ La entrega incluye pruebas autocontenidas de Tiendas, recursos opcionales, Recip
 
 Qué datos privados usa Studio y qué ejemplos incluye: [Datos locales](docs/privacy.md)
 
-Para instalar desde la entrega, sigue [Arranque local](docs/local-setup.md). El manifiesto fija las revisiones y el árbol resultante de aplicar el parche de OpenMU. La [licencia de OpenMU](licenses/OpenMU-MIT.txt) acompaña el panel.
+Para instalar desde la entrega, sigue [Arranque local](docs/local-setup.md). El manifiesto fija las revisiones y el árbol resultante de aplicar el parche de OpenMU. Studio se distribuye con [licencia MIT](LICENSE); la [licencia de OpenMU](licenses/OpenMU-MIT.txt) acompaña los componentes que proceden de OpenMU.

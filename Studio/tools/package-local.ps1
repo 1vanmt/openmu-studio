@@ -17,7 +17,7 @@ $portableTests = @('contemporary', 'game-data', 'item-icons', 'recipe-attempt-pl
     'studio-recipes-by-item', 'ancient-set-overview', 'guild-leadership', 'studio-item-diagnostic', 'openmu-endpoint', 'session-store', 'ban-reasons', 'stats-reset', 'logs', 'logs-ops', 'services', 'openmu-launcher', 'openmu-launcher-view', 'studio-backup-export', 'admins', 'studio-navigation', 'plugins', 'post-json', 'studio-session-check', 'operation-journal', 'operation-manual', 'studio-pending-audit', 'history-recovery', 'cash-shop-coins', 'studio-accounts-read', 'system-activity', 'world-bridge', 'world-management', 'shop-management', 'shop-review', 'world-model', 'definitions-model', 'plugin-writes', 'compensation-ledger', 'economy-bundles', 'castle-siege-model', 'account-actions', 'character-management', 'management-model', 'item-creation', 'equipment-harmony', 'equipment-sockets', 'kundun-batch', 'request-policy', 'account-admin', 'guild-membership', 'cash-shop-product', 'static-assets') |
     ForEach-Object { "console/$_.test.ts" }
 $testFixtures = @('console/shop-test-fixtures.ts', 'console/item-fixtures.ts')
-$releaseEntries = @('Studio/docs/resources.md', 'Studio/docs/privacy.md', 'Studio/licenses/OpenMU-MIT.txt') +
+$releaseEntries = @('Studio/LICENSE', 'Studio/docs/resources.md', 'Studio/docs/privacy.md', 'Studio/licenses/OpenMU-MIT.txt') +
     @(($portableTests + $testFixtures) | ForEach-Object { "Studio/$_" })
 
 function Invoke-Git([string]$Repository, [string[]]$Arguments) {
@@ -119,7 +119,7 @@ $consoleFiles = Invoke-Git $studio @('ls-tree', '-r', '--name-only', $studioComm
         $_ -match '^console/[^/]+\.(ts|ps1)$' -and $_ -notmatch '(\.test|-test-fixtures)\.ts$' -and
         [IO.Path]::GetFileNameWithoutExtension($_) -notin $excludedScripts
     }
-$studioFiles = @('README.md', 'docs/local-setup.md', 'docs/local-setup.en.md', 'docs/resources.md', 'docs/privacy.md', 'examples/local.example.json',
+$studioFiles = @('README.md', 'LICENSE', 'docs/local-setup.md', 'docs/local-setup.en.md', 'docs/resources.md', 'docs/privacy.md', 'examples/local.example.json',
     'licenses/OpenMU-MIT.txt', 'licenses/Cinzel-OFL.txt', 'inspect-services.ps1', 'tools/package-local.ps1', 'tools/setup-local.ps1', 'console/public') +
     @($consoleFiles) + @($portableTests) + $testFixtures
 foreach ($row in (Invoke-Git $studio (@('ls-tree', '-r', $studioCommit, '--') + $studioFiles))) {
