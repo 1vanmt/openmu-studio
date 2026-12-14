@@ -20,17 +20,17 @@ test('every section of the sidebar can be found with Ctrl+K, in Spanish and Engl
   inicio: 'home', home: 'home', actividad: 'activity', activity: 'activity', registros: 'logs', logs: 'logs',
   administradores: 'admins', 'admin users': 'admins', compensacion: 'compensation', compensation: 'compensation',
   'castle siege': 'castleSiege', asedio: 'castleSiege', economia: 'economy', economy: 'economy',
-  reglas: 'rules', rules: 'rules', plugins: 'plugins', guia: 'guide', 'api keys': 'admins',
+  reglas: 'rules', rules: 'rules', plugins: 'plugins', 'api keys': 'admins',
  };
  for (const [query, key] of Object.entries(cases)) expect(found(query)).toContain(key);
 });
 
-test('the sidebar links the player guide and the original panel with the port Studio learned', () => {
+test('the sidebar has no player guide and links the original panel with the port Studio learned', () => {
  const store: Record<string, string> = {'studio-brand': JSON.stringify({name: 'Mi MU', port: 9123})};
  (globalThis as any).localStorage = {getItem: (key: string) => store[key] ?? null, setItem: () => {}};
  try {
   const html = renderStudioSidebar({active: 'home', hostname: '127.0.0.1', language: 'es'});
-  expect(html).toContain('data-studio-destination="guide" href="/guide/" target="_blank"');
+  expect(html).not.toContain('/guide/');
   expect(html).toContain('href="http://127.0.0.1:9123/"');
   for (const key of studioDestinations) expect(html).toContain('data-studio-destination="' + key + '"');
  } finally { delete (globalThis as any).localStorage; }
@@ -46,14 +46,11 @@ test('the shop page link to OpenMU follows the learned port', async () => {
  } finally { delete (globalThis as any).localStorage; }
 });
 
-test('the guide page has a way back to Studio and routes nothing uses are gone', () => {
- expect(read('./public/guide/index.html')).toContain('href="/studio/home/"');
+test('the player guide and routes nothing uses are gone', () => {
  const server = read('./server.ts');
- for (const route of ['/api/package-guide', '/api/balance-overview', '/api/atlas/acquisition']) expect(server).not.toContain(route);
+ for (const route of ['/api/guide', "'/guide/'", '/api/package-guide', '/api/balance-overview', '/api/atlas/acquisition']) expect(server).not.toContain(route);
  expect(server).not.toContain('BalanceFixtureCharacters');
- for (const file of ['./package-guide.ts', './balance-overview.ts']) expect(existsSync(new URL(file, import.meta.url))).toBe(false);
- // The guide itself still reads the acquisition data through its own module.
- expect(read('./player-guide.ts')).toContain('normalizeAcquisition');
+ for (const file of ['./package-guide.ts', './balance-overview.ts', './player-guide.ts', './atlas-acquisition.ts', './public/guide/index.html']) expect(existsSync(new URL(file, import.meta.url))).toBe(false);
  expect(server).toContain('/studio/session-expiry.js');
 });
 

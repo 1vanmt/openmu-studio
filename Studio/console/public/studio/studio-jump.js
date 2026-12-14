@@ -20,7 +20,6 @@ export const searchTerms={
  plugins:'plugins contenido content extensiones extensions mods paquetes packages',
  history:'historial history operaciones operations respaldo backup recuperación recovery mantenimiento',
  openMuPanel:'openmu panel original clásico classic admin avanzado advanced',
- guide:'guía guide jugador player ayuda help wiki manual',
 };
 import {searchEntries,searchHeading,searchNotice} from './global-search-model.js';
 

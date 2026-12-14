@@ -10,10 +10,10 @@ const groups=[
  ['studioWorldGroup',[['world','/studio/world/'],['rules','/studio/rules/'],['gameData','/studio/game-data/'],['definitions','/studio/definitions/'],['shops','/studio/shops/'],['cashShop','/studio/cash-shop/'],['plugins','/studio/plugins/'],['history','/studio/history/']]],
 ];
 /** Every section a link in the sidebar leads to, in order; Ctrl+K needs search terms for each one. */
-export const studioDestinations=Object.freeze([...groups.flatMap(([,entries])=>entries.map(([key])=>key)),'openMuPanel','guide']);
+export const studioDestinations=Object.freeze([...groups.flatMap(([,entries])=>entries.map(([key])=>key)),'openMuPanel']);
 const sectionMarks={
  home:'⌂',rules:'§',gameData:'⚔',accounts:'♙',world:'◎',definitions:'▦',shops:'◇',cashShop:'◈',community:'≋',castleSiege:'♜',
- activity:'↯',compensation:'✚',economy:'◔',operations:'◉',audit:'☷',logs:'≣',admins:'⚿',plugins:'⧉',history:'◷',openMuPanel:'□',guide:'❖',classicPanel:'▤',
+ activity:'↯',compensation:'✚',economy:'◔',operations:'◉',audit:'☷',logs:'≣',admins:'⚿',plugins:'⧉',history:'◷',openMuPanel:'□',classicPanel:'▤',
 };
 const navAttributes={items:'data-studio-navigation',world:'data-navigation',shops:'data-shop-navigation'};
 const safeWorldPath=value=>typeof value==='string'&&/^\/studio\/world\/\?[-A-Za-z0-9_%=&]+$/.test(value)?value:'/studio/world/';
@@ -77,7 +77,7 @@ export function renderStudioSidebar({active,hostname='127.0.0.1',language='es',n
   +'<span aria-hidden="true">⌕</span>'+label('jump')+'<kbd aria-hidden="true">Ctrl K</kbd></button>'
   +'<nav aria-label="'+text('areas')+'">'+groups.map(([name,entries])=>group(name,entries.map(([key,path])=>link(key,
    key==='world'?safeWorldPath(worldHref):path,{newTab:navigation==='shops'&&key==='accounts'})).join(''))).join('')
-  +group('originalPanels',link('openMuPanel',admin+'/',{external:true,newTab:true})+link('guide','/guide/',{external:true,newTab:true}))+'</nav>'
+  +group('originalPanels',link('openMuPanel',admin+'/',{external:true,newTab:true}))+'</nav>'
   +'<div class="sidebar-foot"><span data-studio-i18n="builtWith">'+text('builtWith')+'</span>'
   +'<a href="https://github.com/MUnique/OpenMU" target="_blank" rel="noopener noreferrer">OpenMU <span aria-hidden="true">↗</span></a>'
   +'<span data-studio-i18n="openMuCredits">'+text('openMuCredits')+'</span></div></aside>';
