@@ -16,6 +16,8 @@ Edit any character's Equipment, Inventory and Vault, give Items, Zen and WCoin t
 
 ![Character editor: Equipment, Inventory and Item details with Options, Ancient and Harmony](docs/screenshots/character-editor.png)
 
+<sub>🖼️ <b>About the Item icons:</b> the original MU Online icons belong to Webzen, so they are not shown or shipped here. These screenshots use Studio's own icons. <b>If you copy the icons from your game client, Studio shows your real Items</b> (see <a href="Studio/docs/resources.md">resources</a>).</sub>
+
 </div>
 
 ## What you can do
@@ -141,6 +143,8 @@ Studio is meant to run on the same PC as your server and listens only on loopbac
 ## Versión en español
 
 **El panel de administración que tu servidor OpenMU merece.** Edita personajes, compensa a jugadores, gestiona Guilds y Castle Siege, ajusta Rates y Drops, lee los registros y audita cada cambio desde un solo panel pensado para el día a día de **OpenMU Season 6 Episode 3**. La interfaz está completa en español: cambia de idioma con un clic, arriba a la derecha. Las capturas de arriba muestran cada sección.
+
+> 🖼️ **Sobre los iconos de Items:** los iconos originales de MU Online son de Webzen, así que no se muestran ni se incluyen aquí. Las capturas usan los iconos propios de Studio. **Si copias los iconos de tu cliente del juego, Studio muestra tus Items reales** (ver [recursos](Studio/docs/resources.md#versión-en-español)).
 
 ### Qué puedes hacer
 
