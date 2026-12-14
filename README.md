@@ -12,7 +12,7 @@ Edit characters, compensate players, run Guilds and Castle Siege, tune Rates and
 ![UI: English and Español](https://img.shields.io/badge/UI-English%20%C2%B7%20Espa%C3%B1ol-4a6fa5)
 ![Tests: 605 passing](https://img.shields.io/badge/tests-605%20passing-2ea44f)
 
-🇪🇸 **Studio está completo en español.** Cambia de idioma con un clic, arriba a la derecha. [Guía de instalación en español](Studio/docs/local-setup.md).
+🇪🇸 **Studio está completo en español.** [Lee este README en español](#versión-en-español) · [Guía de instalación en español](Studio/docs/local-setup.md).
 
 ![Character editor: Equipment, Inventory and Item details with Options, Ancient and Harmony](docs/screenshots/character-editor.png)
 
@@ -117,3 +117,59 @@ Studio is meant to run on the same PC as your server and listens only on loopbac
 - OpenMU, and therefore the server patch, is the work of MUnique, sven-n and contributors, also under MIT: [OpenMU/LICENSE](OpenMU/LICENSE).
 - Cinzel font: [SIL Open Font License](Studio/licenses/Cinzel-OFL.txt).
 - MU Online is a trademark of Webzen. Game client art is **not** included, which is why the screenshots show placeholder Item icons. Each installation can add its own.
+
+---
+
+## Versión en español
+
+**El panel de administración que tu servidor OpenMU merece.** Edita personajes, compensa a jugadores, gestiona Guilds y Castle Siege, ajusta Rates y Drops, lee los registros y audita cada cambio desde un solo panel pensado para el día a día de **OpenMU Season 6 Episode 3**. La interfaz está completa en español: cambia de idioma con un clic, arriba a la derecha. Las capturas de arriba muestran cada sección.
+
+### Por qué Studio
+
+Administrar un servidor OpenMU suele significar ir y venir entre el panel web original, consultas SQL y el cliente del juego. Studio reúne el trabajo diario en un solo lugar y lo hace seguro:
+
+- 🛡️ **Revisar y confirmar.** Cada cambio muestra exactamente qué pasará antes de guardarse. Nada se escribe por un clic accidental.
+- 📜 **Todo queda auditado.** Cada operación entra en la Auditoría con quién, cuándo y el resultado, junto a las operaciones que registra OpenMU.
+- ⚡ **Con el jugador conectado o no.** Studio sabe si el jugador está en línea y aplica el cambio como el servidor lo espera, o te avisa de que esperes.
+- 🧭 **Encuentra todo rápido.** Pulsa `Ctrl K` para saltar a cualquier página, cuenta, personaje o Guild.
+- 🔒 **Local por diseño.** Studio escucha solo en `127.0.0.1`, entra con tu usuario Administrator de OpenMU y admite códigos de doble factor.
+- 🌐 **Bilingüe.** Interfaz completa en inglés y español, con los nombres habituales de MU (Inventory, Excellent, Ancient, Wings, Vault…).
+
+### Recorrido por las funciones
+
+- **Cuentas y personajes:** edita Equipment, Inventory y Vault sobre una cuadrícula real: añade, mueve, guarda o quita Items y ajusta Level, Options, Excellent, Ancient, Harmony y Sockets. Cambia Stats y Skills, rescata a Lorencia a un personaje atascado, renombra, banea, desconecta, desbloquea clases y corrige datos de cuenta (e-mail, Security Code, Zen y contraseña del Vault).
+- **Compensación:** da Zen, Items, WCoin o Goblin Points a muchos jugadores a la vez. Pega una lista o añade a todos los conectados, revisa el lote completo y Studio envía un cambio por personaje y comprueba cada resultado.
+- **Guilds y Rankings:** directorio de Guilds, aviso, miembros y cargos, alianzas y rivalidades, traspaso de liderazgo o disolución. En la misma página, los rankings de minijuegos.
+- **Castle Siege:** estado en vivo del asedio: dueño, Guilds inscritas, impuestos, tributos recaudados y cada puerta y estatua con su defensa y regeneración.
+- **Configuración del mundo:** Rates de EXP y Zen globales o por canal, Drops, Spawns, Gates, Warps, Tiendas NPC, Monsters, Eventos, Boxes y Kundun, siempre con revisión antes de guardar.
+- **Reglas y Catálogo del juego:** lee y edita las reglas con las que viven los jugadores (límites de progreso, Party, Zen, Drops, PvP y Reset). El catálogo busca cada Item, Skill, clase, Option, set, receta y combinación de Jewels, y rastrea de dónde sale un Item.
+- **Operación:** arranca, detén y reinicia canales y Connect Servers uno a uno, envía anuncios a un canal o a todos y vigila conexiones y puertos.
+- **Registros del servidor:** registros de OpenMU del más nuevo al más viejo, con filtros por nivel, texto y horas, seguimiento en vivo y descarga. Contraseñas, claves y direcciones se ocultan solas.
+- **Actividad y Auditoría:** una línea de tiempo con los cambios de Studio y OpenMU, y la Auditoría completa con filtros por acción, resultado y fecha, exportación CSV y el detalle de cada entrada.
+- **Y más:** Economía (censo de solo lectura de Zen y Jewels en todos los personajes y Vaults, con tendencia de 30 días y «¿quién tiene este Item?»), Cash Shop (productos, precios, estado de venta, WCoin y Goblin Points), Administradores (usuarios del panel, roles, contraseñas, doble factor y claves API), Datos del juego, Plugins e Historial.
+
+### Inicio rápido
+
+Studio necesita **OpenMU compilado con el parche de Studio** (`OpenMU/studio-openmu.patch`) sobre la base de MUnique fijada en [`manifest.json`](manifest.json). OpenMU sin el parche solo ofrece una parte pequeña de lo que Studio usa.
+
+1. Compila y arranca OpenMU con el parche aplicado.
+2. En la carpeta `Studio` ejecuta `powershell -ExecutionPolicy Bypass -File tools/setup-local.ps1`. Pide tu usuario Administrator de OpenMU sin mostrar la contraseña.
+3. Ejecuta `bun run console/server.ts` y abre <http://127.0.0.1:8091/studio/>.
+
+Guía completa: [Español](Studio/docs/local-setup.md) · [English](Studio/docs/local-setup.en.md).
+
+### Seguridad y privacidad
+
+Studio está pensado para correr en la misma PC que tu servidor y escucha solo en loopback. Lee [SECURITY.md](SECURITY.md#versión-en-español) y las [notas de privacidad](Studio/docs/privacy.md#versión-en-español) antes de exponer algo a una red. Nunca subas `state/local.json`: guarda tu acceso local de emergencia.
+
+### Más documentación
+
+- [Código del panel y pruebas](Studio/README.md#versión-en-español)
+- [Recursos de la entrega y recursos opcionales](Studio/docs/resources.md#versión-en-español)
+
+### Licencias y créditos
+
+- Studio: [MIT](LICENSE).
+- OpenMU, y por tanto el parche del servidor, es obra de MUnique, sven-n y sus colaboradores, también bajo MIT: [OpenMU/LICENSE](OpenMU/LICENSE).
+- Fuente Cinzel: [SIL Open Font License](Studio/licenses/Cinzel-OFL.txt).
+- MU Online es una marca de Webzen. El arte del cliente del juego **no** se incluye; por eso las capturas muestran iconos de Item genéricos. Cada instalación puede añadir los suyos.

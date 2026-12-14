@@ -1,4 +1,29 @@
-# Recursos visuales y créditos
+# Visual resources and credits
+
+[Versión en español abajo](#versión-en-español)
+
+Studio draws its headers, the Lorencia grid and the Equipment, Inventory and Vault controls with HTML, CSS and JavaScript. The browser uses the fonts installed on the system. All of this works with the files in the repository.
+
+| View | Resource and origin |
+| --- | --- |
+| NPC Shops | The grid steps 16 tiles per division. Markers show the merchants OpenMU returns. Y grows to the right and X grows downwards. |
+| Catalog, Equipment, Inventory and Vault | If Studio finds a PNG in `runtime/client/items/`, it can show that installation's thumbnail. Otherwise the server draws a generic symbol and the interface keeps the Item name. |
+| Studio maps | Studio accepts local images in `console/public/maps/<number>.png`. Without one, it draws the grid and the position on a canvas. |
+| Spawn terrain | OpenMU provides the terrain flags for the selected map when it has them. This is independent of the client minimaps. |
+
+Thumbnails, minimaps, prototype illustrations and client files are not part of the release. To use them in your installation:
+
+- Item thumbnails: copy the client PNGs to `Studio/runtime/client/items/`.
+- Maps: copy `<number>.png` to `Studio/console/public/maps/`.
+- Header illustrations and Lorencia terrain: create `Studio/local-art/` with your images and a `local-art.css` that uses them from `/studio/local-art/<name>.jpg`. Studio loads it when it exists and otherwise keeps the gradients.
+
+All three folders are in `.gitignore`. Anyone adding resources to their installation must have permission for that use.
+
+OpenMU is the work of MUnique and its contributors. The integration package keeps OpenMU's MIT notice next to the server patch. [License text](../licenses/OpenMU-MIT.txt) · [License at the source revision](https://github.com/MUnique/OpenMU/blob/83a0d956f19e1d87a384312e5bf92279c0daada1/LICENSE)
+
+---
+
+## Versión en español
 
 Studio utiliza HTML, CSS y JavaScript para dibujar las cabeceras, la cuadrícula de Lorencia y los controles de Equipment, Inventory y Vault. El navegador usa las fuentes instaladas en el sistema. Estos elementos funcionan con los archivos del repositorio.
 
