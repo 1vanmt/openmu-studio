@@ -1,4 +1,5 @@
-import {createLogsState,applyView,tailQuery,renderLogs} from './logs-model.js';
+import {createLogsState,applyView,tailQuery,renderLogs,viewDescription} from './logs-model.js';
+import {followDelay,logsAsText,logsFileName} from './logs-export.js';
 import {bindStudioLanguage,studioLanguage,STUDIO_LANGUAGE_EVENT} from './navigation-state.js';
 
 export function createLogsApi(fetcher=fetch){
@@ -11,9 +12,9 @@ export function createLogsApi(fetcher=fetch){
  };
 }
 
-export function mountLogs({root,api=createLogsApi(),windowObject=globalThis.window,state=createLogsState()}={}){
+export function mountLogs({root,api=createLogsApi(),windowObject=globalThis.window,state=createLogsState(),timers=globalThis}={}){
  const doc=root.ownerDocument;
- let disposed=false,serial=0;
+ let disposed=false,serial=0,followTimer=null;
  bindStudioLanguage(doc);
  const draw=()=>{
   if(disposed)return;
@@ -41,6 +42,43 @@ export function mountLogs({root,api=createLogsApi(),windowObject=globalThis.wind
   try{await loadFiles();}catch(error){fail(error);state.files??=[];}
   await loadTail();
  }
+ // Follow mode polls the same filtered tail. Memory stays bounded: each answer replaces the previous one (at most 500 entries).
+ // It pauses while the tab is hidden and waits longer after each failure.
+ const stopTimer=()=>{if(followTimer!==null){timers.clearTimeout(followTimer);followTimer=null;}};
+ function schedule(){
+  stopTimer();
+  if(disposed||!state.follow)return;
+  if(doc.hidden){state.followPaused=true;return;}
+  state.followPaused=false;
+  followTimer=timers.setTimeout(()=>{followTimer=null;void poll();},followDelay(state.followFailures));
+ }
+ async function poll(){
+  if(disposed||!state.follow||doc.hidden){schedule();return;}
+  const mine=++serial;
+  try{
+   const data=await api('tail?'+tailQuery(state).toString());
+   if(mine!==serial||disposed||!state.follow)return;
+   state.result=data;state.accessStatus=null;state.error=null;state.followFailures=0;state.followedAt=new Date().toISOString();
+  }catch(error){
+   if(mine!==serial||disposed||!state.follow)return;
+   fail(error);state.followFailures++;
+   if(error?.status===428||error?.status===400)state.follow=false;
+  }
+  draw();schedule();
+ }
+ function setFollow(on){
+  state.follow=on;state.followFailures=0;state.followPaused=false;
+  if(on)void poll();else{stopTimer();draw();}
+ }
+ function downloadView(){
+  const entries=state.result?.entries??[];
+  if(!entries.length||!windowObject?.URL?.createObjectURL)return;
+  const blob=new Blob([logsAsText(entries,viewDescription(state))],{type:'text/plain;charset=utf-8'});
+  const href=windowObject.URL.createObjectURL(blob),link=doc.createElement('a');
+  link.href=href;link.download=logsFileName(state.view==='file'?state.file:null);link.hidden=true;
+  doc.body.append(link);link.click();link.remove();
+  timers.setTimeout(()=>windowObject.URL.revokeObjectURL(href),1000);
+ }
  const listeners=[];
  const listen=(target,type,handler)=>{target?.addEventListener(type,handler);listeners.push(()=>target?.removeEventListener(type,handler));};
  listen(root,'click',event=>{
@@ -49,6 +87,8 @@ export function mountLogs({root,api=createLogsApi(),windowObject=globalThis.wind
   event.preventDefault();
   const action=button.dataset.logsAction;
   if(action==='refresh')void refresh();
+  if(action==='follow')setFollow(!state.follow);
+  if(action==='download-view')downloadView();
   if(action==='errors24'){applyView(state,'errors24');void loadTail();}
   if(action==='open'){applyView(state,'file',button.dataset.file);void loadTail();}
  });
@@ -63,8 +103,9 @@ export function mountLogs({root,api=createLogsApi(),windowObject=globalThis.wind
   void loadTail();
  });
  listen(doc,STUDIO_LANGUAGE_EVENT,draw);
+ listen(doc,'visibilitychange',()=>{if(!state.follow)return;if(doc.hidden){stopTimer();state.followPaused=true;draw();}else{state.followPaused=false;void poll();}});
  draw();
  const ready=refresh();
- return {state,ready,refresh,draw,dispose(){disposed=true;for(const remove of listeners)remove();}};
+ return {state,ready,refresh,draw,follow:setFollow,dispose(){disposed=true;stopTimer();for(const remove of listeners)remove();}};
 }
 if(typeof document!=='undefined'&&document.getElementById('logs-root'))mountLogs({root:document.getElementById('logs-root')});

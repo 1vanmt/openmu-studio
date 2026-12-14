@@ -1,5 +1,6 @@
 import {adminCookie,WorldAccessError} from './world-bridge';
 import {openMuUrl} from './openmu-endpoint';
+import {logsAsText,logsFileName,redactLogText} from './public/studio/logs-export.js';
 
 // Read-only log viewer. Studio only forwards a validated file name from OpenMU's own listing; OpenMU resolves it inside its log folder.
 const FILE_NAME=/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
@@ -45,7 +46,9 @@ export function projectTail(data:any){
  const entries=data.entries.map((e:any)=>{
   if(typeof e?.file!=='string'||!FILE_NAME.test(e.file)||typeof e.text!=='string'
    ||!['error','warning','info','other'].includes(e.level)||(e.timestamp!==null&&e.timestamp!==undefined&&!isoDate(e.timestamp)))throw bad();
-  return {file:e.file,timestamp:e.timestamp??null,level:e.level,text:e.text.length>MAX_TEXT?e.text.slice(0,MAX_TEXT)+'…':e.text};
+  // OpenMU already redacts; Studio redacts again so a marker OpenMU does not know (e.g. Pwd=) never reaches the page or a download.
+  const text=redactLogText(e.text);
+  return {file:e.file,timestamp:e.timestamp??null,level:e.level,text:text.length>MAX_TEXT?text.slice(0,MAX_TEXT)+'…':text};
  });
  const scannedFiles=data.scannedFiles.map((n:any)=>{if(typeof n!=='string'||!FILE_NAME.test(n))throw bad();return n;});
  const skippedFiles=Array.isArray(data.skippedFiles)?data.skippedFiles.filter((n:any)=>typeof n==='string'&&FILE_NAME.test(n)).slice(0,5):[];
@@ -81,11 +84,27 @@ async function logsGet<T>(request:Request,path:string,params:URLSearchParams,pro
  }catch(error){if(error instanceof WorldAccessError)throw error;throw new WorldAccessError('No se pudo consultar OpenMU. Vuelve a actualizar.',503);}
 }
 
-/** Routes /api/studio-logs/files and /api/studio-logs/tail; returns null for any other path. */
+/**
+ * A bounded, redacted download of one listed file: its newest 500 entries (OpenMU reads at most the last 1 MB),
+ * written oldest first, at most 1 MB of text.
+ */
+export async function studioLogDownload(request:Request,params:URLSearchParams,fetcher:typeof fetch=fetch){
+ if([...params.keys()].some(key=>key!=='file')||params.getAll('file').length!==1||!FILE_NAME.test(params.get('file')!))throw invalid();
+ const file=params.get('file')!;
+ const tail=await logsGet(request,'tail',new URLSearchParams({file,limit:'500'}),projectTail,fetcher);
+ if(!tail.available)throw new WorldAccessError('Este servidor no guarda registros locales.',404);
+ const notes=[tail.partial?'only the last 1 MB of the file was read':'',tail.truncated?'newest 500 of '+tail.matches+' entries':''].filter(Boolean).join('; ');
+ const text=logsAsText(tail.entries,{scope:file,filters:notes});
+ return new Response(text,{headers:{'Content-Type':'text/plain; charset=utf-8','Content-Disposition':'attachment; filename="'+logsFileName(file)+'"',
+  'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
+}
+
+/** Routes /api/studio-logs/files, /tail and /download; returns null for any other path. */
 export async function handleStudioLogs(request:Request,url:URL,ctx:{json:(value:any,status?:number)=>Response},fetcher:typeof fetch=fetch):Promise<Response|null>{
- if(url.pathname!=='/api/studio-logs/files'&&url.pathname!=='/api/studio-logs/tail')return null;
+ if(!['/api/studio-logs/files','/api/studio-logs/tail','/api/studio-logs/download'].includes(url.pathname))return null;
  if(request.method!=='GET')return ctx.json({error:'Método no permitido.'},405);
  try{
+  if(url.pathname.endsWith('/download'))return await studioLogDownload(request,url.searchParams,fetcher);
   if(url.pathname.endsWith('/files')){
    if([...url.searchParams.keys()].length)throw invalid();
    return ctx.json(await logsGet(request,'files',new URLSearchParams(),projectFiles,fetcher));
