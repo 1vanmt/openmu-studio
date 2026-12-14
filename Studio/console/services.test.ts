@@ -151,3 +151,10 @@ test('accepts the Connect Server ids OpenMU really uses (above 65535)',()=>{
  expect(checkServices({summary:'x',items:[row,{...row,id:65537,configurationId:'00000006-006a-0003-0000-000000000000'}],total:2,offset:0,limit:100}).items.map(item=>item.id)).toEqual([65536,65537]);
  expect(servicePowerCommand({type:'ConnectServer',serverId:65536,configurationId:row.configurationId,action:'stop',expectedState:'Started',operationId:crypto.randomUUID(),apply:false}).serverId).toBe(65536);
 });
+
+test('says why the Chat Server is missing when OpenMU does not list it',()=>{
+ const t=(es:string)=>es,esc=(v:unknown)=>String(v);
+ const row={type:'ConnectServer',id:65536,configurationId:'00000006-0006-0003-0000-000000000000',description:'Connect Server',state:'Started',currentConnections:0,maximumConnections:10000,canStart:false,canStop:true,canRestart:true};
+ expect(renderServices({page:{items:[row]},loading:false,error:null,preview:false},{t,esc,originalAdmin:''})).toContain('no ofrece el Chat Server');
+ expect(renderServices({page:{items:[row,{...row,type:'ChatServer',id:1}]},loading:false,error:null,preview:false},{t,esc,originalAdmin:''})).not.toContain('no ofrece el Chat Server');
+});

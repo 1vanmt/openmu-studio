@@ -33,6 +33,7 @@ export function renderServices({page,loading,error,preview},{t,esc,originalAdmin
   +(loading?'<p role="status">'+t('Consultando servicios…','Loading services…')+'</p>':error
     ?'<p role="status">'+esc(error.message)+(error.status===428?' <a href="'+originalAdmin+'/login?returnUrl=servers" target="_blank" rel="noopener">'+t('Iniciar sesión en OpenMU','Sign in to OpenMU')+' ↗</a>':'')+'</p>'
     :rows?'<ul class="channel-list">'+rows+'</ul>':'<p class="muted">'+t('No hay Connect Server ni Chat Server en esta consulta.','No Connect Server or Chat Server in this snapshot.')+'</p>')
+  +(!loading&&!error&&page&&!page.items.some(row=>row.type==='ChatServer')?'<p class="small muted">'+t('Esta versión de OpenMU no ofrece el Chat Server para gestionarlo: arranca y se detiene con OpenMU.','This OpenMU version does not offer the Chat Server for management: it starts and stops with OpenMU.')+'</p>':'')
   +'<p class="small muted">'+t('Studio no ofrece «reiniciar todo»: en OpenMU también abriría los demás canales configurados. Los canales de juego se gestionan uno a uno arriba.',
    'Studio does not offer "restart all": in OpenMU it would also open the other configured channels. Game channels are handled one by one above.')+'</p></section>';
 }
