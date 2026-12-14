@@ -1,6 +1,6 @@
 {
     "format":  2,
-    "studioCommit":  "35aeea62b6e2fd07c677de683ab766908bfbe556",
+    "studioCommit":  "2635f019496816faa7868109aca0a9a57b98b4f8",
     "openMuBase":  "83a0d956f19e1d87a384312e5bf92279c0daada1",
     "openMuCommit":  "07b44b8954692ecc4d8343e5cec00acfff1aaf48",
     "openMuTree":  "09e9b5fbfc6b39108e266dba03a7c3c3930c878f",
@@ -1342,13 +1342,13 @@
                   },
                   {
                       "path":  "Studio/docs/privacy.md",
-                      "bytes":  1976,
-                      "sha256":  "abb0fc1724530aa99b1fd4939383ef26bb24712e9efc1c741fa102c5061c1643"
+                      "bytes":  2846,
+                      "sha256":  "73fee8159e51db4f248a26378b5a599aaa3e49afd338f2bdae89694fe829031f"
                   },
                   {
                       "path":  "Studio/docs/resources.md",
-                      "bytes":  2077,
-                      "sha256":  "72c6f408a116c2b7b6640b06b12a68ac70f441360985344b132715387435329c"
+                      "bytes":  4016,
+                      "sha256":  "0c7d90459988a392c5a3f835538ac8847dc1de80c1e1f06756013cb876e17ba9"
                   },
                   {
                       "path":  "Studio/examples/local.example.json",
@@ -1377,8 +1377,8 @@
                   },
                   {
                       "path":  "Studio/README.md",
-                      "bytes":  2761,
-                      "sha256":  "2440858cd6258c39e463e4fa3a1c6d524091c83b4919d0e5b16574e4bbea985e"
+                      "bytes":  5262,
+                      "sha256":  "cbfc986466edf7640499fd898ff2bd73dad8f15e371353962df69b5bb25a2c10"
                   },
                   {
                       "path":  "Studio/tools/package-local.ps1",
