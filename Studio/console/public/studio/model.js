@@ -135,9 +135,12 @@ export function itemRequest(data,definition,options,ancient,vault=false,fenrirVa
  return {action:'item',characterName:data.identity.characterName,itemId:definition.id,...normal,ancientSetId:a.setId,ancientBonusLevel:a.bonusLevel,vault,...(fenrirVariant?{fenrirVariant}:{})};
 }
 
+/** Single-cell Jewels delivered in a batch at Level 0: Bless, Soul, Chaos, Life, Creation, Guardian, Gemstone, Harmony. */
+export const BATCH_JEWELS=Object.freeze(['14:13','14:14','12:15','14:16','14:22','14:31','14:41','14:42']);
+export const isBatchJewel=definition=>Number.isInteger(definition?.group)&&Number.isInteger(definition?.number)&&BATCH_JEWELS.includes(definition.group+':'+definition.number);
 export function kundunBatchEligible(definition,level){
- return definition?.group===14&&definition.number===11&&definition.width===1&&definition.height===1
-  &&Number.isInteger(level)&&level>=8&&level<=12&&level<=definition.maxLevel;
+ return definition?.width===1&&definition.height===1&&Number.isInteger(level)&&level<=definition.maxLevel
+  &&(definition.group===14&&definition.number===11&&level>=8&&level<=12||isBatchJewel(definition)&&level===0);
 }
 
 /** A 1 × 1 box uses one empty cell. Count only the verified storage geometry. */
@@ -151,8 +154,8 @@ export function kundunBatchSpace(data,vault){
 }
 
 export function kundunBatchRequest(data,definition,level,quantity,vault=false){
- if(!kundunBatchEligible(definition,level)||!removalGuid(definition.id))throw new Error('Elige una Box of Kundun válida.');
- if(!Number.isInteger(quantity)||quantity<2||quantity>KUNDUN_BATCH_MAXIMUM||typeof vault!=='boolean')throw new Error('Elige entre 2 y 30 cajas para la entrega por lote.');
+ if(!kundunBatchEligible(definition,level)||!removalGuid(definition.id))throw new Error('Elige una Box of Kundun o un Jewel válido. / Choose a valid Box of Kundun or Jewel.');
+ if(!Number.isInteger(quantity)||quantity<2||quantity>KUNDUN_BATCH_MAXIMUM||typeof vault!=='boolean')throw new Error('Elige entre 2 y 30 Items para la entrega por lote. / Choose 2 to 30 Items for a batch delivery.');
  const space=kundunBatchSpace(data,vault);
  if(!space.ready||quantity>space.free)throw new Error('El destino no tiene espacio comprobado para el lote. Actualiza o libera casillas.');
  return {action:'itemBatch',characterName:data.identity.characterName,itemId:definition.id,level,quantity,vault};

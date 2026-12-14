@@ -10,6 +10,7 @@ import {captureSocketProof,verifySocketSaved} from './socket-reconciliation';
 import {operationMarker,verifyShopSaved} from './public/studio/shop-review.js';
 import {type OperationReceipt,rejectRecoverySecrets,validateReceipt} from './operation-journal';
 import {verifyKundunBatchDetails,type KundunBatchRequest} from './kundun-batch';
+import {isBatchJewel} from './public/studio/model.js';
 
 type Call=(tool:string,args:any)=>Promise<any>;
 const clone=(v:any)=>JSON.parse(JSON.stringify(v));
@@ -191,7 +192,7 @@ function verifySavedKundunBatch(receipt:OperationReceipt,data:any,current:any) {
  if(newItems.length!==batch.quantity||newItems.some(({storage,item})=>{
   const row=dimensions.get(item.id);
   return storage!==selected||!expectedSlots.delete(item.itemSlot)||item.definitionId!==batch.itemId||item.level!==batch.level
-   ||item.id==='00000000-0000-0000-0000-000000000000'||row?.width!==1||row?.height!==1||row?.group!==14||row?.number!==11
+   ||item.id==='00000000-0000-0000-0000-000000000000'||row?.width!==1||row?.height!==1||!(row?.group===14&&row?.number===11&&batch.level>=8||isBatchJewel(row)&&batch.level===0)
    ||item.durability!==1||item.hasSkill!==false||item.socketCount!==0||item.options.length!==0
    ||!eq(item.currentOptions,options)||['ancientSets','ancientBonusOptions','harmonyOptions','socketOptions','socketBonusOptions'].some(key=>item.advancedOptions[key].length);
  })) {

@@ -5,6 +5,8 @@ import {openGuildRankEditor} from './guild-rank-editor.js';
 import {rankDestinations} from './guild-rank-model.js';
 import {guildMasterForTransfer} from './guild-leadership-model.js';
 import {openGuildLeadershipEditor} from './guild-leadership-editor.js';
+import {checkGuildRoster} from './guild-membership-model.js';
+import {openGuildMembershipEditor} from './guild-membership-editor.js';
 import {bindStudioLanguage,STUDIO_LANGUAGE_EVENT,studioLanguage} from './navigation-state.js';
 import {escapeHistory as esc} from './history-model.js';
 import {
@@ -33,6 +35,15 @@ const table=(head,rows)=>`<div class="community-table-wrap"><table><thead><tr>${
 const empty=text=>`<p class="community-empty" role="status">${text}</p>`;
 const role=(value,lang)=>Object.hasOwn(positions,value)?positions[value][lang==='en'?1:0]:value;
 const openNative=(origin,path,text)=>`<a class="button" href="${origin+path}" target="_blank" rel="noopener">${text} <span aria-hidden="true">↗</span></a>`;
+const membershipReasons={
+ membership:['No se pudo verificar la Guild, su Guild Master o sus cuentas.','The Guild, its Guild Master or its accounts could not be verified.'],
+ guildLoaded:['El servidor tiene cargada esta Guild o una Guild relacionada (alianza o rivalidad). Cierra las sesiones de sus miembros y actualiza.','The server holds this Guild or a related Guild (alliance or rivalry) in memory. Sign out their members and refresh.'],
+ master:['El Guild Master no se puede expulsar. Transfiere el cargo o disuelve la Guild.','The Guild Master cannot be kicked. Transfer the role or disband the Guild.'],
+ online:['Hay miembros conectados. Desconéctalos y actualiza.','Members are online. Sign them out and refresh.'],
+ castleSiege:['La Guild es dueña del castillo o participa en Castle Siege. Corrige primero Castle Siege.','The Guild owns the castle or takes part in Castle Siege. Correct Castle Siege first.'],
+ none:['No aplica.','Not applicable.'],
+};
+const membershipReason=(reason,lang)=>membershipReasons[reason]?.[lang==='en'?1:0]??reason;
 const requestError=status=>status===401?'studio':status===403||status===428?'openmu':status===404?'missing':'unavailable';
 
 function feedback(error,lang,original,path){
@@ -72,7 +83,13 @@ function guildRoster(state,lang){
   const transfer=canCheck&&master?`<button type="button" class="community-link" data-community-action="leadership"
     data-community-member="${row.id}" data-community-focus="leadership-${row.id}"
     aria-label="${esc(l('Transferir Guild Master a ','Transfer Guild Master to ')+row.name)}">${l('Transferir Guild Master','Transfer Guild Master')}</button>`:'';
-  return `<tr><th scope="row">${row.name===null?l('Personaje no disponible','Character unavailable'):`<a class="community-link" href="/studio/activity/?${esc(new URLSearchParams({character:row.name}).toString())}" title="${esc(l('Ver la actividad de este personaje','See this character’s activity'))}">${esc(row.name)}</a>`}</th><td>${esc(role(row.status,lang))}</td><td><div class="community-roster-actions">${edit}${transfer}</div></td></tr>`;
+  const facts=state.roster?.members.find(entry=>entry.characterId===row.id);
+  const kick=facts&&facts.kick===null?`<button type="button" class="community-link" data-community-action="kick"
+    data-community-member="${row.id}" data-community-focus="kick-${row.id}"
+    aria-label="${esc(l('Expulsar a ','Kick ')+row.name)}">${l('Expulsar','Kick')}</button>`:'';
+  const level=facts?fmt(facts.level,lang)+(facts.masterLevel?' + '+fmt(facts.masterLevel,lang):''):'—';
+  const online=facts?(facts.online?l('Conectado','Online'):l('Desconectado','Offline')):'—';
+  return `<tr><th scope="row">${row.name===null?l('Personaje no disponible','Character unavailable'):`<a class="community-link" href="/studio/activity/?${esc(new URLSearchParams({character:row.name}).toString())}" title="${esc(l('Ver la actividad de este personaje','See this character’s activity'))}">${esc(row.name)}</a>`}</th><td>${cell(facts?.className??null,lang)}</td><td>${level}</td><td>${online}</td><td>${esc(role(row.status,lang))}</td><td><div class="community-roster-actions">${edit}${transfer}${kick}</div></td></tr>`;
  });
  if(!state.detail.memberCount)return empty(l('Esta Guild no tiene miembros.','This Guild has no members.'));
  const status=l(
@@ -80,7 +97,7 @@ function guildRoster(state,lang){
   `${fmt(rows.length,lang)} of ${fmt(state.detail.members.length,lang)} members loaded`,
  );
  return `<p class="community-meta" role="status">${status}</p>`
-  +(rows.length?table([l('Personaje','Character'),l('Cargo','Role'),l('Acción','Action')],rows)
+  +(rows.length?table([l('Personaje','Character'),l('Clase','Class'),'Level',l('Conexión','Connection'),l('Cargo','Role'),l('Acción','Action')],rows)
    :empty(l('Ningún miembro coincide con los filtros.','No members match the filters.')));
 }
 
@@ -111,10 +128,34 @@ function guildDetail(state,lang,original){
   ${d.notice?`<p class="community-notice">${esc(d.notice)}</p>`:''}
   ${d.noticeEditor?`<div class="community-actions">${button(l('Editar aviso','Edit notice'),'notice')}</div>`:''}
   <div data-community-alliance>${guildAlliance(state,lang,original)}</div>
+  <div data-community-membership>${guildMembershipActions(state,lang)}</div>
   <h3 class="community-subheading">${l('Miembros de la Guild','Guild members')}</h3>
   ${d.memberCount>d.members.length?`<p class="community-meta">${l('Los filtros se aplican a los primeros 100 miembros.','Filters apply to the first 100 members.')}</p>`:''}
   ${memberFilters}
   <div class="community-roster-results" data-community-roster-results>${guildRoster(state,lang)}</div>
+ </section>`;
+}
+
+function guildMembershipActions(state,lang){
+ const l=(es,en)=>t(lang,es,en);
+ if(state.rosterLoading)return `<p class="community-meta" role="status">${l('Comprobando miembros conectados y relaciones…','Checking online members and relationships…')}</p>`;
+ if(state.rosterError)return `<p class="community-meta" role="status">${l('No se pudieron comprobar clase, Level y conexión de los miembros.','Member class, Level and connection could not be checked.')}</p>`;
+ const r=state.roster;
+ if(!r)return '';
+ const rivals=[...new Map([r.hostility,...r.hostileGuilds].filter(Boolean).map(row=>[row.id,row])).values()];
+ const entries=[
+  ['endHostility',l('Terminar rivalidad','End rivalry'),r.actions.endHostility],
+  ['leaveAlliance',r.allianceMaster?.id===r.guildId?l('Disolver alianza','Disband alliance'):l('Salir de la alianza','Leave alliance'),r.actions.leaveAlliance],
+  ['disband',l('Disolver Guild','Disband Guild'),r.actions.disband],
+ ];
+ const buttons=entries.filter(([, ,reason])=>reason===null).map(([action,label])=>button(label,action)).join('');
+ const notes=[...new Set(entries.map(([, ,reason])=>reason).filter(reason=>reason!==null&&reason!=='none'))]
+  .map(reason=>`<li>${esc(membershipReason(reason,lang))}</li>`).join('');
+ return `<section class="community-alliance" aria-labelledby="community-membership-heading">
+  <div class="community-alliance-summary"><div><h3 id="community-membership-heading">${l('Administración de la Guild','Guild administration')}</h3>
+  <p>${l('Rivalidad','Rivalry')}: ${rivals.length?rivals.map(row=>esc(row.name)).join(', '):l('ninguna','none')}${r.castleSiegeLinked?' · Castle Siege':''}</p></div>
+  ${buttons?`<div class="community-alliance-actions">${buttons}</div>`:''}</div>
+  ${notes?`<ul class="community-meta">${notes}</ul>`:''}
  </section>`;
 }
 
@@ -211,8 +252,9 @@ export function mountCommunity(root,fetcher=fetch){
  const section=new URLSearchParams(doc.defaultView.location.search).get('view')==='rankings'?'rankings':'guilds';
  const state={section,offset:0,query:'',draft:'',page:null,board:null,game:null,availableTypes:[],period:'all',error:null,loading:false,
   selectedId:null,detail:null,detailLoading:false,detailError:null,memberQuery:'',memberRole:'',
-  alliance:null,allianceOpen:false,allianceLoading:false,allianceError:null,leadershipResult:null};
- const pending={primary:null,detail:null,alliance:null};
+  alliance:null,allianceOpen:false,allianceLoading:false,allianceError:null,leadershipResult:null,
+  roster:null,rosterLoading:false,rosterError:null};
+ const pending={primary:null,detail:null,alliance:null,roster:null};
  const lang=()=>studioLanguage(doc);
  root.innerHTML=`<div class="history-shell community-shell">${renderStudioSidebar({active:'community',hostname:doc.defaultView.location.hostname,language:lang()})}
   <main class="history-main"><div class="history-topbar"><span data-community-topbar></span></div><div class="history-content community-content" data-community-content></div></main></div>`;
@@ -259,8 +301,8 @@ export function mountCommunity(root,fetcher=fetch){
   Object.assign(state,{alliance:null,allianceOpen:false,allianceLoading:false,allianceError:null});
  }
  function clearDetail(){
-  abort('detail');clearAlliance();
-  Object.assign(state,{selectedId:null,detail:null,detailLoading:false,detailError:null,memberQuery:'',memberRole:''});
+  abort('detail');clearAlliance();abort('roster');
+  Object.assign(state,{roster:null,rosterLoading:false,rosterError:null,selectedId:null,detail:null,detailLoading:false,detailError:null,memberQuery:'',memberRole:''});
  }
  function loadPrimary(){
   state.error=null;state.loading=true;state.page=null;state.board=null;
@@ -288,8 +330,24 @@ export function mountCommunity(root,fetcher=fetch){
     const focusStillOnSelection=active===doc.body||active?.dataset.communityGuild===id;
     draw();
     if(focus&&focusStillOnSelection)content.querySelector('#community-detail-title')?.focus();
-    if(state.detail)void loadAlliance();
+    if(state.detail){void loadAlliance();void loadRoster();}
    });
+ }
+ function drawMembership(){
+  const panel=content.querySelector('[data-community-membership]');
+  if(panel)panel.innerHTML=guildMembershipActions(state,lang());
+  drawRoster();
+ }
+ function loadRoster(){
+  const id=state.selectedId;
+  state.rosterLoading=true;state.rosterError=null;state.roster=null;drawMembership();
+  return request('roster','roster',{id},value=>checkGuildRoster(value,id),value=>{state.roster=value;},error=>{state.rosterError=error;},
+   ()=>{state.rosterLoading=false;},drawMembership);
+ }
+ function membershipSaved(result){
+  if(state.selectedId!==result.guildId)return;
+  if(result.kind==='Disband'){clearDetail();void loadPrimary();return;}
+  void loadGuild(result.guildId,{expandAlliance:state.allianceOpen});
  }
  function drawAlliance(){
   const panel=content.querySelector('[data-community-alliance]');
@@ -351,6 +409,12 @@ export function mountCommunity(root,fetcher=fetch){
       }
      }});
    }
+  }else if(action==='kick'&&state.roster){
+   const member=state.roster.members.find(row=>row.characterId===control.dataset.communityMember);
+   if(member?.kick===null)openGuildMembershipEditor({document:doc,roster:state.roster,kind:'Kick',member,t:(es,en)=>t(lang(),es,en),onSaved:membershipSaved});
+  }else if(['disband','leaveAlliance','endHostility'].includes(action)&&state.roster?.actions[action]===null){
+   const kind={disband:'Disband',leaveAlliance:'LeaveAlliance',endHostility:'EndHostility'}[action];
+   openGuildMembershipEditor({document:doc,roster:state.roster,kind,t:(es,en)=>t(lang(),es,en),onSaved:membershipSaved});
   }else if(action==='alliance'&&state.alliance?.master){
    state.allianceOpen=!state.allianceOpen;drawAlliance();
   }else if(action==='alliance-retry'&&state.detail&&!state.allianceLoading){

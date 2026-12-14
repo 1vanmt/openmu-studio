@@ -73,3 +73,18 @@ test('the OpenMU review must repeat the exact batch, account and cells',()=>{
  const other=result();other.change.after.identity={...identity,accountName:'someoneelse'};
  expect(()=>verifyKundunBatchDetails({...other.change,action:'itemBatch',targetId:ids.box,restartRequired:false},request(),prepared.args)).toThrow('no confirmó');
 });
+
+test('single-cell Jewels at Level 0 join the batch delivery; other Jewel Levels and items do not',()=>{
+ const jewel={...kundun(),group:14,number:13,name:'Jewel of Bless',maxLevel:0};
+ expect(kundunBatchEligible(jewel,0)).toBe(true);
+ expect(kundunBatchEligible(jewel,8)).toBe(false);
+ expect(kundunBatchEligible({...jewel,number:12},0)).toBe(false);
+ expect(kundunBatchEligible({...jewel,group:12,number:15},0)).toBe(true);
+ expect(kundunBatchEligible(kundun(),0)).toBe(false);
+ expect(()=>validateKundunBatchRequest(request({level:0}))).not.toThrow();
+ expect(()=>validateKundunBatchRequest(request({level:1}))).toThrow();
+ const prepared=prepareKundunBatch(request({level:0,quantity:20}),snapshot(),identity,ids.configuration,jewel);
+ expect(prepared.title).toBe('Entregar 20 × Jewel of Bless a qaDk');
+ expect(()=>prepareKundunBatch(request({level:0}),snapshot(),identity,ids.configuration,kundun())).toThrow();
+ expect(kundunBatchRequest(snapshot(),jewel,0,20)).toEqual({action:'itemBatch',characterName:'qaDk',itemId:jewel.id,level:0,quantity:20,vault:false});
+});

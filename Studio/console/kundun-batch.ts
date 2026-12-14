@@ -1,6 +1,6 @@
 import {BOX_NAMES} from './public/item-variants.js';
 import {availableMoveSlots} from './public/equipment-editor.js';
-import {snapshotReadStatus} from './public/studio/model.js';
+import {isBatchJewel,snapshotReadStatus} from './public/studio/model.js';
 
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const emptyId = '00000000-0000-0000-0000-000000000000';
@@ -18,8 +18,8 @@ export function validateKundunBatchRequest(body: any): asserts body is KundunBat
     || body.action !== 'itemBatch' || typeof body.characterName !== 'string' || !/^[A-Za-z0-9]{3,10}$/.test(body.characterName)
     || !id(body.itemId) || typeof body.vault !== 'boolean'
     || !Number.isInteger(body.quantity) || body.quantity < 2 || body.quantity > 30
-    || !Number.isInteger(body.level) || body.level < 8 || body.level > 12) {
-    throw new Error('Elige una Box of Kundun +1 a +5, una cantidad entera de 2 a 30 y el destino.');
+    || !Number.isInteger(body.level) || body.level !== 0 && (body.level < 8 || body.level > 12)) {
+    throw new Error('Elige una Box of Kundun +1 a +5 o un Jewel, una cantidad entera de 2 a 30 y el destino.');
   }
 }
 
@@ -29,7 +29,8 @@ export function prepareKundunBatch(body: KundunBatchRequest, state: any, identit
     || body.characterName !== identity.characterName || state?.online !== false || state?.accountOnline !== false) {
     throw new Error('Desconecta la cuenta, detén Offline Helper y consulta de nuevo el personaje antes de entregar el lote.');
   }
-  if (item?.id !== body.itemId || item.group !== 14 || item.number !== 11 || item.width !== 1 || item.height !== 1
+  const kind = item?.group === 14 && item.number === 11 && body.level >= 8 ? 'box' : isBatchJewel(item) && body.level === 0 ? 'jewel' : null;
+  if (item?.id !== body.itemId || !kind || item.width !== 1 || item.height !== 1
     || !Number.isInteger(item.maxLevel) || body.level > item.maxLevel) {
     throw new Error('La variante seleccionada no está disponible para entrega por lote.');
   }
@@ -45,13 +46,13 @@ export function prepareKundunBatch(body: KundunBatchRequest, state: any, identit
   const freeSlots: number[] = availableMoveSlots(data, {width: 1, height: 1}, null, destination);
   if (freeSlots.length < body.quantity) {
     const label = body.vault ? 'Vault' : 'Inventory';
-    throw new Error(`${label} tiene ${freeSlots.length} casillas libres. Para ${body.quantity} cajas necesitas ${body.quantity}. Libera espacio o reduce la cantidad.`);
+    throw new Error(`${label} tiene ${freeSlots.length} casillas libres. Para ${body.quantity} Items necesitas ${body.quantity}. Libera espacio o reduce la cantidad.`);
   }
   return {
     tool: 'studio_items_kundun_batch',
     args: {configurationId, ...identity, itemId: body.itemId, level: body.level, quantity: body.quantity, vault: body.vault},
     target: body.itemId,
-    title: `Entregar ${body.quantity} × ${BOX_NAMES[body.level]} a ${body.characterName}`,
+    title: `Entregar ${body.quantity} × ${kind === 'box' ? BOX_NAMES[body.level] : item.name} a ${body.characterName}`,
     storageId,
     freeSlots,
   };

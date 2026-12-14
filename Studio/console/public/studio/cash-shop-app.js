@@ -3,6 +3,7 @@ import {studioSignInNotice} from './studio-sign-in-notice.js';
 import {bindStudioLanguage,renderStudioLanguage,studioLanguage,STUDIO_LANGUAGE_EVENT} from './navigation-state.js';
 import {escapeHistory as esc} from './history-model.js';
 import {openCashShopEditor} from './cash-shop-editor.js';
+import {openCashShopProductEditor} from './cash-shop-product-editor.js';
 import {readCoinAdjustment,coinAdjustmentRequest} from './cash-shop-coins-model.js';
 
 const root=document.querySelector('#cash-shop-root');
@@ -48,15 +49,17 @@ function productDetail(item){
  const rows=item.products.map(product=>'<tr><td><strong>'+esc(product.itemName??t('Sin Item asociado','No linked Item'))+'</strong>'
   +'<span>'+t('Producto','Product')+' #'+amount(product.productSequence)+' · '+t('Opción','Option')+' #'+amount(product.priceSequence)+'</span></td>'
   +'<td>'+amount(product.quantity)+'</td><td>+'+amount(product.itemLevel)+'</td><td>'+duration(product.durationSeconds)+'</td>'
-  +(item.isBundle?'':'<td class="cash-shop-price-cell"><strong>'+price(product.price,item.coinType)+'</strong>'+editButton(product.id,t('Editar opción','Edit option'))+'</td>')+'</tr>').join('');
+  +(item.isBundle?'':'<td class="cash-shop-price-cell"><strong>'+price(product.price,item.coinType)+'</strong>'+editButton(product.id,t('Editar opción','Edit option'))+'</td>')
+  +'<td>'+(state.preview||item.isForSale?'':'<button type="button" class="button" data-cash-product-delete="'+esc(product.id)+'">'+t('Borrar','Delete')+'</button>')+'</td></tr>').join('');
  return '<article id="cash-shop-details" class="history-card history-ledger cash-shop-card" aria-label="'+t('Detalle del paquete','Package details')+'"><div class="history-section-heading"><div>'
   +'<h2>'+packageTitle(item)+'</h2><p>'+t('Paquete','Package')+' #'+amount(item.packageSequence)+'</p></div><div class="cash-shop-header-links">'+pill(item.isForSale)
-  +editButton(null,item.isBundle?t('Editar precio y venta','Edit price and availability'):t('Editar venta','Edit availability'))+'</div></div>'
+  +editButton(null,item.isBundle?t('Editar precio y venta','Edit price and availability'):t('Editar venta','Edit availability'))
+  +(state.preview?'':'<button type="button" class="button" data-cash-product-add'+(item.isForSale?' disabled title="'+esc(t('Quita el paquete de la venta para agregar productos.','Take the package off sale to add products.'))+'"':'')+'>'+t('Agregar producto','Add product')+'</button>')+'</div></div>'
   +'<dl class="cash-shop-package-facts"><div><dt>'+(item.isBundle?t('Precio guardado del paquete','Saved bundle price'):t('Compra','Purchase'))+'</dt><dd>'
   +(item.isBundle?purchaseSummary(item):t('Se elige una opción','Choose one option'))+'</dd></div>'
   +'<div><dt>'+t('Moneda','Currency')+'</dt><dd>'+coin(item.coinType)+'</dd></div>'
   +'<div><dt>'+t('Regalos','Gifts')+'</dt><dd>'+(item.isGiftable?t('Permitidos','Enabled'):t('Deshabilitados','Disabled'))+'</dd></div></dl>'
-  +(rows?'<div class="cash-shop-scroll"><table>'+heading([t('Producto','Product'),t('Cantidad','Quantity'),t('Nivel','Level'),t('Duración','Duration'),...(!item.isBundle?[t('Precio','Price')]:[])])
+  +(rows?'<div class="cash-shop-scroll"><table>'+heading([t('Producto','Product'),t('Cantidad','Quantity'),t('Nivel','Level'),t('Duración','Duration'),...(!item.isBundle?[t('Precio','Price')]:[]),t('Acción','Action')])
   +'<tbody>'+rows+'</tbody></table></div>':'<div class="history-empty">'+t('Sin productos configurados.','No products configured.')+'</div>')
   +(item.productTotal>item.products.length?'<p class="history-section-heading">'+t('Mostrando los primeros','Showing the first')+' '+amount(item.products.length)+' '+t('de','of')+' '+amount(item.productTotal)+'</p>':'')
   +'</article>';
@@ -232,6 +235,14 @@ root.addEventListener('click',event=>{
  if(button.hasAttribute('data-cash-refresh'))void read('[data-cash-refresh]',state.result?.packages?.[state.selected]?.id??preferredPackage);
  if(button.hasAttribute('data-cash-page')){state.offset=Number(button.dataset.cashPage);void read('[data-cash-package="0"]');}
  if(button.hasAttribute('data-cash-package')){state.selected=Number(button.dataset.cashPackage);render('[data-cash-package="'+state.selected+'"]');}
+ if((button.hasAttribute('data-cash-product-add')||button.hasAttribute('data-cash-product-delete'))&&!state.preview){
+  const item=state.result?.packages?.[state.selected];
+  const product=item?.products.find(row=>row.id===button.dataset.cashProductDelete)??null;
+  if(item?.id&&state.result.catalogId&&(button.hasAttribute('data-cash-product-add')||product)){
+   void openCashShopProductEditor({target:{catalogId:state.result.catalogId,packageId:item.id},kind:product?'delete':'add',product,t,coin,opener:button,onSaved:()=>read('',item.id)});
+  }
+  return;
+ }
  if(button.hasAttribute('data-cash-edit')&&!state.preview){
   const item=state.result?.packages?.[state.selected];
   if(item?.id&&state.result.catalogId){
