@@ -7,12 +7,12 @@ import {watchSessionExpiry} from './session-expiry.js';
 const groups=[
  ['studioDaily',[['home','/studio/home/'],['operations','/studio/?section=operations'],['accounts','/studio/'],['activity','/studio/activity/'],['audit','/studio/audit/'],['logs','/studio/logs/'],['admins','/studio/admins/']]],
  ['studioPlayers',[['compensation','/studio/compensation/'],['community','/studio/community/'],['castleSiege','/studio/castle-siege/'],['economy','/studio/economy/']]],
- ['studioWorldGroup',[['world','/studio/world/'],['rules','/studio/rules/'],['definitions','/studio/definitions/'],['shops','/studio/shops/'],['cashShop','/studio/cash-shop/'],['plugins','/studio/plugins/'],['history','/studio/history/']]],
+ ['studioWorldGroup',[['world','/studio/world/'],['rules','/studio/rules/'],['gameData','/studio/game-data/'],['definitions','/studio/definitions/'],['shops','/studio/shops/'],['cashShop','/studio/cash-shop/'],['plugins','/studio/plugins/'],['history','/studio/history/']]],
 ];
 /** Every section a link in the sidebar leads to, in order; Ctrl+K needs search terms for each one. */
 export const studioDestinations=Object.freeze([...groups.flatMap(([,entries])=>entries.map(([key])=>key)),'openMuPanel','guide']);
 const sectionMarks={
- home:'⌂',rules:'§',accounts:'♙',world:'◎',definitions:'▦',shops:'◇',cashShop:'◈',community:'≋',castleSiege:'♜',
+ home:'⌂',rules:'§',gameData:'⚔',accounts:'♙',world:'◎',definitions:'▦',shops:'◇',cashShop:'◈',community:'≋',castleSiege:'♜',
  activity:'↯',compensation:'✚',economy:'◔',operations:'◉',audit:'☷',logs:'≣',admins:'⚿',plugins:'⧉',history:'◷',openMuPanel:'□',guide:'❖',classicPanel:'▤',
 };
 const navAttributes={items:'data-studio-navigation',world:'data-navigation',shops:'data-shop-navigation'};

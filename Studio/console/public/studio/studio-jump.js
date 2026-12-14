@@ -13,6 +13,7 @@ export const searchTerms={
  economy:'economía economia zen dinero money inflación inflation precios prices circulación circulation wcoin',
  world:'mapa map spawns drops warps gates eventos events cajas boxes monstruos monsters',
  rules:'reglas rules experiencia exp rates multiplicador multiplier resets nivel level configuración config',
+ gameData:'datos data monstruos monsters hp defensa defense warps gates puertas drops grupos groups resistencias resistances',
  definitions:'catálogo catalog item skill clase class recipe receta mezcla crafting jewel definiciones',
  shops:'npc vender tienda shop mercader merchant hanzo',
  cashShop:'monedas currencies paquetes packages precios prices wcoin goblin',

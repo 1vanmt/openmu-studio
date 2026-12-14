@@ -7,6 +7,7 @@ import {verifyWarpPreview,verifyWarpsRead} from './world-warps.js';
 import {verifyMonsterDirectory} from './world-monsters.js';
 import {verifyEventDirectory} from './world-events.js';
 import {stockItemFamily} from './item-categories.js';
+import {gameDataAction,verifyGameDataPreview} from './game-data-model.js';
 export const WORLD_PAGE_SIZE=25;
 export const WORLD_DROP_SOURCES=['all','map','monster','quest','eventReward','box','shared','unreferenced'];
 export const worldText=v=>typeof v==='string'?v.split('||')[0]:v?.valueInNeutralLanguage??v?.value??'';
@@ -131,6 +132,7 @@ export function worldRequest(state,action,values){
  return {...values,action,configurationId:state.data.configurationId};
 }
 export function worldTarget(body){
+ if(gameDataAction(body.action))return typeof body.targetId==='string'?body.targetId.toLowerCase():body.targetId;
  if(body.action==='worldRate')return body.serverId==null?'global':String(body.serverId);
  if(['worldDrop','worldDropConditions','worldKundun','worldBoxRewards',sharedDropAction,monsterDropLevelAction,eventRewardRollsAction,consumerDropChanceAction].includes(body.action))return body.groupId;
  if(body.action==='worldSpawn')return body.spawnId;
@@ -230,6 +232,7 @@ export function verifyWorldPreview(result,body){
  if(!result||result.configurationId!==body.configurationId||result.action!==body.action||result.targetId!==worldTarget(body)||result.restartRequired!==(body.action!==sharedDropAction)||(body.action===sharedDropAction&&result.channelReloadRequired!==true)||result.loadedValuesVerified!==false||result.before===undefined||result.after===undefined)throw new Error('La revisión no coincide con la configuración, acción y destino elegidos.');
  if(worldMapAction(body.action)&&(!mapGuid(body.mapDefinitionId)||result.mapDefinitionId!==body.mapDefinitionId||result.identitySchemaVersion!==1))throw new Error('La revisión no confirma el mapa exacto del cambio.');
  if(worldAuthoringAction(body.action))return verifyAuthoredWorldPreview(result,body);
+ if(gameDataAction(body.action))return verifyGameDataPreview(result,body);
  if(body.action==='worldKundun')return verifyKundunPreview(result,body);
  if(body.action==='worldBoxRewards')return verifyBoxPreview(result,body);
  if(body.action==='worldWarp')return verifyWarpPreview(result.before,result.after,body);

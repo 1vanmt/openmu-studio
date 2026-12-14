@@ -51,6 +51,9 @@ export const worldRoutes:Readonly<Record<string,WorldRoute>>=Object.freeze({
  studio_character_reset:{path:'characters/reset',method:'GET'},game_rules_read:{path:'rules',method:'GET'},
  shops_layout:{path:'shops/layout',method:'GET'},shops_catalog:{path:'shops/catalog',method:'GET'},
  shops_capabilities:{path:'shops/capabilities',method:'GET'},shops_assortment_update:{path:'shops/assortment',method:'POST'},
+ game_data_warps:{path:'game-data-lists/warps',method:'GET'},game_data_exit_gates:{path:'game-data-lists/exit-gates',method:'GET'},
+ ...Object.fromEntries(['monster','rules','warp','enter-gate','exit-gate','drop-group','item-drop-level'].flatMap(kind=>[
+  ['game_data_'+kind,{path:'game-data/'+kind,method:'GET'}],['game_data_'+kind+'_change',{path:'game-data/'+kind,method:'POST'}]])),
 });
 export function createWorldBridge(request:Request,fetcher:typeof fetch=fetch){
  const cookie=adminCookie(request.headers.get('cookie'));
@@ -85,6 +88,13 @@ export function createWorldBridge(request:Request,fetcher:typeof fetch=fetch){
      throw new WorldAccessError(message,response.status===400?400:409);
     }
     throw new WorldAccessError('OpenMU no confirmó la operación. Comprueba Auditoría antes de repetir.',503);
+   }
+   if(!response.ok&&/^game_data_[a-z-]+$/.test(tool)&&[400,404,409,423].includes(response.status)){
+    // OpenMU's own refusal (out of bounds, not walkable, still in use…) tells the admin what to fix.
+    const refusal=await response.json().catch(()=>null) as {error?:unknown}|null;
+    const reason=typeof refusal?.error==='string'&&refusal.error.length<=240?refusal.error.replace(/[\u0000-\u001f\u007f-\u009f]/gu,' ').trim():'';
+    const base=response.status===400?'OpenMU rechazó estos valores. / OpenMU refused these values.':response.status===404?'El objeto ya no existe. Actualiza. / The object no longer exists. Refresh.':'El objeto cambió o la revisión venció. Actualiza antes de repetir. / The object changed or the review expired. Refresh before repeating.';
+    throw new WorldAccessError(base+(reason?' '+reason:''),response.status===400?400:409);
    }
    // A review (no apply flag) changes nothing, so a server error there cannot leave an unknown result.
    if(!response.ok&&route.method==='POST'&&args.apply!==true&&(response.status>=500||response.status===408||response.status===425||response.status===429))throw new WorldAccessError('OpenMU no pudo preparar la revisión. No se cambió nada; vuelve a intentarlo. / OpenMU could not prepare the review. Nothing was changed; try again.',503);

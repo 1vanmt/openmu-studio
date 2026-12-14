@@ -1,8 +1,10 @@
 export const invasionEventNames=Object.freeze({
  GoldenInvasionPlugIn:'Golden Invasion',RedDragonInvasionPlugIn:'Red Dragon Invasion',WhiteWizardInvasionPlugIn:'White Wizard Invasion',
 });
+/** Periodic plugins whose timetable Studio edits; their multiplier and durations stay in Plugins. */
+export const periodicEventNames=Object.freeze({HappyHourPlugIn:'Happy Hour',WanderingMerchantsPlugIn:'Wandering Merchant'});
 const miniGameEventNames={BloodCastle:'Blood Castle',ChaosCastle:'Chaos Castle',DevilSquare:'Devil Square',Kanturu:'Kanturu'};
-const eventNames={...miniGameEventNames,...invasionEventNames};
+const eventNames={...miniGameEventNames,...invasionEventNames,...periodicEventNames};
 export const editableEventSchedule=eventType=>Object.hasOwn(eventNames,eventType);
 const guid=value=>typeof value==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value)&&value!=='00000000-0000-0000-0000-000000000000';
 const fingerprint=value=>typeof value==='string'&&/^[a-f0-9]{64}$/i.test(value);

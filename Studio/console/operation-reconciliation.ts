@@ -2,6 +2,7 @@ import {itemCaption} from './public/item-variants.js';
 import {createHash} from 'node:crypto';
 import {readWorldState} from './world-management';
 import {dropConditionKeys} from './public/studio/world-model.js';
+import {gameDataAction,gameDataKinds,gameDataValues} from './public/studio/game-data-model.js';
 import {readCharacterManagement,advancedCharacterAction} from './character-management';
 import {sameIdentity,verifySavedManagement,verifySavedWorld} from './public/studio/management-model.js';
 import {captureHarmonyProof,verifyHarmonySaved} from './harmony-reconciliation';
@@ -21,7 +22,7 @@ const whole=(v:any,max=255)=>Number.isInteger(v)&&v>=0&&v<=max;
 const finite=(v:any,max=65535)=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=max;
 const guid=(v:any)=>typeof v==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v);
 const stats=['strength','agility','vitality','energy','leadership','money'];
-const requestKeys:Record<string,string[]>={
+export const requestKeys:Record<string,string[]>={
  itemRemove:['payload'],item:['itemId','level','vault','fenrirVariant','skill','luck','optionLevel','excellentOptions','ancientSetId','ancientBonusLevel'],
  itemBatch:['itemId','level','quantity','vault'],
  equipment:['payload'],equipmentAncient:['payload'],equipmentHarmony:['payload'],equipmentSockets:['payload'],inventoryMove:['payload'],progression:['payload','level','masterLevel','levelUpPoints','masterLevelUpPoints'],
@@ -45,6 +46,7 @@ const requestKeys:Record<string,string[]>={
  worldWarp:['configurationId','mapDefinitionId','warpId','expectedStateFingerprint','levelRequirement','zen'],
  worldShop:['configurationId','npcNumber','itemId','level','quantity'],worldShopPrice:['configurationId','npcNumber','itemId','priceId','price'],
  worldShopAssortment:['configurationId','merchantId','storageId','expectedFingerprint','operations'],
+ ...Object.fromEntries(Object.keys(gameDataKinds).map(action=>[action,['configurationId','targetId','expectedStateFingerprint','values']])),
 };
 /** Construct from whitelists, never from a browser's ignored outer properties. */
 export function recoveryRequest(body:any) {
@@ -58,6 +60,7 @@ export function recoveryRequest(body:any) {
  if(body.action==='equipmentSockets'&&Array.isArray(result.payload?.slots))result.payload.slots=result.payload.slots.map((row:any)=>pick(row,['index','optionId','level']));
  if(result.changes)result.changes=pick(result.changes,stats);
  if(['worldDropConditions','worldSharedDropConditions'].includes(body.action))result.conditions=pick(result.conditions,dropConditionKeys);
+ if(gameDataAction(body.action))result.values=gameDataValues(body.action,result.values);
  if(result.operations)result.operations=result.operations.map((operation:any)=>({...pick(operation,['type','clientId','definitionId','itemSlot','level','quantity','itemId']),...(Object.hasOwn(operation,'options')?{options:operation.options===null?null:pick(operation.options,['skill','luck','optionLevel','excellentOptions','fenrirVariant'])}:{})}));
  rejectRecoverySecrets(result);return result;
 }

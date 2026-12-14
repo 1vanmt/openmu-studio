@@ -8,6 +8,7 @@ import {boxKinds,boxCatalog,boxReadStatus,boxSnapshot,validBoxKind,verifyBoxRequ
 import {verifyWarpsRead} from './public/studio/world-warps.js';
 import {verifyMonsterDirectory} from './public/studio/world-monsters.js';
 import {verifyEventDirectory} from './public/studio/world-events.js';
+import {gameDataAction,gameDataGuid,gameDataKinds,gameDataRequest,gameDataTitles,verifyGameDataRead} from './public/studio/game-data-model.js';
 /** Fixed, task-specific boundary. The caller supplies the authenticated AdminPanel transport. */
 export type WorldInvoker = (operation:string,args:Record<string,unknown>)=>Promise<any>;
 const guid=(value:unknown)=>{if(typeof value!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value))throw new Error('Selecciona una entrada válida y actualiza sus datos.');return value;};
@@ -21,7 +22,7 @@ async function canonicalMapRead(invoke:WorldInvoker,tool:string,args:Record<stri
 }
 export const worldStructureActions=new Set(['worldSpawnCreate','worldSpawnRemove','worldGateCreate','worldGateRemove','worldDropCreate']);
 export const worldMapActions=new Set(['worldSpawn','worldDropConditions','worldWarp',...worldStructureActions]);
-export const worldActions=new Set(['worldRate','worldDrop','worldRespawn','worldShop','worldShopPrice','worldKundun','worldBoxRewards',sharedDropAction,monsterDropLevelAction,eventRewardRollsAction,consumerDropChanceAction,...worldMapActions]);
+export const worldActions=new Set([...Object.keys(gameDataKinds),'worldRate','worldDrop','worldRespawn','worldShop','worldShopPrice','worldKundun','worldBoxRewards',sharedDropAction,monsterDropLevelAction,eventRewardRollsAction,consumerDropChanceAction,...worldMapActions]);
 function boxKind(value:unknown){
  if(typeof value!=='string'||!validBoxKind(value))throw Error('Elige una variante de caja disponible.');
  return value as keyof typeof boxKinds;
@@ -37,6 +38,11 @@ function bounds(value:any){
 }
 export function prepareWorld(body:any){
  let tool:string,args:Record<string,unknown>,title:string,target:string;
+ if(gameDataAction(body?.action)){
+  const request=gameDataRequest(body),kind=gameDataKinds[request.action as keyof typeof gameDataKinds];
+  return {tool:'game_data_'+kind+'_change',args:{configurationId:request.configurationId,targetId:request.targetId,expectedStateFingerprint:request.expectedStateFingerprint,values:request.values},
+   title:gameDataTitles[request.action as keyof typeof gameDataTitles][0]+' · '+request.targetId,target:request.targetId,scope:'world' as const};
+ }
  if(worldStructureActions.has(body?.action)){
   const mapDefinitionId=guid(body.mapDefinitionId),remove=body.action.endsWith('Remove');
   if(body.action==='worldSpawnCreate'||body.action==='worldSpawnRemove'){
@@ -130,6 +136,20 @@ export async function readWorld(section:string,query:URLSearchParams,invoke:Worl
   return readWorldState(invoke,{...args,boxId:query.get('boxId'),variant:query.get('variant'),boxKind:query.get('boxKind'),targetMapDefinitionId:query.get('targetMapDefinitionId'),exitGateId:query.get('exitGateId'),monsterDefinitionId:query.get('monsterDefinitionId')});
  }
  const paging=page(query),text=(query.get('q')??'').slice(0,60);
+ if(section.startsWith('game-data/')){
+  const kind=section.slice('game-data/'.length),action=Object.keys(gameDataKinds).find(key=>gameDataKinds[key as keyof typeof gameDataKinds]===kind);
+  if(!action||[...query.keys()].some(key=>!['configurationId','targetId'].includes(key)||query.getAll(key).length!==1))throw Error('Elige el objeto exacto. / Choose the exact object.');
+  const scope={action,configurationId:guid(query.get('configurationId')).toLowerCase(),targetId:guid(query.get('targetId')).toLowerCase()};
+  return verifyGameDataRead(await invoke('game_data_'+kind,{configurationId:scope.configurationId,targetId:scope.targetId}),scope);
+ }
+ if(section==='game-data-lists/warps'){
+  if([...query.keys()].some(key=>!['configurationId','q','offset','limit'].includes(key)||query.getAll(key).length!==1))throw Error('La consulta contiene campos no permitidos.');
+  return invoke('game_data_warps',{configurationId:guid(query.get('configurationId')),text,...paging});
+ }
+ if(section==='game-data-lists/exit-gates'){
+  if([...query.keys()].some(key=>!['configurationId','mapDefinitionId'].includes(key)||query.getAll(key).length!==1))throw Error('Elige el mapa exacto.');
+  return canonicalMapRead(invoke,'game_data_exit_gates',{configurationId:guid(query.get('configurationId')),mapDefinitionId:guid(query.get('mapDefinitionId'))});
+ }
  if(section==='rates')return invoke('rates_get',{});
  if(section==='events'){
   if([...query.keys()].some(key=>!['configurationId','serverId'].includes(key)||query.getAll(key).length!==1)
@@ -214,7 +234,7 @@ export function worldPreview(result:any,body?:any){
 /** Applied map writes are reconciled only against the reviewed canonical owner. */
 export function verifyWorldApplied(result:any,review:any,args:Record<string,unknown>){
  if(!result||result.configurationId!==review.configurationId||result.action!==review.action||result.targetId!==review.targetId||result.restartRequired!==(review.action!==sharedDropAction)||(review.action===sharedDropAction&&result.channelReloadRequired!==true)||result.loadedValuesVerified!==false)throw new Error('OpenMU no confirmó el destino revisado. Consulta el estado y el Historial antes de repetir.');
- if(['worldKundun','worldDropConditions','worldBoxRewards','worldWarp',sharedDropAction,monsterDropLevelAction,eventRewardRollsAction,consumerDropChanceAction].includes(review.action)){
+ if(['worldKundun','worldDropConditions','worldBoxRewards','worldWarp',...Object.keys(gameDataKinds),sharedDropAction,monsterDropLevelAction,eventRewardRollsAction,consumerDropChanceAction].includes(review.action)){
   const requested={action:review.action,configurationId:review.configurationId,...args};
   const applied=worldPreview({...result,confirmationToken:review.confirmationToken},requested);
   const pending=worldPreview(review,requested);
@@ -237,6 +257,11 @@ export async function readWorldState(invoke:WorldInvoker,args:any){
   const scope={configurationId,boxId:guid(args.boxId),boxKind:boxKind(args.boxKind),groupId:guid(targetId)};
   const result=await invoke('boxes_state',scope);
   if(result?.configurationId!==configurationId||result.action!==action||result.targetId!==targetId||!boxSnapshot(result.state,scope))throw Error('OpenMU no confirmó la regla guardada de esta caja.');
+  return {configurationId,action,targetId,state:result.state};
+ }
+ if(gameDataAction(action)){
+  const kind=gameDataKinds[action as keyof typeof gameDataKinds],scope={action,configurationId:String(configurationId).toLowerCase(),targetId:guid(targetId).toLowerCase()};
+  const result=verifyGameDataRead(await invoke('game_data_'+kind,{configurationId:scope.configurationId,targetId:scope.targetId}),scope);
   return {configurationId,action,targetId,state:result.state};
  }
  if(action==='worldWarp'){

@@ -7,6 +7,7 @@ import {boxKinds,boxRuleKey,verifySavedBox} from './world-boxes.js';
 import {boxText,boxItemLabel} from './world-box-panel.js';
 import {warpSnapshot,warpText} from './world-warps.js';
 import {mapGuid,mapLabel} from './map-identity-model.js';
+import {gameDataAction,verifySavedGameData} from './game-data-model.js';
 const neutralName=value=>typeof value==='string'?value.split('||')[0]:typeof value?.valueInNeutralLanguage==='string'?value.valueInNeutralLanguage.split('||')[0]:typeof value?.value==='string'?value.value.split('||')[0]:'';
 const stable=value=>JSON.stringify(value,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a.localeCompare(b))):v);
 export const sameIdentity=(a,b)=>!!a&&!!b&&['accountName','accountId','characterName','characterId'].every(k=>typeof a[k]==='string'&&a[k]&&a[k]===b[k]);
@@ -26,6 +27,10 @@ export function verifySavedWorld(saved,result,request){
  if(!saved||saved.configurationId!==result.configurationId||saved.action!==result.action||saved.targetId!==result.targetId||!Object.hasOwn(saved,'state')||!request||request.action!==result.action)throw new Error('La configuración guardada no corresponde al destino revisado. No repitas el cambio.');
  if(worldMapAction(request.action)&&(saved.identitySchemaVersion!==1||result.identitySchemaVersion!==1||saved.mapDefinitionId!==request.mapDefinitionId||result.mapDefinitionId!==request.mapDefinitionId))throw new Error('La lectura guardada no corresponde al mapa revisado. No repitas el cambio.');
  const expected=result.after;
+ if(gameDataAction(request.action)){
+  if(String(request.targetId).toLowerCase()!==String(saved.targetId).toLowerCase())throw new Error('La lectura guardada no corresponde a este objeto. No repitas el cambio.');
+  return verifySavedGameData(saved.state,expected,{targetId:saved.targetId});
+ }
  if(request.action==='worldBoxRewards'){
   if(request.configurationId!==result.configurationId||request.groupId!==saved.targetId)throw Error('La lectura guardada no corresponde a esta caja.');
   return verifySavedBox(saved.state,expected,request);

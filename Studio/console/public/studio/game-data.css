@@ -1,0 +1,15 @@
+.gd-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:.6rem 1rem;margin:.5rem 0}
+.gd-grid label,.gd-editor label{display:flex;flex-direction:column;gap:.25rem}
+.gd-check{flex-direction:row!important;align-items:center;gap:.5rem!important}
+.gd-table{width:100%;border-collapse:collapse;margin:.5rem 0}
+.gd-table th,.gd-table td{text-align:left;padding:.35rem .5rem;border-bottom:1px solid var(--line,#ddd)}
+.gd-diff{width:100%;border-collapse:collapse;margin:.5rem 0}
+.gd-diff th,.gd-diff td{text-align:left;padding:.25rem .5rem;border-bottom:1px solid var(--line,#ddd);font-family:ui-monospace,monospace;font-size:.85rem}
+.gd-search{display:flex;gap:.5rem;align-items:flex-end;margin:.5rem 0}
+.gd-pager,.gd-actions{display:flex;gap:.75rem;align-items:center;margin:.5rem 0}
+.gd-list{margin:.25rem 0 .75rem;padding-left:1.2rem}
+.gd-list li{margin:.2rem 0}
+.gd-review{border:2px solid var(--accent,#b8862b)}
+.gd-ok{font-weight:600}
+.gd-editor fieldset,.gd-rules fieldset{border:1px solid var(--line,#ddd);border-radius:6px;margin:.75rem 0;padding:.5rem .75rem}
+.button.danger{border-color:#a33;color:#a33}

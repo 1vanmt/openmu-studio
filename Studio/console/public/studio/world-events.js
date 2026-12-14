@@ -1,4 +1,4 @@
-import {editableEventSchedule,invasionEventNames} from './world-event-schedule.js';
+import {editableEventSchedule,invasionEventNames,periodicEventNames} from './world-event-schedule.js';
 
 const guid=value=>typeof value==='string'&&/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(value)&&value!=='00000000-0000-0000-0000-000000000000';
 const id=value=>Number.isInteger(value)&&value>=0&&value<=255;
@@ -14,6 +14,8 @@ export function verifyEventDirectory(data,{configurationId,serverId}){
     ||!rows(data.editableInvasionSchedules,Object.keys(invasionEventNames).length)
     ||!data.editableInvasionSchedules.every(type=>typeof type==='string'&&Object.hasOwn(invasionEventNames,type))
     ||new Set(data.editableInvasionSchedules).size!==data.editableInvasionSchedules.length
+    ||data.editablePeriodicSchedules!==undefined&&(!rows(data.editablePeriodicSchedules,Object.keys(periodicEventNames).length)
+     ||!data.editablePeriodicSchedules.every(type=>typeof type==='string'&&Object.hasOwn(periodicEventNames,type))||new Set(data.editablePeriodicSchedules).size!==data.editablePeriodicSchedules.length)
     ||!rows(data.channels,256)||!data.channels.every(row=>id(row?.id)&&typeof row.state==='string')||!unique(data.channels,'id')
     ||!rows(data.miniGames,100)||!data.miniGames.every(event=>typeof event?.type==='string'&&rows(event.tiers,100)&&count(event.tierCount,event.tiers)
         &&event.tiers.every(tier=>guid(tier?.id)&&id(tier.level)&&typeof tier.active==='boolean'&&rows(tier.rewards,100)&&count(tier.rewardCount,tier.rewards)
@@ -36,13 +38,13 @@ export function verifyEventDirectory(data,{configurationId,serverId}){
 const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const names={
  BloodCastle:'Blood Castle',DevilSquare:'Devil Square',ChaosCastle:'Chaos Castle',IllusionTemple:'Illusion Temple',
- ImperialGuardian:'Imperial Guardian',Doppelganger:'Doppelganger',...invasionEventNames,
+ ImperialGuardian:'Imperial Guardian',Doppelganger:'Doppelganger',...invasionEventNames,...periodicEventNames,
 };
 const gameName=event=>Object.hasOwn(names,event.type)?names[event.type]:
  typeof event.name==='string'&&event.name?event.name:event.type;
 const link=(base,path,label)=>'<a href="'+base+path+'" target="_blank" rel="noopener">'+label+'</a>';
 const formatTime=(value,formatter)=>'<time datetime="'+esc(value)+'">'+esc(formatter.format(new Date(value)))+'</time>';
-export const eventFilters=Object.freeze(['all','games','invasions','siege']);
+export const eventFilters=Object.freeze(['all','games','invasions','periodic','siege']);
 
 export function eventLevelFilter(level, range, master) {
  if(typeof level!=='string'||!/^[1-9]\d{0,9}$/.test(level)
@@ -124,7 +126,7 @@ export function renderEventDirectory(data,{language,hostname,disabled=false,read
  const choices=data.channels.map(row=>'<option value="'+row.id+'" '+(row.id===data.serverId?'selected':'')+'>'+t('Canal','Channel')+' '+row.id+' · '+(row.description?esc(row.description)+' · ':'')+esc(channelStates[row.state]||row.state)+'</option>').join('');
  const missed=data.channels.every(row=>row.id!==data.serverId);
  const categories={all:t('Todos los eventos','All events'),games:t('Minijuegos','Mini-games'),
-  invasions:t('Invasiones','Invasions'),siege:'Castle Siege'};
+  invasions:t('Invasiones','Invasions'),periodic:t('Happy Hour y mercaderes','Happy Hour and merchants'),siege:'Castle Siege'};
  const category=eventFilters.includes(filter)?filter:'all';
  const editableInvasions=new Set(data.editableInvasionSchedules);
  const games=data.miniGames.map(event=>({
@@ -139,7 +141,9 @@ export function renderEventDirectory(data,{language,hostname,disabled=false,read
   event,category:'invasions',editable:editableInvasions.has(event.type),
   status:scheduleStatus(typeof event.enabled==='undefined'?undefined:event,formatter,t),
  }));
- const agenda=[...games,...invasions].sort((a,b)=>a.status.rank-b.status.rank
+ // Happy Hour and Wandering Merchant have no channel snapshot: only their saved timetable is offered.
+ const periodic=(data.editablePeriodicSchedules??[]).map(type=>({event:{type},category:'periodic',editable:true,status:scheduleStatus(undefined,formatter,t)}));
+ const agenda=[...games,...invasions,...periodic].sort((a,b)=>a.status.rank-b.status.rank
   ||(a.status.date&&b.status.date?Date.parse(a.status.date)-Date.parse(b.status.date):0)
   ||gameName(a.event).localeCompare(gameName(b.event),formatter.resolvedOptions().locale));
  const matching=new Map(levelFilter?games.map(({event})=>[event.type,event.tiers.filter(tier=>matchesEventTier(tier,levelFilter))]):[]);
@@ -168,6 +172,7 @@ export function renderEventDirectory(data,{language,hostname,disabled=false,read
    +'<div class="world-agenda-entry"><div><h3>'+title+'</h3><small>'+categories[row.category]+'</small></div>'
    +'<p class="world-agenda-status" data-event-rank="'+status.rank+'">'+(status.time?status.time+'<small>'+status.label+'</small>':status.label)+'</p>'
    +(edit?'<div class="world-agenda-actions">'+edit+'</div>':'')+'</div>'
+   +(row.category==='periodic'?'<p class="option-help">'+(event.type==='HappyHourPlugIn'?t('El multiplicador de EXP y la duración se cambian en','The EXP multiplier and duration are changed in'):t('La duración de la visita se cambia en','The visit duration is changed in'))+' <a class="plain-link" href="/studio/plugins/">Plugins</a>.</p>':'')
    +(matched?.length?'<p class="world-event-match">'+t('Tramos compatibles por Level','Matching Level tiers')+' · '+matched.map(tier=>tier.level).join(', ')+'</p>':'')
    +tower+tiers+'</li>';
  }).join('');
