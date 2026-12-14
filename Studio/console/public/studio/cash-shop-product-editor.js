@@ -85,7 +85,7 @@ export async function openCashShopProductEditor({target,kind,product=null,t,coin
    review=verifyCashShopProductChange(await cashRequest('/api/studio-cash-shop/product',command),command);
    const row=kind==='add'?review.change.after.added:review.change.after.removed;
    inputs.hidden=true;reviewed.hidden=false;
-   reviewed.innerHTML='<dl class="history-review-values"><div><dt>Item</dt><dd>'+esc(row.itemName??'—')+' +'+esc(row.itemLevel)+' × '+esc(row.quantity)+'</dd></div>'
+   reviewed.innerHTML='<dl class="history-review-values"><div><dt>Item</dt><dd>'+esc(row.itemName??t('Sin Item asignado','No Item set'))+' +'+esc(row.itemLevel)+' × '+esc(row.quantity)+'</dd></div>'
     +'<div><dt>'+t('Secuencias','Sequences')+'</dt><dd>'+t('Producto','Product')+' #'+esc(row.productSequence)+' · '+t('Opción','Option')+' #'+esc(row.priceSequence)+'</dd></div>'
     +(row.price===null?'':'<div><dt>'+t('Precio','Price')+'</dt><dd>'+esc(row.price)+' '+coin(state.coinType)+'</dd></div>')
     +'<div><dt>'+t('Productos del paquete','Package products')+'</dt><dd>'+esc(review.change.before.products.length)+' → '+esc(review.change.after.productCount)+'</dd></div></dl>';
@@ -117,7 +117,7 @@ export async function openCashShopProductEditor({target,kind,product=null,t,coin
     +'<label>'+t('Secuencia de opción (precio)','Option (price) sequence')+'<input name="priceSequence" type="number" min="0" step="1" required></label>'
     +(state.isBundle?'':'<label>'+t('Precio','Price')+' · '+coin(state.coinType)+'<input name="price" type="number" min="0" max="2147483647" step="1" required></label>');
   }else{
-   inputs.innerHTML='<p><strong>'+esc(product.itemName??'—')+'</strong> · '+t('Producto','Product')+' #'+esc(product.productSequence)+' · '+t('Opción','Option')+' #'+esc(product.priceSequence)+'</p>'
+   inputs.innerHTML='<p><strong>'+esc(product.itemName??t('Sin Item asignado','No Item set'))+'</strong> · '+t('Producto','Product')+' #'+esc(product.productSequence)+' · '+t('Opción','Option')+' #'+esc(product.priceSequence)+'</p>'
     +'<p class="cash-edit-note">'+t('OpenMU rechaza el borrado si algún jugador tiene este producto en su almacén de Cash Shop.','OpenMU refuses the deletion if any player holds this product in the Cash Shop storage.')+'</p>';
   }
   inputs.hidden=false;message.textContent='';submit.disabled=false;
