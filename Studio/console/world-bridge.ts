@@ -89,7 +89,7 @@ export function createWorldBridge(request:Request,fetcher:typeof fetch=fetch){
     }
     throw new WorldAccessError('OpenMU no confirmó la operación. Comprueba Auditoría antes de repetir.',503);
    }
-   if(!response.ok&&/^game_data_[a-z-]+$/.test(tool)&&[400,404,409,423].includes(response.status)){
+   if(!response.ok&&/^game_data_[a-z_-]+$/.test(tool)&&[400,404,409,423].includes(response.status)){
     // OpenMU's own refusal (out of bounds, not walkable, still in use…) tells the admin what to fix.
     const refusal=await response.json().catch(()=>null) as {error?:unknown}|null;
     const reason=typeof refusal?.error==='string'&&refusal.error.length<=240?refusal.error.replace(/[\u0000-\u001f\u007f-\u009f]/gu,' ').trim():'';

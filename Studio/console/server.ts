@@ -24,6 +24,7 @@ import {captureCharacterOperation,captureItemFactoryProof,prepareItemRemoval,mak
 import {readCharacterManagement,prepareCharacterManagement,prepareAdvancedCharacter,advancedCharacterAction} from './character-management';
 import {verifyCharacterPreview} from './public/studio/character-model.js';
 import {readWorld,prepareWorld,worldPreview as validateWorldPreview,verifyWorldApplied,worldActions,worldMapActions,worldMapPreview} from './world-management';
+import {gameDataAction,gameDataWarnings} from './public/studio/game-data-model.js';
 import {createWorldBridge,WorldAccessError} from './world-bridge';
 import {eventScheduleRequest,readEventScheduleRequest,verifyEventSchedule,verifyEventScheduleChange} from './public/studio/world-event-schedule.js';
 import {prepareShop,readShop,shopHistoryBinding,verifyShopApplied,shopPreviewCapabilities} from './shop-management';
@@ -263,7 +264,8 @@ async function preview(body:any,session:string,request:Request){
   const result=await bridge.invoke(prepared.tool,{...prepared.args,apply:false});
   validateWorldPreview(result,body);
   if(result.configurationId!==access.configurationId||result.action!==body.action||result.targetId!==prepared.target)throw new Error('La revisión de OpenMU no corresponde al destino solicitado.');
-  return rememberPreview(prepared,result,session,{scope:'world',name:null,target:prepared.target,configurationId:access.configurationId,principalId:access.principalId,cookieKey:bridge.cookieKey,requestBody:body,...(worldMapActions.has(body.action)?{mapDefinitionId:prepared.args.mapDefinitionId,worldBinding:{mapDefinitionId:prepared.args.mapDefinitionId}}:{})});
+  return rememberPreview(prepared,result,session,{scope:'world',name:null,target:prepared.target,configurationId:access.configurationId,principalId:access.principalId,cookieKey:bridge.cookieKey,requestBody:body,...(worldMapActions.has(body.action)?{mapDefinitionId:prepared.args.mapDefinitionId,worldBinding:{mapDefinitionId:prepared.args.mapDefinitionId}}:{}),
+   ...(gameDataAction(body.action)&&result.change?.warnings?{publicExtensions:{warnings:gameDataWarnings(result.change.warnings)}}:{})});
  }
  if(body?.action==='itemRemove'){
   const name=safeName(body.characterName),bridge=createWorldBridge(request),access=worldAccess(await bridge.invoke('world_access'));
@@ -813,7 +815,7 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
   const catalogPaths:Record<string,string>={
    '/studio/community':'studio/community.html','/studio/community/':'studio/community.html',
    '/studio/home':'studio/home.html','/studio/home/':'studio/home.html','/studio/home-app.js':'studio/home-app.js','/studio/home-model.js':'studio/home-model.js','/studio/home.css':'studio/home.css','/studio/option-labels.js':'studio/option-labels.js','/studio/activity':'studio/activity.html','/studio/activity/':'studio/activity.html','/studio/activity-app.js':'studio/activity-app.js','/studio/activity-model.js':'studio/activity-model.js','/studio/compensation':'studio/compensation.html','/studio/compensation/':'studio/compensation.html','/studio/compensation-app.js':'studio/compensation-app.js','/studio/compensation-model.js':'studio/compensation-model.js','/studio/economy':'studio/economy.html','/studio/economy/':'studio/economy.html','/studio/economy-app.js':'studio/economy-app.js','/studio/economy-model.js':'studio/economy-model.js','/studio/castle-siege':'studio/castle-siege.html','/studio/castle-siege/':'studio/castle-siege.html','/studio/castle-siege-app.js':'studio/castle-siege-app.js','/studio/castle-siege-model.js':'studio/castle-siege-model.js','/studio/openmu-tasks.js':'studio/openmu-tasks.js','/studio/rules':'studio/rules.html','/studio/rules/':'studio/rules.html','/studio/rules-app.js':'studio/rules-app.js','/studio/rules-model.js':'studio/rules-model.js',
-   '/studio/game-data':'studio/game-data.html','/studio/game-data/':'studio/game-data.html','/studio/game-data-app.js':'studio/game-data-app.js','/studio/game-data-model.js':'studio/game-data-model.js','/studio/game-data-view.js':'studio/game-data-view.js','/studio/game-data-review.js':'studio/game-data-review.js','/studio/game-data.css':'studio/game-data.css','/studio/rules-editor.js':'studio/rules-editor.js',
+   '/studio/game-data':'studio/game-data.html','/studio/game-data/':'studio/game-data.html','/studio/game-data-app.js':'studio/game-data-app.js','/studio/game-data-model.js':'studio/game-data-model.js','/studio/game-data-view.js':'studio/game-data-view.js','/studio/game-data.css':'studio/game-data.css',
    '/studio/community-app.js':'studio/community-app.js','/studio/community-model.js':'studio/community-model.js','/studio/community.css':'studio/community.css',
    '/studio/guild-notice-model.js':'studio/guild-notice-model.js','/studio/guild-notice-editor.js':'studio/guild-notice-editor.js',
    '/studio/guild-rank-model.js':'studio/guild-rank-model.js','/studio/guild-rank-editor.js':'studio/guild-rank-editor.js',

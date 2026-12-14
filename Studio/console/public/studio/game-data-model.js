@@ -31,9 +31,11 @@ export const monsterStatFields=Object.freeze([
 ]);
 export const monsterFields=Object.freeze([
  ['moveRange',0,255,['Rango de movimiento','Move range']],['attackRange',0,255,['Rango de ataque','Attack range']],['viewRange',0,255,['Rango de visión','View range']],
- ['moveDelayMilliseconds',0,60000,['Pausa al moverse (ms)','Move delay (ms)']],['attackDelayMilliseconds',0,60000,['Pausa entre ataques (ms)','Attack delay (ms)']],
+ ['moveDelayMilliseconds',400,60000,['Pausa al moverse (ms)','Move delay (ms)']],['attackDelayMilliseconds',1000,60000,['Pausa entre ataques (ms)','Attack delay (ms)']],
  ['maximumItemDrops',0,255,['Items máximos por muerte','Maximum Items per kill']],
 ]);
+/** Delays drive the Monster timers: 0 freezes the AI and a few ms flood the CPU. Null keeps the saved value, which may predate the bounds. */
+export const keptMonsterFields=Object.freeze(['moveDelayMilliseconds','attackDelayMilliseconds']);
 /** Game rule fields: [key, kind, minimum, maximum, label]. Maximum null means the saved maximum Level. */
 export const gameRuleFields=Object.freeze([
  ['maximumLevel','integer',1,32767,['Level máximo','Maximum Level'],'progression'],
@@ -41,10 +43,10 @@ export const gameRuleFields=Object.freeze([
  ['minimumMonsterLevelForMasterExperience','integer',0,255,['Level mínimo del Monster para Master EXP','Minimum Monster Level for Master EXP'],'progression'],
  ['preventExperienceOverflow','boolean',0,1,['Limita la EXP sobrante al subir de Level','Cap leftover EXP on Level up'],'progression'],
  ['maximumCharactersPerAccount','integer',1,5,['Personajes por cuenta','Characters per account'],'accounts'],
- ['maximumPartySize','integer',1,5,['Jugadores por Party','Players per Party'],'accounts'],
+ ['maximumPartySize','integer',1,5,['Jugadores por Party (requiere reinicio)','Players per Party (needs a restart)'],'accounts'],
  ['maximumLetters','integer',0,10000,['Cartas guardadas','Stored letters'],'accounts'],
  ['letterSendPrice','integer',0,2147483647,['Precio por carta (Zen)','Price per letter (Zen)'],'accounts'],
- ['infoRange','integer',1,255,['Distancia de visión de jugadores','Player view distance'],'accounts'],
+ ['infoRange','integer',1,20,['Distancia de visión de jugadores (también tolerancia de las Gates)','Player view distance (also the Gate tolerance)'],'accounts'],
  ['recoveryIntervalMilliseconds','integer',100,3600000,['Intervalo de recuperación (ms)','Recovery interval (ms)'],'accounts'],
  ['maximumInventoryMoney','integer',0,2147483647,['Zen máximo en Inventory','Maximum Zen in Inventory'],'money'],
  ['maximumVaultMoney','integer',0,2147483647,['Zen máximo en Vault','Maximum Zen in Vault'],'money'],
@@ -83,7 +85,7 @@ export function gameDataValues(action,values){
  if(action==='worldMonster'){
   exactKeys(values,[...monsterFields.map(([key])=>key),...monsterStatFields.map(([key])=>key)]);
   const result={};
-  for(const [key,minimum,maximum]of monsterFields)result[key]=integer(values,key,minimum,maximum);
+  for(const [key,minimum,maximum]of monsterFields)result[key]=keptMonsterFields.includes(key)&&values[key]===null?null:integer(values,key,minimum,maximum);
   for(const [key,minimum,maximum]of monsterStatFields){
    const value=values[key];
    if(value!==null&&(typeof value!=='number'||!Number.isFinite(value)||value<minimum||value>maximum))fail(`${key}: introduce un número entre ${minimum} y ${maximum}. / Enter a number from ${minimum} to ${maximum}.`);
@@ -170,7 +172,7 @@ export function verifyGameDataRead(data,{action,configurationId,targetId}){
 }
 
 const expectedAfter={
- worldMonster:(after,values)=>monsterFields.every(([key])=>after[key]===values[key])&&monsterStatFields.every(([key])=>(after.stats?.[key]??null)===values[key]),
+ worldMonster:(after,values)=>monsterFields.every(([key])=>values[key]===null&&keptMonsterFields.includes(key)?Number.isInteger(after[key]):after[key]===values[key])&&monsterStatFields.every(([key])=>(after.stats?.[key]??null)===values[key]),
  worldGameRules:(after,values)=>gameRuleFields.every(([key])=>after[key]===values[key])&&(after.duel===null?!Object.hasOwn(values,'duelMaximumScore'):duelFields.every(([key,field])=>after.duel?.[field]===values[key])),
  worldWarpEntry:(after,values)=>['index','name','zen','levelRequirement'].every(key=>after[key]===values[key])&&String(after.gateId).toLowerCase()===values.gateId,
  worldEnterGate:(after,values)=>after.levelRequirement===values.levelRequirement&&String(after.targetGateId).toLowerCase()===values.targetGateId,
@@ -192,6 +194,28 @@ export function verifyGameDataPreview(result,body){
 export function verifySavedGameData(saved,expected,request){
  if(!gameDataState(saved,request)||stable(saved)!==stable(expected??null))fail('El estado guardado ya no coincide con la revisión. No repitas el cambio. / The saved state no longer matches the review. Do not repeat the change.');
  return true;
+}
+
+const warningKeys=['inventoriesAboveZenCap','vaultsAboveZenCap','accountsAboveCharacterSlots','warpsAboveMaximumLevel','gatesAboveMaximumLevel','duelLevelAboveMaximumLevel','partySizeNeedsRestart'];
+/** Keeps only the known review warnings of OpenMU, as counts or flags. */
+export function gameDataWarnings(value){
+ if(!plain(value))return null;
+ const result={};
+ for(const key of warningKeys)if(Number.isSafeInteger(value[key])&&value[key]>=0||typeof value[key]==='boolean')result[key]=value[key];
+ return result;
+}
+/** Bilingual lines for the warnings that apply. */
+export function gameDataWarningLines(warnings,t){
+ const w=gameDataWarnings(warnings);if(!w)return [];
+ const lines=[];
+ if(w.inventoriesAboveZenCap>0)lines.push(t(`${w.inventoriesAboveZenCap} personajes tienen más Zen en el Inventory que el nuevo máximo.`,`${w.inventoriesAboveZenCap} characters hold more Zen in the Inventory than the new maximum.`));
+ if(w.vaultsAboveZenCap>0)lines.push(t(`${w.vaultsAboveZenCap} cuentas tienen más Zen en el Vault que el nuevo máximo.`,`${w.vaultsAboveZenCap} accounts hold more Zen in the Vault than the new maximum.`));
+ if(w.accountsAboveCharacterSlots>0)lines.push(t(`${w.accountsAboveCharacterSlots} cuentas ya tienen más personajes que los nuevos espacios.`,`${w.accountsAboveCharacterSlots} accounts already have more characters than the new slots.`));
+ if(w.warpsAboveMaximumLevel>0)lines.push(t(`${w.warpsAboveMaximumLevel} Warps piden más Level que el nuevo máximo.`,`${w.warpsAboveMaximumLevel} Warps require more Level than the new maximum.`));
+ if(w.gatesAboveMaximumLevel>0)lines.push(t(`${w.gatesAboveMaximumLevel} Gates piden más Level que el nuevo máximo.`,`${w.gatesAboveMaximumLevel} Gates require more Level than the new maximum.`));
+ if(w.duelLevelAboveMaximumLevel)lines.push(t('El Level mínimo de duelos supera el nuevo máximo.','The minimum duel Level exceeds the new maximum.'));
+ if(w.partySizeNeedsRestart)lines.push(t('El tamaño de Party se aplica tras reiniciar el servidor.','The Party size applies after a server restart.'));
+ return lines;
 }
 
 /** Short changed-field summary for a review card. */

@@ -1,5 +1,6 @@
 // This module never restores an armed preview or retries a game mutation.
 import {worldMapAction,verifyWorldPreview} from './world-model.js';
+import {gameDataAction} from './game-data-model.js';
 export const RECOVERY_KEY='mu.studio.operation.pending.v2';
 export const LEGACY_SHOP_KEY='mu.studio.shop.pending.v1';
 const operationId=value=>typeof value==='string'&&/^[a-f0-9]{48}$/.test(value);
@@ -30,6 +31,8 @@ export function recoveryReceipt(value,owner){
 export const recoveryResolved=value=>value?.status==='resolved'&&['applied','receipt_confirmed_live','manual'].includes(value.resolution)||value?.status==='prepared'&&value.resolution==='not_submitted';
 export function recoveryLocation(receipt){
  if(receipt?.request?.action==='worldShopAssortment')return '/studio/shops/';
+ if(receipt?.scope==='world'&&receipt?.request?.action==='worldGameRules')return '/studio/rules/';
+ if(receipt?.scope==='world'&&gameDataAction(receipt?.request?.action))return '/studio/game-data/';
  if(receipt?.scope==='world')return '/studio/world/';
  const identity=receipt?.identity;
  if(identity&&/^[a-zA-Z0-9]{3,10}$/.test(identity.accountName??'')&&/^[a-zA-Z0-9]{3,10}$/.test(identity.characterName??'')){

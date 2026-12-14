@@ -1,6 +1,9 @@
 import {describe,expect,test} from 'bun:test';
 import {prepareWorld,readWorld,readWorldState,verifyWorldApplied,worldActions,worldPreview} from './world-management';
-import {worldRoutes} from './world-bridge';
+import {createWorldBridge,worldRoutes} from './world-bridge';
+import {readFileSync} from 'node:fs';
+import {recoveryLocation} from './public/studio/operation-recovery.js';
+import {gameDataWarningLines,gameDataWarnings} from './public/studio/game-data-model.js';
 import {requestKeys} from './operation-reconciliation';
 import {editorBody,gameDataDiff,gameDataKinds,gameDataRequest,gameDataValues,verifyGameDataPreview,verifyGameDataRead,verifySavedGameData} from './public/studio/game-data-model.js';
 import {renderDrops,renderMonsterEditor,renderReview,renderRulesEditor,renderWarpEditor} from './public/studio/game-data-view.js';
@@ -126,6 +129,53 @@ describe('game data contract',()=>{
   expect(editorBody('worldMonster',cfg,{targetId:monster,state:{stateFingerprint:fp}},{})).toEqual({action:'worldMonster',configurationId:cfg,targetId:monster,expectedStateFingerprint:fp,values:{}});
   expect(editorBody('worldGameRules',cfg,{targetId:monster,state:{stateFingerprint:fp}},{}).targetId).toBe(cfg);
   expect(editorBody('worldWarpEntry',cfg,{targetId:warp,state:null},{}).expectedStateFingerprint).toBeNull();
+ });
+});
+
+describe('review fixes',()=>{
+ test('Monster delays drive AI timers: 0 and a few ms are refused, null keeps the saved value',()=>{
+  const ok=monsterValues();
+  for(const [key,value] of [['attackDelayMilliseconds',0],['attackDelayMilliseconds',999],['moveDelayMilliseconds',1],['moveDelayMilliseconds',399]])
+   expect(()=>gameDataValues('worldMonster',{...ok,[key]:value})).toThrow();
+  const kept={...ok,attackDelayMilliseconds:null,moveDelayMilliseconds:null};
+  expect(gameDataValues('worldMonster',kept)).toEqual(kept);
+  expect(()=>gameDataValues('worldMonster',{...ok,maximumItemDrops:null})).toThrow();
+  const before=monsterState(),after=monsterState({...ok,attackDelayMilliseconds:0,maximumHealth:99},fp2);
+  expect(verifyGameDataPreview({before,after},{action:'worldMonster',configurationId:cfg,targetId:monster,expectedStateFingerprint:fp,values:{...kept,maximumHealth:99}})).toBe(true);
+ });
+ test('the info range stays near the client view range and Party size mentions the restart',()=>{
+  expect(()=>gameDataValues('worldGameRules',{...ruleValues(),infoRange:21})).toThrow();
+  expect(gameDataValues('worldGameRules',{...ruleValues(),infoRange:20}).infoRange).toBe(20);
+  expect(renderRulesEditor({state:{...ruleValues(),duel:null}},(a:string,b:string)=>b,false)).toContain('needs a restart');
+ });
+ test('OpenMU refusal reasons reach the admin for every game data route',async()=>{
+  const request=new Request('http://127.0.0.1:8091/api/x',{headers:{host:'127.0.0.1:8091',cookie:'OpenMU.AdminPanel.Auth=abc123'}});
+  for(const tool of ['game_data_monster_change','game_data_exit_gates','game_data_item-drop-level_change','game_data_warps']){
+   const bridge=createWorldBridge(request,(async()=>new Response(JSON.stringify({error:'The arrival area overlaps an entrance Gate.'}),{status:400,headers:{'Content-Type':'application/json'}})) as unknown as typeof fetch);
+   const error=await bridge.invoke(tool,{}).then(()=>null,(failure:Error)=>failure);
+   expect(error?.message).toContain('overlaps an entrance Gate');
+  }
+ });
+ test('Studio serves only files that exist and recovery opens the editor that made the change',()=>{
+  const server=readFileSync(new URL('./server.ts',import.meta.url),'utf8');
+  expect(server).not.toContain('game-data-review.js');expect(server).not.toContain('rules-editor.js');
+  for(const file of ['game-data.html','game-data-app.js','game-data-model.js','game-data-view.js','game-data.css'])expect(readFileSync(new URL('./public/studio/'+file,import.meta.url),'utf8').length).toBeGreaterThan(0);
+  expect(recoveryLocation({scope:'world',request:{action:'worldGameRules'}})).toBe('/studio/rules/');
+  expect(recoveryLocation({scope:'world',request:{action:'worldExitGate'}})).toBe('/studio/game-data/');
+  expect(recoveryLocation({scope:'world',request:{action:'worldRate'}})).toBe('/studio/world/');
+ });
+ test('rules warnings are counted, filtered and shown in both languages',()=>{
+  const warnings={inventoriesAboveZenCap:2,vaultsAboveZenCap:0,accountsAboveCharacterSlots:3,warpsAboveMaximumLevel:4,gatesAboveMaximumLevel:0,duelLevelAboveMaximumLevel:false,partySizeNeedsRestart:true,extra:'<x>'};
+  expect(gameDataWarnings(warnings)).not.toHaveProperty('extra');
+  const en=gameDataWarningLines(warnings,(a:string,b:string)=>b);
+  expect(en).toEqual(['2 characters hold more Zen in the Inventory than the new maximum.','3 accounts already have more characters than the new slots.','4 Warps require more Level than the new maximum.','The Party size applies after a server restart.']);
+  expect(gameDataWarningLines(warnings,(a:string)=>a)[0]).toContain('Inventory');
+  const review=renderReview({preview:{before:{a:1},after:{a:2},title:'Rules',warnings,expiresAt:new Date().toISOString()},applying:false,result:'',error:''},(a:string,b:string)=>b);
+  expect(review).toContain('gd-warnings');expect(review).toContain('4 Warps');
+ });
+ test('bounds and counts are escaped',()=>{
+  const html=renderDrops({query:{drops:''},drops:null,dropGroup:{state:{id:gate,description:'x',consumers:[],consumersTotal:0,characterLinks:0,otherUses:[],stateFingerprint:fp},items:[{id:warp,name:'Bless',dropLevel:1,maximumDropLevel:'<i>'}]},busy:false},(a:string,b:string)=>b);
+  expect(html).toContain('&lt;i&gt;');expect(html).not.toContain('<i>');
  });
 });
 
