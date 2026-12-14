@@ -58,7 +58,7 @@ function sync(){
  syncWorldAccess();
  const refresh=root.querySelector('#management-refresh');if(refresh)refresh.disabled=state.busy||gate.applying||state.loading;
  const select=root.querySelector('#management-character-select');if(select)select.disabled=navigationLocked()||state.loading;
- const footer=root.querySelector('#management-operation');if(footer)footer.textContent=gate.pending?'Una revisión preparada':state.operation||recovery?.blocked?'Resultado pendiente de comprobar':'Sin cambios pendientes';
+ const footer=root.querySelector('#management-operation');if(footer)footer.textContent=gate.pending?uiText('Una revisión preparada','One review prepared'):state.operation||recovery?.blocked?uiText('Resultado pendiente de comprobar','Result still to be checked'):uiText('Sin cambios pendientes','No pending changes');
  const recoveryHost=root.querySelector('#management-recovery');if(recoveryHost)recoveryHost.innerHTML=recovery?recoveryMarkup(recovery):'';
  const persistence=root.querySelector('#management-persistence');if(persistence){persistence.hidden=!state.persistenceWarning;persistence.textContent=state.persistenceWarning;}
 }

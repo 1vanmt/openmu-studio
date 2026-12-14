@@ -41,6 +41,26 @@ export function snapshotReadStatus(data){
  }
  return {ready:true,message:'Lectura completa de Inventory y Vault.'};
 }
+/** English for the read and edit status messages above, which are written in Spanish. */
+const statusEnglish={
+ 'La respuesta no corresponde a la cuenta y al personaje elegidos. Actualiza los datos.':'The answer does not match the chosen account and character. Refresh the data.',
+ 'Inventory está incompleto. No se habilitaron cambios.':'Inventory is incomplete. Changes were not enabled.',
+ 'Vault está incompleto. No se habilitaron cambios.':'Vault is incomplete. Changes were not enabled.',
+ 'La identidad de los Items no es única. Actualiza antes de editar.':'The Items do not have unique identities. Refresh before editing.',
+ 'Las dimensiones de almacenamiento no están disponibles. Actualiza OpenMU y vuelve a consultar.':'The storage sizes are not available. Update OpenMU and load again.',
+ 'Las dimensiones de Personal Store no están disponibles. Actualiza antes de editar.':'The Personal Store sizes are not available. Refresh before editing.',
+ 'Inventory o Vault contienen más Items que casillas. Actualiza antes de editar.':'Inventory or Vault hold more Items than slots. Refresh before editing.',
+ 'Un Item no ofrece una posición o tamaño completo. Actualiza antes de editar.':'An Item has no complete position or size. Refresh before editing.',
+ 'Hay dos Items en el mismo slot de Equipment. Actualiza.':'Two Items share the same Equipment slot. Refresh.',
+ 'Un Item no encaja en las dimensiones guardadas. Actualiza.':'An Item does not fit the saved sizes. Refresh.',
+ 'La lectura contiene Items superpuestos o fuera de sus segmentos. Actualiza.':'The read has overlapping Items or Items outside their area. Refresh.',
+ 'Lectura completa de Inventory y Vault.':'Inventory and Vault fully loaded.',
+ 'No se conoce el estado de conexión de la cuenta. Actualiza antes de editar.':'The account’s connection state is unknown. Refresh before editing.',
+ 'La cuenta está conectada o usa Offline Helper. Sal del juego, detén el Helper y actualiza.':'The account is online or uses the Offline Helper. Leave the game, stop the Helper and refresh.',
+ 'Cuenta desconectada. Abre el Vault Keeper dentro del juego para crear el Vault, sal y actualiza.':'Account offline. Open the Vault Keeper in the game to create the Vault, leave and refresh.',
+ 'Cuenta desconectada. El servidor comprobará los requisitos antes de guardar.':'Account offline. The server checks the requirements before saving.'
+};
+export const statusMessageText=(message,language)=>language==='en'?statusEnglish[message]??message:message;
 export function snapshotStatus(data){
  const read=snapshotReadStatus(data);if(!read.ready)return read;
  if(typeof data.online!=='boolean'||typeof data.accountOnline!=='boolean')return {ready:false,message:'No se conoce el estado de conexión de la cuenta. Actualiza antes de editar.'};
