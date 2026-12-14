@@ -30,6 +30,8 @@ test('roster accepts 19 realistic members with class, Level and connection, and 
  expect(()=>checkGuildRoster(roster,allyId)).toThrow();
  expect(()=>checkGuildRoster({...roster,members:[{...roster.members[0],loginName:'account'}]},guildId)).toThrow();
  expect(()=>checkGuildRoster({...roster,actions:{...roster.actions,disband:'unknown'}},guildId)).toThrow();
+ const alliance={...roster,guildLoaded:true,actions:{disband:'restartNeeded',leaveAlliance:'restartNeeded',endHostility:'restartNeeded'}};
+ expect(checkGuildRoster(alliance,guildId)).toEqual(alliance);
  expect(()=>checkGuildRoster({...roster,allianceGuilds:[]},guildId)).toThrow();
  expect(()=>checkGuildRoster({...roster,members:[roster.members[0],roster.members[0]]},guildId)).toThrow();
  expect(communityQuery('roster',new URLSearchParams({id:guildId.toUpperCase()})).toString()).toBe('id='+guildId);

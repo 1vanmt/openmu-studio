@@ -9,7 +9,7 @@ const name=(value,max)=>typeof value==='string'&&value.length>0&&value.length<=m
 const whole=value=>Number.isSafeInteger(value)&&value>=0;
 const invalid=()=>{throw Error('Los datos de la revisión de la Guild son inválidos. / The Guild review data is invalid.');};
 export const membershipKinds=Object.freeze(['Kick','Disband','LeaveAlliance','EndHostility']);
-export const membershipReasons=Object.freeze(['membership','guildLoaded','master','online','castleSiege','none']);
+export const membershipReasons=Object.freeze(['membership','guildLoaded','restartNeeded','master','online','castleSiege','none']);
 const positions=['GuildMaster','AssistantMaster','BattleMaster','NormalMember','Undefined'];
 const reason=value=>value===null||membershipReasons.includes(value);
 const guildRef=value=>shape(value,['id','name'])&&id(value.id)&&name(value.name,8);

@@ -44,7 +44,7 @@ export async function openCashShopProductEditor({target,kind,product=null,t,coin
   +'<button class="button primary" type="submit" disabled>'+t('Revisar cambio','Review change')+'</button></footer></form>';
  const form=dialog.querySelector('form'),inputs=dialog.querySelector('[data-product-inputs]'),reviewed=dialog.querySelector('[data-product-review]');
  const message=dialog.querySelector('[data-product-message]'),submit=form.querySelector('[type=submit]'),operationId=crypto.randomUUID();
- let state=null,items=[],review=null,command=null,busy=false,verify=false;
+ let state=null,items=[],review=null,command=null,busy=false,verify=false,stopped=false;
  const say=(es,en)=>message.textContent=t(es,en);
  function fail(error){
   if(error.status===428)say('Inicia sesión como Administrator en OpenMU.','Sign in as an Administrator in OpenMU.');
@@ -57,7 +57,7 @@ export async function openCashShopProductEditor({target,kind,product=null,t,coin
  form.querySelector('[data-close]').addEventListener('click',()=>{if(!busy)dialog.close();});
  form.addEventListener('submit',async event=>{
   event.preventDefault();
-  if(!state||busy)return;
+  if(!state||busy||stopped)return;
   message.textContent='';
   if(review&&!verify&&!(Date.parse(review.expiresAt)>Date.now())){say('La revisión venció. Cierra y vuelve a abrirla.','The review expired. Close and reopen it.');submit.disabled=true;return;}
   const applying=Boolean(review)&&!verify;
@@ -92,10 +92,12 @@ export async function openCashShopProductEditor({target,kind,product=null,t,coin
    submit.textContent=kind==='add'?t('Agregar producto','Add product'):t('Borrar producto','Delete product');
   }catch(error){
    fail(error);
-   if(applying){verify=true;submit.textContent=t('Comprobar resultado','Check outcome');}
+   // A definite refusal saved nothing: close the review instead of checking an outcome.
+   if(applying&&(error.status===400||error.status===409||error.status===428)){stopped=true;}
+   else if(applying){verify=true;submit.textContent=t('Comprobar resultado','Check outcome');}
    else if(!review)command=null;
   }finally{
-   busy=false;submit.disabled=false;
+   busy=false;submit.disabled=stopped;
   }
  });
  document.body.append(dialog);
@@ -106,8 +108,8 @@ export async function openCashShopProductEditor({target,kind,product=null,t,coin
   if(!dialog.isConnected)return;
   if(state.isForSale){say('Quita el paquete de la venta antes de agregar o borrar productos.','Take the package off sale before adding or deleting products.');return;}
   if(kind==='add'){
-   const list=items.slice(0,4000).map(item=>'<option value="'+esc(item.name)+'"></option>').join('');
-   inputs.innerHTML='<label>Item<input name="item" list="cash-product-items" required maxlength="80" autocomplete="off"></label><datalist id="cash-product-items">'+list+'</datalist>'
+   const list=items.slice(0,4000).map(item=>'<option value="#'+esc(item.group)+'/'+esc(item.number)+'">'+esc(item.name)+'</option>').join('');
+   inputs.innerHTML='<label>Item · '+t('nombre exacto o #grupo/número','exact name or #group/number')+'<input name="item" list="cash-product-items" required maxlength="80" autocomplete="off"></label><datalist id="cash-product-items">'+list+'</datalist>'
     +'<label>Level<input name="level" type="number" min="0" max="15" step="1" value="0" required></label>'
     +'<label>'+t('Cantidad o Durability','Quantity or Durability')+'<input name="quantity" type="number" min="1" max="255" step="1" value="1" required></label>'
     +'<label>'+t('Duración en horas (0 = sin límite)','Duration in hours (0 = unlimited)')+'<input name="hours" type="number" min="0" max="8760" step="1" value="0" required></label>'
