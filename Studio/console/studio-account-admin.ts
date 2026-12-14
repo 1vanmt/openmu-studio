@@ -16,7 +16,7 @@ const upstreamMessage=async(response:Response)=>{
 
 function target(request:Request){
  const host=request.headers.get('host')?.split(':')[0];
- if(host!=='127.0.0.1'&&host!=='localhost')throw new WorldAccessError('Host no permitido.',403);
+ if(host!=='127.0.0.1'&&host!=='localhost')throw new WorldAccessError('Host no permitido. / Host not allowed.',403);
  let cookie:string;
  try{cookie=adminCookie(request.headers.get('cookie'));}catch{throw login();}
  return {host,cookie};
@@ -58,13 +58,13 @@ export async function studioAccountAdminChange(request:Request,value:unknown,fet
 /** Routes Studio's account administration; writes go through the shared account dispatch marker. */
 export async function handleStudioAccountAdmin(request:Request,url:URL,{json,previewMode,serialize,fetcher=fetch}:{json:(value:unknown,status?:number)=>Response,previewMode:boolean,serialize:Serialize,fetcher?:typeof fetch}){
  if(url.pathname==='/api/studio-account-admin/account'){
-  if(request.method!=='GET')return json({error:'Método no disponible.'},405);
+  if(request.method!=='GET')return json({error:'Método no disponible. / Method not allowed.',errorEn:'Method not allowed.'},405);
   return json(await studioAccountAdminRead(request,url.searchParams,fetcher));
  }
  if(url.pathname==='/api/studio-account-admin/change'){
-  if(request.method!=='POST')return json({error:'Método no disponible.'},405);
-  if(previewMode)return json({error:'Esta versión de prueba permite consultar. Los cambios se hacen en el panel principal. / This preview is read-only.'},403);
-  if(url.search)throw new WorldAccessError('La revisión requiere una ruta exacta.',400);
+  if(request.method!=='POST')return json({error:'Método no disponible. / Method not allowed.',errorEn:'Method not allowed.'},405);
+  if(previewMode)return json({error:'Esta versión de prueba permite consultar. Los cambios se hacen en el panel principal. / This preview is read-only. Make changes in the main panel.',errorEn:'This preview is read-only. Make changes in the main panel.'},403);
+  if(url.search)throw new WorldAccessError('La revisión requiere una ruta exacta. / The review needs the exact route.',400);
   let command:any;
   try{command=accountAdminCommand(await request.json());}catch(error){throw new WorldAccessError((error as Error).message,400);}
   return json(await serialize(command,()=>studioAccountAdminChange(request,command,fetcher)));
