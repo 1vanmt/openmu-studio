@@ -32,6 +32,7 @@ const scroll=`<path d="M16 12h30c4 0 6 3 6 6v34c0 3-2 6-6 6H18c4 0 6-3 6-6V18c0-
 const orb=`<circle cx="32" cy="32" r="18" fill="url(#g)" ${line}/><path d="M22 24c4-5 10-6 14-5" stroke="#ffffff" stroke-opacity=".7" stroke-width="2" fill="none"/>`;
 
 const wingIndexes=new Set([0,1,2,3,4,5,6,36,37,38,39,40,41,42,43,49,50,130,131,132,133,134,135]);
+const petIndexes=new Set([0,1,2,3,4,5,37,64,65,66,67,80,106,123]);
 const jewelIds=new Set(['12_15','14_13','14_14','14_16','14_22','14_31','14_41','14_42','12_30','12_31','14_43','14_44']);
 
 /** Picks the glyph for an Item by group and number. */
@@ -40,9 +41,9 @@ export function itemGlyph(group:number,index:number):string{
   switch(group){
     case 0:return sword; case 1:return axe; case 2:return mace; case 3:return spear; case 4:return bow; case 5:return staff;
     case 6:return shield; case 7:return helm; case 8:return armor; case 9:return pants; case 10:return gloves; case 11:return boots;
-    case 12:return wingIndexes.has(index)?wings:orb;
-    case 13:return [8,9,20,21,22,23,24,38,39,40,41].includes(index)?ring:[12,13,25,26,27,28].includes(index)?pendant:pet;
-    case 14:return index<=6||[35,36,37,38,39,40].includes(index)?potion:jewel;
+    case 12:return wingIndexes.has(index)?wings:(index>=21&&index<=29)||index===35||(index>=44&&index<=48)?scroll:orb;
+    case 13:return index===30?wings:[8,9,20,21,22,23,24,38,39,40,41].includes(index)?ring:[12,13,25,26,27,28].includes(index)?pendant:petIndexes.has(index)?pet:scroll;
+    case 14:return index<=9||[35,36,37,38,39,40].includes(index)?potion:scroll;
     default:return scroll;
   }
 }

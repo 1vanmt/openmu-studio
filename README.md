@@ -42,6 +42,10 @@ Running an OpenMU server usually means juggling the original web panel, SQL quer
 ### Accounts and characters
 Edit Equipment, Inventory and Vault on a real grid: add, move, store or remove Items and set Level, Options, Excellent, Ancient, Harmony and Sockets. Change Stats and Skills, rescue a stuck character to Lorencia, rename, ban, disconnect, unlock classes and fix account details (e-mail, Security Code, Vault Zen and Vault password).
 
+| Inventory ↔ Vault | Account profile |
+|---|---|
+| ![Move Items between Inventory and Vault](docs/screenshots/vault.png) | ![Account profile with characters, bans and password reset](docs/screenshots/accounts.png) |
+
 ### Compensation
 Give Zen, Items, WCoin or Goblin Points to many players at once. Paste a list or add everyone online, review the whole batch, and Studio sends one change per character and checks each result.
 
@@ -88,8 +92,14 @@ One timeline for Studio and OpenMU changes, plus the full Audit with filters by 
 |---|---|
 | ![Activity timeline](docs/screenshots/activity.png) | ![OpenMU audit](docs/screenshots/audit.png) |
 
+### NPC Shops and Economy
+Arrange each merchant's assortment on a grid with Level, quantity and Options, and follow Zen and Jewels across the whole server with "who has this Item?".
+
+| NPC Shops | Economy |
+|---|---|
+| ![NPC Shop assortment editor](docs/screenshots/npc-shops.png) | ![Economy census of Zen and Jewels](docs/screenshots/economy.png) |
+
 ### And more
-- **Economy:** a read-only census of Zen and Jewels across every character and Vault, with a 30-day trend and "who has this Item?".
 - **Cash Shop:** products, prices, sale status, WCoin and Goblin Points.
 - **Admin users:** create panel users, change roles and passwords, reset two-factor sign-in and manage API keys.
 - **Game data, Plugins and History:** game data reference, active OpenMU plugins and every change Studio made.
