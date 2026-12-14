@@ -58,12 +58,12 @@ export async function studioAccountAdminChange(request:Request,value:unknown,fet
 /** Routes Studio's account administration; writes go through the shared account dispatch marker. */
 export async function handleStudioAccountAdmin(request:Request,url:URL,{json,previewMode,serialize,fetcher=fetch}:{json:(value:unknown,status?:number)=>Response,previewMode:boolean,serialize:Serialize,fetcher?:typeof fetch}){
  if(url.pathname==='/api/studio-account-admin/account'){
-  if(request.method!=='GET')return json({error:'Método no disponible.',errorEn:'Method not allowed.'},405);
+  if(request.method!=='GET')return json({error:'Método no disponible. / Method not allowed.',errorEn:'Method not allowed.'},405);
   return json(await studioAccountAdminRead(request,url.searchParams,fetcher));
  }
  if(url.pathname==='/api/studio-account-admin/change'){
-  if(request.method!=='POST')return json({error:'Método no disponible.',errorEn:'Method not allowed.'},405);
-  if(previewMode)return json({error:'Esta versión de prueba permite consultar. Los cambios se hacen en el panel principal.',errorEn:'This preview is read-only. Make changes in the main panel.'},403);
+  if(request.method!=='POST')return json({error:'Método no disponible. / Method not allowed.',errorEn:'Method not allowed.'},405);
+  if(previewMode)return json({error:'Esta versión de prueba permite consultar. Los cambios se hacen en el panel principal. / This preview is read-only. Make changes in the main panel.',errorEn:'This preview is read-only. Make changes in the main panel.'},403);
   if(url.search)throw new WorldAccessError('La revisión requiere una ruta exacta. / The review needs the exact route.',400);
   let command:any;
   try{command=accountAdminCommand(await request.json());}catch(error){throw new WorldAccessError((error as Error).message,400);}

@@ -160,7 +160,7 @@ test('route refusals and review notes are bilingual and never offer GameMaster',
  for(const [path,method] of [['/api/studio-account-admin/account','POST'],['/api/studio-account-admin/change','GET']]){
   const response=await route(path,method);
   expect(response!.status).toBe(405);
-  expect(await response!.json()).toEqual({error:'Método no disponible.',errorEn:'Method not allowed.'});
+  expect(await response!.json()).toEqual({error:'Método no disponible. / Method not allowed.',errorEn:'Method not allowed.'});
  }
  const preview=await route('/api/studio-account-admin/change','POST',true);
  expect(preview!.status).toBe(403);
