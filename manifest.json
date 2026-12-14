@@ -1,6 +1,6 @@
 {
     "format":  2,
-    "studioCommit":  "2635f019496816faa7868109aca0a9a57b98b4f8",
+    "studioCommit":  "145e684cf44192e539c7ae630bad673302d9af58",
     "openMuBase":  "83a0d956f19e1d87a384312e5bf92279c0daada1",
     "openMuCommit":  "07b44b8954692ecc4d8343e5cec00acfff1aaf48",
     "openMuTree":  "09e9b5fbfc6b39108e266dba03a7c3c3930c878f",
@@ -186,14 +186,19 @@
                       "sha256":  "37398b23a42c97b20640bf668b39e55dfbc05b3b9aef7fc0c46c4f18f9b74e7d"
                   },
                   {
+                      "path":  "Studio/console/item-icon-glyphs.ts",
+                      "bytes":  7607,
+                      "sha256":  "353eb8bfcf1f1636d6822a4d2ab873ef6e64b489401f8ab35a6bb1479aee6937"
+                  },
+                  {
                       "path":  "Studio/console/item-icons.test.ts",
-                      "bytes":  2051,
-                      "sha256":  "5141a309062366e5caf63aa2406847de28add38847698ad2244df52894d4a3d3"
+                      "bytes":  2774,
+                      "sha256":  "c2a4d2134c2143907b75d1f6287dafff25a657ab7200f25e8d5299b52374c2a8"
                   },
                   {
                       "path":  "Studio/console/item-icons.ts",
-                      "bytes":  1079,
-                      "sha256":  "3a2f8039f713ab3869c0b2e4d23cdb7a9b9a8989e5daeed80e606f865c7ef6ee"
+                      "bytes":  936,
+                      "sha256":  "8c717b91b5a90720f98e774a81ba489d50045e8a2cc72177c7d67bd8c435f858"
                   },
                   {
                       "path":  "Studio/console/kundun-batch.test.ts",
@@ -1347,8 +1352,8 @@
                   },
                   {
                       "path":  "Studio/docs/resources.md",
-                      "bytes":  4016,
-                      "sha256":  "0c7d90459988a392c5a3f835538ac8847dc1de80c1e1f06756013cb876e17ba9"
+                      "bytes":  4078,
+                      "sha256":  "c7d3f551d060742f45b4e2a4058915f0f7cb7bc0ad126dff4eb49ef168168c73"
                   },
                   {
                       "path":  "Studio/examples/local.example.json",
