@@ -37,6 +37,8 @@ export function mountLogs({root,api=createLogsApi(),windowObject=globalThis.wind
    state.result=data;state.accessStatus=null;
   }catch(error){if(mine!==serial||disposed)return;fail(error);}
   state.phase='idle';draw();
+  // A refresh or new filter can supersede a follow poll in flight; that poll then stops without rescheduling, so keep following here.
+  if(state.follow)schedule();
  }
  async function refresh(){
   try{await loadFiles();}catch(error){fail(error);state.files??=[];}

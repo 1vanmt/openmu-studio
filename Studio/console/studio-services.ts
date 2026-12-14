@@ -61,9 +61,24 @@ export async function studioServicePower(request:Request,command:ReturnType<type
  return verified(()=>command.apply?verifyServicePowerApplied(command,data):verifyServicePowerReview(command,data),command.apply);
 }
 
+// The server IDs of recent announcement reviews by operation, so the applied answer is checked against the review.
+// Bounded; after a Studio restart the answer is still checked, only without the reviewed set.
+const reviewedChannels=new Map<string,number[]>();
+const REVIEWED_KEPT=50;
+
 export async function studioAnnounceAll(request:Request,command:ReturnType<typeof announceAllCommand>,fetcher:typeof fetch=fetch){
+ const key=command.operationId.toLowerCase();
  const data=await call(request,'POST','announce-all',command,command.apply,fetcher);
- return verified(()=>command.apply?verifyAnnounceAllApplied(command,data):verifyAnnounceAllReview(command,data),command.apply);
+ if(command.apply){
+  const reviewed=reviewedChannels.get(key)??null;
+  reviewedChannels.delete(key);
+  return verified(()=>verifyAnnounceAllApplied(command,data,reviewed),true);
+ }
+ const review=verified(()=>verifyAnnounceAllReview(command,data),false);
+ reviewedChannels.delete(key);
+ reviewedChannels.set(key,review.channels.map(row=>row.serverId));
+ while(reviewedChannels.size>REVIEWED_KEPT)reviewedChannels.delete(reviewedChannels.keys().next().value!);
+ return review;
 }
 
 /**
