@@ -18,10 +18,14 @@ describe('Studio redacts log text again',()=>{
  });
  test('the same extra patterns as OpenMU: spaced password keys, URLs with credentials, JWTs and e-mail addresses',()=>{
   for(const line of ['connect Pwd = hunter2','retry with pass=hunter2','retry with PW =hunter2','Data Source=db; Initial Catalog=x;',
-   'fetch postgres://openmu:hunter2@db:5432/openmu','session eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc','-----BEGIN PRIVATE KEY-----'])
+   'fetch postgres://openmu:hunter2@db:5432/openmu','callback access_token=abc123','Token: abc123','body {"refreshToken": "abc123"}','reset failed for Password','session eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc','-----BEGIN PRIVATE KEY-----'])
    expect(redactLogText(line)).toBe(LOG_REDACTED_LINE);
   expect(redactLogText('mail hero@example.com from 192.0.2.20:55901')).toBe('mail [email redacted] from [address redacted]:55901');
   expect(redactLogText('Hero passed gate; compass=north; https://example.com/path')).toBe('Hero passed gate; compass=north; https://example.com/path');
+  // Stack frames naming CancellationToken stay readable.
+  const frame='   at MUnique.OpenMU.GameServer.Foo(CancellationToken cancellationToken) in C:\\src\\Foo.cs:line 42';
+  expect(redactLogText(frame)).toBe(frame);
+  expect(redactLogText('System.OperationCanceledException: The operation was canceled. CancellationToken was signaled')).not.toContain('redacted');
  });
  test('tail answers pass through the same redaction before reaching the page',()=>{
   const out=projectTail({available:true,scannedFiles:['GameServer.log'],entries:[entry('connect Pwd=secret1'),entry('from 10.0.0.5')]});

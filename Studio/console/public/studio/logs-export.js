@@ -2,11 +2,12 @@
 // the plain-text export of a view or file, and the follow-mode backoff.
 
 /** Lines with any of these markers are replaced whole. OpenMU applies the same rules (StudioLogOperations) before its text filter; this is the second pass. */
-const SENSITIVE=['password','passwd','pwd=','authorization','api-key','apikey','api_key','secret','token','recovery','securitycode',
+const SENSITIVE=['password','passwd','pwd=','authorization','api-key','apikey','api_key','secret','recovery','securitycode',
  'connectionstring','connection string','user id=','userid=','bearer ','omu_','$2a$','$2b$','$2y$','cookie','private key','-----begin'];
 // Password keys with optional spaces ("Pwd = x", pass=, pw=), "Host=…;Database=…" connection strings even without a password key,
-// credentials in URLs (scheme://user:pass@) and JWTs (eyJ…).
-const SENSITIVE_PATTERN=/\b(?:pwd|pw|pass|passwd|user\s*id)\s*=|\b(?:host|server|data\s+source|database|username)\s*=\s*[^;\s]+\s*;|(?<![a-z0-9+.-])[a-z][a-z0-9+.-]*:\/\/[^/\s:@]+:[^/\s@]*@|\beyJ[a-z0-9_-]{8,}/i;
+// credentials in URLs (scheme://user:pass@) and JWTs (eyJ…). "token" only counts with a value (token=, Token:, "access_token": …),
+// so stack frames naming CancellationToken stay readable.
+const SENSITIVE_PATTERN=/(?<![a-z0-9_.-])[a-z0-9_.-]*token["']?\s*[=:]\s*\S|\b(?:pwd|pw|pass|passwd|user\s*id)\s*=|\b(?:host|server|data\s+source|database|username)\s*=\s*[^;\s]+\s*;|(?<![a-z0-9+.-])[a-z][a-z0-9+.-]*:\/\/[^/\s:@]+:[^/\s@]*@|\beyJ[a-z0-9_-]{8,}/i;
 const EMAIL=/(?<![a-z0-9._%+-])[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}/gi;
 const IPV4=/\b(?:\d{1,3}\.){3}\d{1,3}\b/g;
 const CONTROL=/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g;
