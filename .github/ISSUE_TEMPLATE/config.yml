@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security problem / Problema de seguridad
+    url: https://github.com/1vanmt/openmu-studio/security/policy
+    about: Report it privately, never in a public issue. / Avísalo en privado, nunca en una incidencia pública.

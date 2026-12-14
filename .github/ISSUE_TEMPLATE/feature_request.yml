@@ -1,0 +1,22 @@
+name: Feature request / Pedir una función
+description: Suggest something that would help you run your OpenMU server. / Propón algo que te ayude a administrar tu servidor OpenMU.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you need to do today? / ¿Qué necesitas hacer hoy?
+      description: Describe the admin task and how you do it now. / Describe la tarea y cómo la haces ahora.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would help / Qué te ayudaría
+    validations:
+      required: true
+  - type: input
+    id: area
+    attributes:
+      label: Studio area / Sección de Studio
+      placeholder: e.g. Compensation, Castle Siege, NPC Shops

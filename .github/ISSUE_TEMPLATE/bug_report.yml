@@ -1,0 +1,39 @@
+name: Bug report / Reportar un fallo
+description: Something in Studio does not work as expected. / Algo de Studio no funciona como esperabas.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Never paste passwords, `state/local.json`, database dumps or unredacted server logs. Report security problems privately (see SECURITY.md).
+        No pegues contraseñas, `state/local.json`, copias de la base de datos ni registros sin ocultar. Los problemas de seguridad se avisan en privado (ver SECURITY.md).
+  - type: input
+    id: page
+    attributes:
+      label: Studio page / Página de Studio
+      placeholder: e.g. Accounts and characters, World settings → Drops
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / Pasos para reproducirlo
+      placeholder: "1. Open… 2. Click… 3. Review change…"
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected and actual result / Resultado esperado y obtenido
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Studio commit and OpenMU revision / Commit de Studio y revisión de OpenMU
+      description: From manifest.json (studioCommit, openMuCommit). / De manifest.json.
+  - type: dropdown
+    id: language
+    attributes:
+      label: UI language / Idioma de la interfaz
+      options: [English, Español]
