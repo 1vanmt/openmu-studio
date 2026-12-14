@@ -2,6 +2,7 @@ import {adminCookie,WorldAccessError} from './world-bridge';
 import {guildNoticeCommand,verifyGuildNoticeChange} from './public/studio/guild-notice-model.js';
 import {guildRankCommand,verifyGuildRankChange} from './public/studio/guild-rank-model.js';
 import {guildLeadershipCommand,verifyGuildLeadershipChange} from './public/studio/guild-leadership-model.js';
+import {guildMembershipBody,guildMembershipCommand,verifyGuildMembershipChange} from './public/studio/guild-membership-model.js';
 import {openMuUrl} from './openmu-endpoint';
 
 const routes={
@@ -10,6 +11,7 @@ const routes={
  rank:['guildId','characterId'],
  leadership:['guildId','successorId'],
  alliance:['id'],
+ roster:['id'],
  rankings:['type','period'],
 } as const;
 type View=keyof typeof routes;
@@ -87,7 +89,13 @@ export async function studioCommunityLeadership(request:Request,value:unknown,fe
  try{return verifyGuildLeadershipChange(result,command);}catch{throw unconfirmed();}
 }
 
-async function postCommunityChange(request:Request,view:'notice'|'rank'|'leadership',command:unknown,fetcher:typeof fetch){
+export async function studioCommunityMembership(request:Request,value:unknown,fetcher:typeof fetch=fetch){
+ const command=guildMembershipCommand(value);
+ const result=await postCommunityChange(request,'membership',guildMembershipBody(command),fetcher);
+ try{return verifyGuildMembershipChange(result,command);}catch{throw unconfirmed();}
+}
+
+async function postCommunityChange(request:Request,view:'notice'|'rank'|'leadership'|'membership',command:unknown,fetcher:typeof fetch){
  const host=request.headers.get('host')?.split(':')[0];
  if(host!=='127.0.0.1'&&host!=='localhost')throw new WorldAccessError('Host no permitido.');
  let cookie:string;
@@ -101,6 +109,7 @@ async function postCommunityChange(request:Request,view:'notice'|'rank'|'leaders
   if(response.status===400)throw invalid();
   if(response.status===409)throw new WorldAccessError(view==='notice'
    ?'El aviso o la Guild cambiaron. Actualiza la ficha antes de volver a revisar.'
+   :view==='membership'?'La Guild, sus miembros conectados o sus relaciones cambiaron. Actualiza la ficha. / The Guild, its online members or its relationships changed. Refresh the profile.'
    :'El miembro, la conexión o el cargo cambió. Actualiza la ficha antes de volver a revisar.',409);
   if(!response.ok)throw unconfirmed();
   return await response.json();

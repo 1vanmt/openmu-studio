@@ -1,12 +1,15 @@
 import {studioCashShopRead} from './studio-cash-shop';
-import {studioCommunityLeadership,studioCommunityNotice,studioCommunityRank,studioCommunityRead} from './studio-community';
+import {studioCommunityLeadership,studioCommunityMembership,studioCommunityNotice,studioCommunityRank,studioCommunityRead} from './studio-community';
 import {guildNoticeCommand} from './public/studio/guild-notice-model.js';
 import {guildRankCommand} from './public/studio/guild-rank-model.js';
 import {guildLeadershipCommand} from './public/studio/guild-leadership-model.js';
+import {guildMembershipCommand} from './public/studio/guild-membership-model.js';
 import {readDefinitions,editRecipeSettings} from './studio-definitions';
 import {recipeSettingsCommand} from './public/studio/recipe-settings-model.js';
 import {cashShopEditCommand,studioCashShopEdit} from './studio-cash-shop-edit';
 import {cashShopCoinCommand,studioCashShopCoins} from './studio-cash-shop-coins';
+import {cashShopProductCommand} from './public/studio/cash-shop-product-model.js';
+import {studioCashShopProduct} from './studio-cash-shop-product';
 import {accountChange,accountDispatch,studioAccountChange,studioAccountRead,studioAuditDetail,channelAnnouncement,studioChannelAnnouncement,channelRestart,studioChannelRestart,studioChannelReload,studioChannelReloadConfiguration,studioChannelStart,studioChannelStop} from './studio-accounts';
 import {administratorKind,handleJournalMaintenance,type MaintenanceReviews} from './operation-maintenance';
 import {boundedSaved,handleManualResolution,type ManualReviews} from './operation-manual';
@@ -644,6 +647,17 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
      return json(command.apply?await accountDispatches.run(command.operationId,dispatch):await dispatch());
     });
    }
+   if(url.pathname==='/api/studio-community/membership'&&request.method==='POST'){
+    if(previewMode)return json({error:'Esta versión de prueba permite consultar la Guild.'},403);
+    if(url.search)throw new Error('La revisión de la Guild requiere una ruta exacta.');
+    const command=guildMembershipCommand(await request.json());
+    return await operationJournal.transaction(async tx=>{
+     tx.assertClear();
+     await accountDispatches.assertClear();
+     const dispatch=()=>studioCommunityMembership(request,command);
+     return json(command.apply?await accountDispatches.run(command.operationId,dispatch):await dispatch());
+    });
+   }
    if(url.pathname==='/api/studio-definitions/recipe'&&request.method==='POST'){
     const command=recipeSettingsCommand(await request.json());
     const bridge=createWorldBridge(request);
@@ -661,6 +675,17 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
      await accountDispatches.assertClear();
      if(command.apply)return json(await accountDispatches.run(command.operationId,()=>studioCashShopEdit(request,command)));
      return json(await studioCashShopEdit(request,command));
+    });
+   }
+   if(url.pathname==='/api/studio-cash-shop/product'&&request.method==='POST'){
+    if(previewMode)return json({error:'La vista previa de Studio no cambia Cash Shop.'},403);
+    if(url.search)throw new Error('La revisión del producto requiere una ruta exacta.');
+    const command=cashShopProductCommand(await request.json());
+    return await operationJournal.transaction(async tx=>{
+     tx.assertClear();
+     await accountDispatches.assertClear();
+     const dispatch=()=>studioCashShopProduct(request,command);
+     return json(command.apply?await accountDispatches.run(command.operationId,dispatch):await dispatch());
     });
    }
    if(url.pathname==='/api/studio-cash-shop/coins'&&request.method==='POST'){
@@ -818,7 +843,7 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
    '/studio/game-data':'studio/game-data.html','/studio/game-data/':'studio/game-data.html','/studio/game-data-app.js':'studio/game-data-app.js','/studio/game-data-model.js':'studio/game-data-model.js','/studio/game-data-view.js':'studio/game-data-view.js','/studio/game-data.css':'studio/game-data.css',
    '/studio/community-app.js':'studio/community-app.js','/studio/community-model.js':'studio/community-model.js','/studio/community.css':'studio/community.css',
    '/studio/guild-notice-model.js':'studio/guild-notice-model.js','/studio/guild-notice-editor.js':'studio/guild-notice-editor.js',
-   '/studio/guild-rank-model.js':'studio/guild-rank-model.js','/studio/guild-rank-editor.js':'studio/guild-rank-editor.js',
+   '/studio/guild-rank-model.js':'studio/guild-rank-model.js','/studio/guild-rank-editor.js':'studio/guild-rank-editor.js','/studio/guild-membership-model.js':'studio/guild-membership-model.js','/studio/guild-membership-editor.js':'studio/guild-membership-editor.js',
    '/studio/guild-leadership-model.js':'studio/guild-leadership-model.js','/studio/guild-leadership-editor.js':'studio/guild-leadership-editor.js',
    '/studio/ancient-set-overview.js':'studio/ancient-set-overview.js',
    '/studio/definitions':'studio/definitions.html','/studio/definitions/':'studio/definitions.html',
@@ -827,7 +852,7 @@ const server=Bun.serve({hostname:'127.0.0.1',port,idleTimeout:60,maxRequestBodyS
    '/studio/recipe-attempt-planner.js':'studio/recipe-attempt-planner.js',
   };
   if(Object.hasOwn(catalogPaths,url.pathname))return new Response(Bun.file(new URL('./public/'+catalogPaths[url.pathname],import.meta.url)),{headers});
-  const cashShopPaths:Record<string,string>={'/studio/cash-shop':'studio/cash-shop.html','/studio/cash-shop/':'studio/cash-shop.html','/studio/cash-shop-app.js':'studio/cash-shop-app.js','/studio/cash-shop-editor.js':'studio/cash-shop-editor.js','/studio/cash-shop-coins-model.js':'studio/cash-shop-coins-model.js','/studio/cash-shop.css':'studio/cash-shop.css'};
+  const cashShopPaths:Record<string,string>={'/studio/cash-shop':'studio/cash-shop.html','/studio/cash-shop/':'studio/cash-shop.html','/studio/cash-shop-app.js':'studio/cash-shop-app.js','/studio/cash-shop-editor.js':'studio/cash-shop-editor.js','/studio/cash-shop-coins-model.js':'studio/cash-shop-coins-model.js','/studio/cash-shop-product-model.js':'studio/cash-shop-product-model.js','/studio/cash-shop-product-editor.js':'studio/cash-shop-product-editor.js','/studio/cash-shop.css':'studio/cash-shop.css'};
   if(Object.hasOwn(cashShopPaths,url.pathname))return new Response(Bun.file(new URL('./public/'+cashShopPaths[url.pathname],import.meta.url)),{headers});
   const pluginsPaths:Record<string,string>={'/studio/plugins':'studio/plugins.html','/studio/plugins/':'studio/plugins.html','/studio/plugins-app.js':'studio/plugins-app.js','/studio/plugins-model.js':'studio/plugins-model.js','/studio/plugins.css':'studio/plugins.css'};
   if(Object.hasOwn(pluginsPaths,url.pathname))return new Response(Bun.file(new URL('./public/'+pluginsPaths[url.pathname],import.meta.url)),{headers});
