@@ -6,7 +6,7 @@ import {recoveryLocation} from './public/studio/operation-recovery.js';
 import {gameDataWarningLines,gameDataWarnings} from './public/studio/game-data-model.js';
 import {requestKeys} from './operation-reconciliation';
 import {editorBody,gameDataDiff,gameDataKinds,gameDataRequest,gameDataValues,verifyGameDataPreview,verifyGameDataRead,verifySavedGameData} from './public/studio/game-data-model.js';
-import {renderDrops,renderMonsterEditor,renderReview,renderRulesEditor,renderWarpEditor} from './public/studio/game-data-view.js';
+import {readForm,renderDrops,renderMonsterEditor,renderReview,renderRulesEditor,renderWarpEditor} from './public/studio/game-data-view.js';
 import {verifySavedWorld} from './public/studio/management-model.js';
 import {worldTarget} from './public/studio/world-model.js';
 import {renderEventDirectory,verifyEventDirectory,eventFilters} from './public/studio/world-events.js';
@@ -147,6 +147,27 @@ describe('review fixes',()=>{
   expect(()=>gameDataValues('worldGameRules',{...ruleValues(),infoRange:21})).toThrow();
   expect(gameDataValues('worldGameRules',{...ruleValues(),infoRange:20}).infoRange).toBe(20);
   expect(renderRulesEditor({state:{...ruleValues(),duel:null}},(a:string,b:string)=>b,false)).toContain('needs a restart');
+ });
+ test('a saved info range above 20 is kept (sent as null) instead of failing the whole Rules form',()=>{
+  const kept={...ruleValues(),infoRange:null};
+  expect(gameDataValues('worldGameRules',kept).infoRange).toBeNull();
+  expect(()=>gameDataValues('worldGameRules',{...ruleValues(),infoRange:30})).toThrow();
+  expect(()=>gameDataValues('worldGameRules',{...ruleValues(),maximumLetters:null})).toThrow();
+  const {duelMaximumScore,duelEntranceFee,duelMinimumCharacterLevel,duelMaximumSpectators,...rules}=ruleValues();
+  const state=(values:any,fingerprint:string)=>({id:cfg,...values,duel:{maximumScore:duelMaximumScore,entranceFee:duelEntranceFee,minimumCharacterLevel:duelMinimumCharacterLevel,maximumSpectators:duelMaximumSpectators},stateFingerprint:fingerprint});
+  const before=state({...rules,infoRange:30},fp),after=state({...rules,infoRange:30,maximumLetters:51},fp2);
+  const body={action:'worldGameRules',configurationId:cfg,targetId:cfg,expectedStateFingerprint:fp,values:{...kept,maximumLetters:51}};
+  expect(verifyGameDataPreview({before,after},body)).toBe(true);
+  // The editor marks the field as kept and widens its bounds so the browser accepts the saved value.
+  const html=renderRulesEditor({state:{...rules,infoRange:30,duel:null}},(a:string,b:string)=>b,false);
+  expect(html).toMatch(/name="infoRange"[^>]*data-gd-keep="30"[^>]*max="30"/);
+  expect(html).toContain('saved 30: kept unless you change it');
+ });
+ test('readForm keeps typed values and sends unchanged kept fields as null',()=>{
+  const input=(name:string,value:string,gdType:string,gdKeep?:string)=>({name,value,checked:false,dataset:{gdType,...(gdKeep===undefined?{}:{gdKeep})}});
+  const form={querySelectorAll:()=>[input('infoRange','30','integer','30'),input('maximumLetters','51','integer'),input('maximumDropLevel','','nullable-number'),
+   {name:'shouldDropMoney',value:'on',checked:true,dataset:{gdType:'boolean'}},input('attackDelayMilliseconds','1200','integer','1600')]};
+  expect(readForm(form)).toEqual({infoRange:null,maximumLetters:51,maximumDropLevel:null,shouldDropMoney:true,attackDelayMilliseconds:1200});
  });
  test('OpenMU refusal reasons reach the admin for every game data route',async()=>{
   const request=new Request('http://127.0.0.1:8091/api/x',{headers:{host:'127.0.0.1:8091',cookie:'OpenMU.AdminPanel.Auth=abc123'}});

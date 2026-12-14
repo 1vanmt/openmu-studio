@@ -1,5 +1,5 @@
 // Renders the game data editors. Pure functions: the app wires events and requests.
-import {monsterFields,monsterStatFields,gameRuleFields,duelFields,gameDataDiff,gameDataTitles,gameDataWarningLines,keptMonsterFields} from './game-data-model.js';
+import {monsterFields,monsterStatFields,gameRuleFields,duelFields,gameDataDiff,gameDataTitles,gameDataWarningLines,keptMonsterFields,keptRuleFields} from './game-data-model.js';
 
 export const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export const neutral=value=>typeof value==='string'?value.split('||')[0]:typeof value?.valueInNeutralLanguage==='string'?value.valueInNeutralLanguage:typeof value?.value==='string'?value.value.split('||')[0]:'';
@@ -8,7 +8,7 @@ export const gameDataTabs=[['monsters',['Monsters','Monsters']],['warps',['Warps
 
 // keep: an unchanged value is sent as null (keep the saved value), so a saved value outside the bounds can stay.
 const number=(name,value,min,max,{step='1',nullable=false,label,disabled=false,keep=false}={})=>
- `<label>${esc(label)}<input type="number" name="${name}" data-gd-type="${nullable?'nullable-number':step==='1'?'integer':'number'}" ${keep?`data-gd-keep="${esc(value)}"`:''} value="${value===null||value===undefined?'':esc(value)}" min="${keep?Math.min(min,Number(value)||0):min}" max="${max}" step="${step}" ${nullable?'':'required'} ${disabled?'disabled':''}></label>`;
+ `<label>${esc(label)}<input type="number" name="${name}" data-gd-type="${nullable?'nullable-number':step==='1'?'integer':'number'}" ${keep?`data-gd-keep="${esc(value)}"`:''} value="${value===null||value===undefined?'':esc(value)}" min="${keep?Math.min(min,Number(value)||0):min}" max="${keep?Math.max(max,Number(value)||0):max}" step="${step}" ${nullable?'':'required'} ${disabled?'disabled':''}></label>`;
 const checkbox=(name,value,label,disabled)=>`<label class="gd-check"><input type="checkbox" name="${name}" data-gd-type="boolean" ${value?'checked':''} ${disabled?'disabled':''}>${esc(label)}</label>`;
 const mapName=(t,map)=>(neutral(map?.name)||'#'+map?.number)+(map?.discriminator>0?' · '+t('variante','variant')+' '+map.discriminator:'')+(map?.isActive===false?' · '+t('inactivo','inactive'):'');
 export const mapOptions=(maps,selected,t)=>`<option value="">${t('Elige un mapa…','Choose a map…')}</option>`+(maps??[]).map(map=>`<option value="${esc(map.id)}" ${map.id===selected?'selected':''}>${esc(map.number)} · ${esc(mapName(t,map))}</option>`).join('');
@@ -153,7 +153,7 @@ export function renderItemDropLevel(state,t){
 export function renderRulesEditor(data,t,busy){
  const s=data.state;
  const groups=[['progression',t('Progreso','Progression')],['accounts',t('Cuentas y Party','Accounts and Party')],['money','Zen'],['drops','Drops'],['pvp','PvP']];
- const field=([key,kind,min,max,label])=>kind==='boolean'?checkbox(key,s[key],t(...label),busy):number(key,s[key],min,key==='duelMinimumCharacterLevel'?s.maximumLevel:max,{label:t(...label),disabled:busy});
+ const field=([key,kind,min,max,label])=>kind==='boolean'?checkbox(key,s[key],t(...label),busy):number(key,s[key],min,key==='duelMinimumCharacterLevel'?s.maximumLevel:max,{label:t(...label)+(key==='infoRange'&&s.infoRange>max?t(' · guardado '+s.infoRange+': se conserva si no lo cambias; un valor nuevo va de '+min+' a '+max,' · saved '+s.infoRange+': kept unless you change it; a new value goes from '+min+' to '+max):''),disabled:busy,keep:keptRuleFields.includes(key)});
  const duel=s.duel?duelFields.map(([key,field,min,max,label])=>number(key,s.duel[field],min,key==='duelMinimumCharacterLevel'?s.maximumLevel:max,{label:t(...label),disabled:busy})).join(''):'';
  return `<form data-gd-form="worldGameRules" class="gd-rules">${groups.map(([group,title])=>`<fieldset ${busy?'disabled':''}><legend>${title}</legend><div class="gd-grid">${gameRuleFields.filter(row=>row[5]===group).map(field).join('')}${group==='pvp'?duel:''}</div></fieldset>`).join('')}
   <p class="muted small">${t('Personajes por cuenta y Party llegan a 5: es lo que muestra el cliente Season 6; el tamaño de Party se aplica tras reiniciar el servidor. Rates se editan en Mundo → Rates; el Reset, en Plugins. Las penalizaciones PK no son campos de la configuración de OpenMU.','Characters per account and Party go up to 5: that is what the Season 6 client shows; the Party size applies after a server restart. Rates are edited in World → Rates; Reset, in Plugins. PK penalties are not fields of the OpenMU configuration.')}</p>
@@ -169,8 +169,9 @@ export function readForm(form){
   else if(type==='integer')values[input.name]=raw===''?NaN:Number(raw);
   else if(type==='number')values[input.name]=raw===''?NaN:Number(raw);
   else if(type==='nullable-number')values[input.name]=raw===''?null:Number(raw);
-  if(input.dataset.gdKeep!==undefined&&raw===input.dataset.gdKeep)values[input.name]=null;
   else values[input.name]=raw;
+  // An unchanged kept field is sent as null: OpenMU keeps the saved value, even one above today's bound.
+  if(input.dataset.gdKeep!==undefined&&raw===input.dataset.gdKeep)values[input.name]=null;
  }
  return values;
 }

@@ -36,6 +36,8 @@ export const monsterFields=Object.freeze([
 ]);
 /** Delays drive the Monster timers: 0 freezes the AI and a few ms flood the CPU. Null keeps the saved value, which may predate the bounds. */
 export const keptMonsterFields=Object.freeze(['moveDelayMilliseconds','attackDelayMilliseconds']);
+/** Rules sent as null when unchanged: OpenMU keeps the saved value, which may be above today's bound (an older infoRange). */
+export const keptRuleFields=Object.freeze(['infoRange']);
 /** Game rule fields: [key, kind, minimum, maximum, label]. Maximum null means the saved maximum Level. */
 export const gameRuleFields=Object.freeze([
  ['maximumLevel','integer',1,32767,['Level máximo','Maximum Level'],'progression'],
@@ -101,7 +103,7 @@ export function gameDataValues(action,values){
   const result={};
   for(const [key,kind,minimum,maximum]of gameRuleFields){
    if(kind==='boolean'){if(typeof values[key]!=='boolean')fail(key+': elige sí o no. / Choose yes or no.');result[key]=values[key];}
-   else result[key]=integer(values,key,minimum,maximum);
+   else result[key]=keptRuleFields.includes(key)&&values[key]===null?null:integer(values,key,minimum,maximum);
   }
   if(duel)for(const [key,,minimum,maximum]of duelFields)result[key]=integer(values,key,minimum,key==='duelMinimumCharacterLevel'?result.maximumLevel:maximum);
   return result;
@@ -173,7 +175,7 @@ export function verifyGameDataRead(data,{action,configurationId,targetId}){
 
 const expectedAfter={
  worldMonster:(after,values)=>monsterFields.every(([key])=>values[key]===null&&keptMonsterFields.includes(key)?Number.isInteger(after[key]):after[key]===values[key])&&monsterStatFields.every(([key])=>(after.stats?.[key]??null)===values[key]),
- worldGameRules:(after,values)=>gameRuleFields.every(([key])=>after[key]===values[key])&&(after.duel===null?!Object.hasOwn(values,'duelMaximumScore'):duelFields.every(([key,field])=>after.duel?.[field]===values[key])),
+ worldGameRules:(after,values)=>gameRuleFields.every(([key])=>values[key]===null&&keptRuleFields.includes(key)?Number.isInteger(after[key]):after[key]===values[key])&&(after.duel===null?!Object.hasOwn(values,'duelMaximumScore'):duelFields.every(([key,field])=>after.duel?.[field]===values[key])),
  worldWarpEntry:(after,values)=>['index','name','zen','levelRequirement'].every(key=>after[key]===values[key])&&String(after.gateId).toLowerCase()===values.gateId,
  worldEnterGate:(after,values)=>after.levelRequirement===values.levelRequirement&&String(after.targetGateId).toLowerCase()===values.targetGateId,
  worldExitGate:(after,values)=>['x1','y1','x2','y2','direction'].every(key=>after[key]===values[key]),
