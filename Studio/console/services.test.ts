@@ -105,7 +105,8 @@ describe('announcement to all running channels',()=>{
  const body={message:'Server restart at 20:00',messageType:'GoldenCenter',operationId:op,apply:false};
  test('text, style and review are checked',()=>{
   expect(announceAllCommand(body).message).toBe(body.message);
-  for(const message of ['','   ','a'.repeat(513),'bell\u0007'])expect(()=>announceAllCommand({...body,message})).toThrow();
+  for(const message of ['','   ','a'.repeat(513),'bell\u0007','a\u202Eb','a\u200Bb','a\u2066b','a\uFEFFb','a\u2028b','a\u2029b','a\u0085b','a\u{E0001}b'])expect(()=>announceAllCommand({...body,message})).toThrow();
+  expect(announceAllCommand({...body,message:'\u00e1 \u{1F600}'}).message).toBe('\u00e1 \u{1F600}');
   expect(()=>announceAllCommand({...body,messageType:'SlideNotice'})).toThrow();
   expect(()=>announceAllCommand({...body,serverId:0})).toThrow();
   const command=announceAllCommand(body);
@@ -117,6 +118,22 @@ describe('announcement to all running channels',()=>{
   const applied=announceAllCommand({...body,apply:true,confirmationToken:token});
   expect(verifyAnnounceAllApplied(applied,{status:'applied',message:body.message,messageType:'GoldenCenter',sentTo:[0],notSentTo:[1]})).toEqual({status:'applied',sentTo:[0],notSentTo:[1]});
   expect(()=>verifyAnnounceAllApplied(applied,{status:'applied',message:body.message,messageType:'GoldenCenter',sentTo:[],notSentTo:[0]})).toThrow();
+  // With the review known, each reviewed channel must be reported exactly once, and nothing else.
+  const answer=(sentTo:number[],notSentTo:number[])=>({status:'applied',message:body.message,messageType:'GoldenCenter',sentTo,notSentTo});
+  expect(verifyAnnounceAllApplied(applied,answer([0],[1]),[0,1]).sentTo).toEqual([0]);
+  expect(()=>verifyAnnounceAllApplied(applied,answer([0,2],[]),[0,1])).toThrow();
+  expect(()=>verifyAnnounceAllApplied(applied,answer([0],[]),[0,1])).toThrow();
+  expect(()=>verifyAnnounceAllApplied(applied,answer([0,0],[1]),[0,1])).toThrow();
+ });
+ test('the applied answer is checked against the channels Studio saw in the review',async()=>{
+  const operationId='94fdc146-70ba-4c98-b053-1ddf408a2299';
+  const change={message:body.message,messageType:'GoldenCenter',parts:1,channels:[{serverId:0,instanceId:inst,description:'Server 0'}]};
+  let answer:any={change,confirmationToken:token,expiresAt:future()};
+  const fetcher=async()=>json(answer);
+  const url=new URL('http://127.0.0.1:8091/api/studio-services/announce-all');
+  await handleStudioServices(request('POST',{...body,operationId}),url,{...ctx([]),fetcher:fetcher as any});
+  answer={status:'applied',message:body.message,messageType:'GoldenCenter',sentTo:[0,3],notSentTo:[]};
+  await expect(handleStudioServices(request('POST',{...body,operationId,apply:true,confirmationToken:token}),url,{...ctx([]),fetcher:fetcher as any})).rejects.toMatchObject({status:503});
  });
  test('is routed through the serialized dispatch',async()=>{
   const seen:any[]=[];

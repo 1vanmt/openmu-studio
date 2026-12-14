@@ -3,7 +3,8 @@
 const guidPattern=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const zero='00000000-0000-0000-0000-000000000000';
 const tokenPattern=/^[a-f0-9]{64}$/i;
-const control=/[\u0000-\u001f\u007f-\u009f]/u;
+// Control and invisible format characters (bidi overrides, zero-width), and line or paragraph separators; OpenMU refuses the same.
+const control=/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 
 export const SERVICE_TYPES=Object.freeze(['ConnectServer','ChatServer']);
 /** The state each action starts from. */
@@ -106,9 +107,14 @@ export function verifyAnnounceAllReview(command,data){
  if(new Set(channels.map(row=>row.serverId)).size!==channels.length)invalid();
  return {message:c.message,messageType:c.messageType,parts:c.parts,channels,...token};
 }
-export function verifyAnnounceAllApplied(command,data){
+/** `reviewed`: the server IDs of the review, when known. OpenMU reports each reviewed channel exactly once, as sent or not sent. */
+export function verifyAnnounceAllApplied(command,data,reviewed=null){
  const ids=value=>Array.isArray(value)&&value.length<=MAX_ANNOUNCE_CHANNELS&&value.every(id=>Number.isSafeInteger(id)&&id>=0&&id<=255);
  if(!plain(data)||data.status!=='applied'||data.message!==command.message||data.messageType!==command.messageType
   ||!ids(data.sentTo)||!ids(data.notSentTo)||!data.sentTo.length||data.sentTo.some(id=>data.notSentTo.includes(id)))invalid();
+ if(reviewed!==null){
+  const reported=[...data.sentTo,...data.notSentTo];
+  if(new Set(reported).size!==reported.length||reported.length!==reviewed.length||reported.some(id=>!reviewed.includes(id)))invalid();
+ }
  return {status:'applied',sentTo:[...data.sentTo],notSentTo:[...data.notSentTo]};
 }

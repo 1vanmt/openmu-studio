@@ -1,6 +1,6 @@
 import {describe,expect,test} from 'bun:test';
 import {handleStudioLogs,projectTail} from './studio-logs';
-import {followDelay,logsAsText,logsFileName,redactLogText,LOG_EXPORT_LIMIT,LOG_REDACTED_LINE} from './public/studio/logs-export.js';
+import {followDelay,logsAsText,logsFileName,redactLogText,utf8Length,LOG_EXPORT_LIMIT,LOG_REDACTED_LINE} from './public/studio/logs-export.js';
 import {createLogsState,renderLogs,viewDescription} from './public/studio/logs-model.js';
 import {mountLogs} from './public/studio/logs-app.js';
 
@@ -15,6 +15,13 @@ describe('Studio redacts log text again',()=>{
   expect(redactLogText('Authorization: Bearer abc')).toBe(LOG_REDACTED_LINE);
   expect(redactLogText('player connected from 192.168.1.20:55901')).toBe('player connected from [address redacted]:55901');
   expect(redactLogText('ok line\nPassword=abc\nnext')).toBe('ok line\n'+LOG_REDACTED_LINE+'\nnext');
+ });
+ test('the same extra patterns as OpenMU: spaced password keys, URLs with credentials, JWTs and e-mail addresses',()=>{
+  for(const line of ['connect Pwd = hunter2','retry with pass=hunter2','retry with PW =hunter2','Data Source=db; Initial Catalog=x;',
+   'fetch postgres://openmu:hunter2@db:5432/openmu','session eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc','-----BEGIN PRIVATE KEY-----'])
+   expect(redactLogText(line)).toBe(LOG_REDACTED_LINE);
+  expect(redactLogText('mail hero@example.com from 192.0.2.20:55901')).toBe('mail [email redacted] from [address redacted]:55901');
+  expect(redactLogText('Hero passed gate; compass=north; https://example.com/path')).toBe('Hero passed gate; compass=north; https://example.com/path');
  });
  test('tail answers pass through the same redaction before reaching the page',()=>{
   const out=projectTail({available:true,scannedFiles:['GameServer.log'],entries:[entry('connect Pwd=secret1'),entry('from 10.0.0.5')]});
@@ -34,10 +41,19 @@ describe('export',()=>{
  test('is bounded: the newest entries are kept and the omission is stated',()=>{
   const many=Array.from({length:400},(_,index)=>entry(String(index).padStart(3,'0')+'x'.repeat(4000)));
   const text=logsAsText(many);
-  expect(text.length).toBeLessThanOrEqual(LOG_EXPORT_LIMIT);
+  expect(utf8Length(text)).toBeLessThanOrEqual(LOG_EXPORT_LIMIT);
   expect(text).toContain('# Omitted:');
   expect(text).toContain('000xxx');
   expect(text).not.toContain('399xxx');
+ });
+ test('the bound counts UTF-8 bytes, not characters',()=>{
+  // 2-byte and 4-byte characters: 300 entries of about 4 KB each fit in characters but not in bytes.
+  const many=Array.from({length:300},(_,index)=>entry(String(index).padStart(3,'0')+'\u00e1'.repeat(1500)+'\u{1F600}'.repeat(200)));
+  const text=logsAsText(many);
+  expect(utf8Length(text)).toBe(new TextEncoder().encode(text).length);
+  expect(utf8Length(text)).toBeLessThanOrEqual(LOG_EXPORT_LIMIT);
+  expect(text).toContain('# Omitted:');
+  expect(text).toContain('000\u00e1');
  });
  test('download names are safe',()=>{
   const now=new Date('2026-12-08T10:11:12Z');
@@ -128,6 +144,24 @@ describe('follow mode',()=>{
   const stopped=calls();
   for(const timer of pending)timer.fn();await flush();
   expect(calls()).toBe(stopped);
+  view.dispose();
+ });
+ test('keeps following when Refresh or new filters supersede a poll in flight',async()=>{
+  let release:Function=()=>{};
+  const slow=()=>new Promise(resolve=>{release=()=>resolve({available:true,entries:[entry('stale')],scannedFiles:[]});});
+  const fresh=()=>Promise.resolve({available:true,entries:[entry('fresh')],scannedFiles:[]});
+  const {view,pending}=setup([()=>Promise.resolve({available:true,entries:[],scannedFiles:[]}),slow,fresh]);
+  await view.ready;await flush();
+  view.follow(true);await flush();
+  const scheduled=pending.length;
+  pending.at(-1)!.fn();await flush();
+  // The poll is waiting for OpenMU when the user presses Refresh.
+  const refreshed=view.refresh();await flush();
+  release();await refreshed;await flush();
+  expect(view.state.follow).toBe(true);
+  expect(view.state.result.entries[0].text).toBe('fresh');
+  expect(pending.length).toBeGreaterThan(scheduled);
+  expect(pending.at(-1)!.delay).toBe(5000);
   view.dispose();
  });
  test('stops following when OpenMU asks to sign in again',async()=>{
