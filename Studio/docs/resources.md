@@ -7,7 +7,7 @@ Studio draws its headers, the Lorencia grid and the Equipment, Inventory and Vau
 | View | Resource and origin |
 | --- | --- |
 | NPC Shops | The grid steps 16 tiles per division. Markers show the merchants OpenMU returns. Y grows to the right and X grows downwards. |
-| Catalog, Equipment, Inventory and Vault | If Studio finds a PNG in `runtime/client/items/`, it can show that installation's thumbnail. Otherwise the server draws a generic symbol and the interface keeps the Item name. |
+| Catalog, Equipment, Inventory and Vault | If Studio finds a PNG in `runtime/client/items/`, it can show that installation's thumbnail. Otherwise Studio draws its own icon for that kind of Item (sword, helm, wings, jewel…) and keeps the Item name. |
 | Studio maps | Studio accepts local images in `console/public/maps/<number>.png`. Without one, it draws the grid and the position on a canvas. |
 | Spawn terrain | OpenMU provides the terrain flags for the selected map when it has them. This is independent of the client minimaps. |
 
@@ -30,7 +30,7 @@ Studio utiliza HTML, CSS y JavaScript para dibujar las cabeceras, la cuadrícula
 | Vista | Recurso y procedencia |
 | --- | --- |
 | Tiendas NPC | La cuadrícula avanza 16 casillas por división. Los marcadores muestran los vendedores que devuelve OpenMU. Y aumenta hacia la derecha y X hacia abajo. |
-| Catálogo, Equipment, Inventory y Vault | Si encuentra un PNG en `runtime/client/items/`, Studio puede mostrar la miniatura de esa instalación. Si falta, el servidor dibuja un símbolo genérico y la interfaz conserva el nombre del Item. |
+| Catálogo, Equipment, Inventory y Vault | Si encuentra un PNG en `runtime/client/items/`, Studio puede mostrar la miniatura de esa instalación. Si falta, Studio dibuja su propio icono según el tipo de Item (espada, casco, alas, joya…) y conserva el nombre del Item. |
 | Mapas de Studio | Studio admite imágenes locales en `console/public/maps/<número>.png`. Sin imagen, dibuja la cuadrícula y la posición sobre un lienzo. |
 | Terreno de Spawns | OpenMU aporta los indicadores de terreno para el mapa seleccionado cuando los tiene disponibles. Esta lectura es independiente de los minimapas del cliente. |
 

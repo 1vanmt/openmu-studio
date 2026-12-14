@@ -26,4 +26,11 @@ test('thumbnail endpoint and presentation helper agree at item number1023',async
   expect((await itemIconResponse('/item-icons/item_15_1023_0.png',headers,async name=>{names.push(name);return null;}))?.status).toBe(200);
   expect(names).toEqual(['item_15_1023_0.png']);
   expect(await itemIconResponse('/item-icons/item_15_1024_0.png',headers,async()=>{throw Error('must not read');})).toBeNull();
+});test('placeholders are original per-category glyphs and Excellent Items glow',async()=>{
+  const body=async(path:string)=>(await itemIconResponse(path,headers,async()=>null))!.text();
+  const sword=await body('/item-icons/item_0_1_0.png'),helm=await body('/item-icons/item_7_1_0.png'),wings=await body('/item-icons/item_12_36_0.png'),jewel=await body('/item-icons/item_14_13_0.png');
+  expect(new Set([sword,helm,wings,jewel]).size).toBe(4);
+  const exc=await body('/item-icons/item_0_1_0_e.png');
+  expect(exc).toContain('flood-color="#5cff8a" flood-opacity="0.9"');expect(sword).toContain('flood-opacity="0"');
+  for(const svg of [sword,helm,wings,jewel,exc])expect(svg).not.toMatch(/<image|href=|<script/i);
 });

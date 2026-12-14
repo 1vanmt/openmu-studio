@@ -4,7 +4,7 @@
 
 **The admin panel your OpenMU server deserves.**
 
-Edit characters, compensate players, run Guilds and Castle Siege, tune Rates and Drops, read logs and audit every change, all from one fast panel built for day-to-day game mastering on **OpenMU Season 6 Episode 3**.
+Edit any character's Equipment, Inventory and Vault, give Items, Zen and WCoin to your players, run Guilds and Castle Siege, tune Rates and Drops, and audit every change, all from one fast panel built for day-to-day game mastering on **OpenMU Season 6 Episode 3**.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-2ea44f)](LICENSE)
 ![OpenMU Season 6 Ep 3](https://img.shields.io/badge/OpenMU-Season%206%20Ep%203-8a6d3b)
@@ -17,6 +17,14 @@ Edit characters, compensate players, run Guilds and Castle Siege, tune Rates and
 ![Character editor: Equipment, Inventory and Item details with Options, Ancient and Harmony](docs/screenshots/character-editor.png)
 
 </div>
+
+## What you can do
+
+- 🎒 **Edit Equipment, Inventory and Vault** on a real grid: add, move, store or delete Items, with Level, Options, Excellent, Ancient, Harmony and Sockets.
+- 🎁 **Give things to players:** Items, Zen, WCoin or Goblin Points to one player or to everyone online, in one reviewed batch.
+- 🧙 **Fix characters:** Stats, Skills, rename, unlock classes, rescue to Lorencia, ban or disconnect.
+- 🏰 **Run the world:** Guilds, Castle Siege, Rates, Drops, Spawns, Monsters, NPC Shops, Events and Cash Shop.
+- 🔎 **Keep control:** live Server logs, Activity, a full Audit and an Economy census ("who has this Item?").
 
 ## Why Studio
 
@@ -116,13 +124,21 @@ Studio is meant to run on the same PC as your server and listens only on loopbac
 - Studio: [MIT](LICENSE).
 - OpenMU, and therefore the server patch, is the work of MUnique, sven-n and contributors, also under MIT: [OpenMU/LICENSE](OpenMU/LICENSE).
 - Cinzel font: [SIL Open Font License](Studio/licenses/Cinzel-OFL.txt).
-- MU Online is a trademark of Webzen. Game client art is **not** included, which is why the screenshots show placeholder Item icons. Each installation can add its own.
+- MU Online is a trademark of Webzen. Game client art is **not** included: without it Studio draws its own icon for each kind of Item, and each installation can add the original ones.
 
 ---
 
 ## Versión en español
 
 **El panel de administración que tu servidor OpenMU merece.** Edita personajes, compensa a jugadores, gestiona Guilds y Castle Siege, ajusta Rates y Drops, lee los registros y audita cada cambio desde un solo panel pensado para el día a día de **OpenMU Season 6 Episode 3**. La interfaz está completa en español: cambia de idioma con un clic, arriba a la derecha. Las capturas de arriba muestran cada sección.
+
+### Qué puedes hacer
+
+- 🎒 **Editar Equipment, Inventory y Vault** sobre una cuadrícula real: añadir, mover, guardar o borrar Items, con Level, Options, Excellent, Ancient, Harmony y Sockets.
+- 🎁 **Dar cosas a los jugadores:** Items, Zen, WCoin o Goblin Points a uno o a todos los conectados, en un solo lote revisado.
+- 🧙 **Arreglar personajes:** Stats, Skills, renombrar, desbloquear clases, rescatar a Lorencia, banear o desconectar.
+- 🏰 **Gestionar el mundo:** Guilds, Castle Siege, Rates, Drops, Spawns, Monsters, Tiendas NPC, Eventos y Cash Shop.
+- 🔎 **Tener el control:** registros del servidor en vivo, Actividad, Auditoría completa y censo de Economía («¿quién tiene este Item?»).
 
 ### Por qué Studio
 
@@ -172,4 +188,4 @@ Studio está pensado para correr en la misma PC que tu servidor y escucha solo e
 - Studio: [MIT](LICENSE).
 - OpenMU, y por tanto el parche del servidor, es obra de MUnique, sven-n y sus colaboradores, también bajo MIT: [OpenMU/LICENSE](OpenMU/LICENSE).
 - Fuente Cinzel: [SIL Open Font License](Studio/licenses/Cinzel-OFL.txt).
-- MU Online es una marca de Webzen. El arte del cliente del juego **no** se incluye; por eso las capturas muestran iconos de Item genéricos. Cada instalación puede añadir los suyos.
+- MU Online es una marca de Webzen. El arte del cliente del juego **no** se incluye: sin él, Studio dibuja iconos propios por tipo de Item, y cada instalación puede añadir los originales.
