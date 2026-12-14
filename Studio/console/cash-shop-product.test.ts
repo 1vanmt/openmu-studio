@@ -48,6 +48,9 @@ test('the add form resolves an exact catalog Item and bounds every value',()=>{
  const form=(values:Record<string,string>)=>new Map(Object.entries({item:'Jewel of Bless',level:'0',quantity:'10',hours:'0',productSequence:'900',priceSequence:'901',price:'250',...values}));
  expect(readNewProduct(form({}),items,false)).toEqual({value:product});
  expect(readNewProduct(form({item:'#14/13'}),items,false).value?.itemDefinitionId).toBe(jewelId);
+ const twins=[...items,{id:catalogId,name:'Jewel of Bless',group:12,number:13,maxLevel:0}];
+ expect(readNewProduct(form({}),twins,false).error).toBeDefined();
+ expect(readNewProduct(form({item:'#12/13'}),twins,false).value?.itemDefinitionId).toBe(catalogId);
  expect(readNewProduct(form({}),items,true).value?.price).toBeNull();
  expect(readNewProduct(form({item:'Jewel'}),items,false).error).toBeDefined();
  expect(readNewProduct(form({level:'1'}),items,false).error).toBeDefined();

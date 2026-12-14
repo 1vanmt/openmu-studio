@@ -40,7 +40,8 @@ const membershipReasons={
  guildLoaded:['El servidor tiene cargada esta Guild o una Guild relacionada (alianza o rivalidad). Cierra las sesiones de sus miembros y actualiza.','The server holds this Guild or a related Guild (alliance or rivalry) in memory. Sign out their members and refresh.'],
  master:['El Guild Master no se puede expulsar. Transfiere el cargo o disuelve la Guild.','The Guild Master cannot be kicked. Transfer the role or disband the Guild.'],
  online:['Hay miembros conectados. Desconéctalos y actualiza.','Members are online. Sign them out and refresh.'],
- castleSiege:['La Guild es dueña del castillo o participa en Castle Siege. Corrige primero Castle Siege.','The Guild owns the castle or takes part in Castle Siege. Correct Castle Siege first.'],
+ restartNeeded:['El servidor mantiene cargada la alianza aunque sus miembros ya salieron. Hace falta reiniciar el servicio para descargarla; cerrar sesiones no basta.','The server keeps the alliance loaded although its members left. A service restart is needed to unload the alliance; signing members out is not enough.'],
+ castleSiege:['La Guild o una Guild de su alianza es dueña del castillo o participa en Castle Siege. Corrige primero Castle Siege.','The Guild or a Guild of its alliance owns the castle or takes part in Castle Siege. Correct Castle Siege first.'],
  none:['No aplica.','Not applicable.'],
 };
 const membershipReason=(reason,lang)=>membershipReasons[reason]?.[lang==='en'?1:0]??reason;
