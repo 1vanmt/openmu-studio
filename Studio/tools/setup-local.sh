@@ -20,13 +20,14 @@ studio="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 state="$studio/state"
 target="$state/local.json"
 if [ -e "$target" ]; then echo 'state/local.json already exists. Nothing was changed.' >&2; exit 1; fi
-case "$openmu_port" in ''|*[!0-9]*) echo 'The OpenMU port is not valid.' >&2; exit 1 ;; esac
-if [ "$openmu_port" -lt 1 ] || [ "$openmu_port" -gt 65535 ]; then echo 'The OpenMU port is not valid.' >&2; exit 1; fi
+# 1 to 65535, digits only, no leading zero (JSON numbers cannot have one).
+case "$openmu_port" in ''|0*|*[!0-9]*|??????*) echo 'The OpenMU port is not valid.' >&2; exit 1 ;; esac
+if [ "$openmu_port" -gt 65535 ]; then echo 'The OpenMU port is not valid.' >&2; exit 1; fi
 
 read_secret() {
     printf '%s: ' "$1" >&2
     if [ -t 0 ]; then
-        old=$(stty -g); trap 'stty "$old"' EXIT INT TERM; stty -echo
+        old=$(stty -g); trap 'stty "$old"' EXIT; trap 'stty "$old"; printf "\n" >&2; exit 130' INT TERM; stty -echo
         IFS= read -r value || value=''
         stty "$old"; trap - EXIT INT TERM; printf '\n' >&2
     else
@@ -54,6 +55,7 @@ password=''; key=''
 mkdir -p "$state" "$studio/logs"
 umask 077
 temp="$target.tmp.$$"
+trap 'rm -f "$temp"' EXIT
 {
     printf '{\n'
     printf '  "ServerName": %s,\n' "$name_json"
@@ -63,5 +65,7 @@ temp="$target.tmp.$$"
     printf '  "ServicePorts": { "game": %s }\n' "$openmu_port"
     printf '}\n'
 } > "$temp"
-mv "$temp" "$target"
+# ln refuses an existing target, so a local.json created meanwhile is never replaced.
+if ! ln "$temp" "$target" 2>/dev/null; then echo 'state/local.json already exists. Nothing was changed.' >&2; exit 1; fi
+rm -f "$temp"; trap - EXIT
 echo "Done: state/local.json created (readable only by you). OpenMU on 127.0.0.1:$openmu_port. Start Studio with: bun run console/server.ts"

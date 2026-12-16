@@ -1,7 +1,7 @@
 // Starts (and, when the owner configures it, stops) OpenMU from Studio when OpenMU itself cannot help.
 // The only commands are the scripts named in state/local.json: `openMuStart.script` and the optional
-// (a .ps1 run with PowerShell on Windows, a .sh run with /bin/sh on Linux and macOS)
-// `openMuStop.script`. The browser sends no path or argument; Studio runs one script at a time,
+// `openMuStop.script` (a .ps1 run with PowerShell on Windows, a .sh run with /bin/sh on Linux and macOS).
+// The browser sends no path or argument; Studio runs one script at a time,
 // hidden, ignores its output (no secrets reach the browser or the logs) and waits with a timeout.
 // Before a start, the admin port and the game ports (Connect Server and Server 0 by default) must be
 // free, so a hung OpenMU is never doubled. The start script must itself refuse when OpenMU still runs.

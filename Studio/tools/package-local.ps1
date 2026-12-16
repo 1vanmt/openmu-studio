@@ -120,7 +120,7 @@ $consoleFiles = Invoke-Git $studio @('ls-tree', '-r', '--name-only', $studioComm
         [IO.Path]::GetFileNameWithoutExtension($_) -notin $excludedScripts
     }
 $studioFiles = @('README.md', 'LICENSE', 'docs/local-setup.md', 'docs/local-setup.en.md', 'docs/resources.md', 'docs/privacy.md', 'examples/local.example.json',
-    'licenses/OpenMU-MIT.txt', 'licenses/Cinzel-OFL.txt', 'inspect-services.ps1', 'tools/package-local.ps1', 'tools/setup-local.ps1', 'console/public') +
+    'licenses/OpenMU-MIT.txt', 'licenses/Cinzel-OFL.txt', 'inspect-services.ps1', 'tools/package-local.ps1', 'tools/setup-local.ps1', 'tools/setup-local.sh', 'console/public') +
     @($consoleFiles) + @($portableTests) + $testFixtures
 foreach ($row in (Invoke-Git $studio (@('ls-tree', '-r', $studioCommit, '--') + $studioFiles))) {
     if (!$row.StartsWith('100644 blob ') -or

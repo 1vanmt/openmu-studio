@@ -11,6 +11,7 @@ Edit any character's Equipment, Inventory and Vault, give Items, Zen and WCoin t
 [![License: MIT](https://img.shields.io/badge/license-MIT-2ea44f)](LICENSE)
 [![OpenMU Season 6 Ep 3](https://img.shields.io/badge/OpenMU-Season%206%20Ep%203-8a6d3b)](https://github.com/MUnique/OpenMU)
 ![Runtime: Bun](https://img.shields.io/badge/runtime-Bun-black)
+![Runs on Linux and Windows](https://img.shields.io/badge/runs%20on-Linux%20%C2%B7%20Windows-555)
 ![UI: English and Español](https://img.shields.io/badge/UI-English%20%C2%B7%20Espa%C3%B1ol-4a6fa5)
 ![Tests: 600+ passing](https://img.shields.io/badge/tests-600%2B%20passing-2ea44f)
 
@@ -119,7 +120,7 @@ Arrange each merchant's assortment on a grid with Level, quantity and Options, a
 Studio needs **OpenMU built with the Studio patch** (`OpenMU/studio-openmu.patch`) on the MUnique base pinned in [`manifest.json`](manifest.json). Plain OpenMU only offers a small part of what Studio uses.
 
 1. Build and start OpenMU with the patch applied.
-2. In the `Studio` folder run `powershell -ExecutionPolicy Bypass -File tools/setup-local.ps1`. It asks for your OpenMU Administrator user without echoing the password.
+2. In the `Studio` folder run `powershell -ExecutionPolicy Bypass -File tools/setup-local.ps1` on Windows, or `sh tools/setup-local.sh` on Linux. It asks for your OpenMU Administrator user without echoing the password.
 3. Run `bun run console/server.ts` and open <http://127.0.0.1:8091/studio/>.
 
 Full guide: [English](Studio/docs/local-setup.en.md) · [Español](Studio/docs/local-setup.md).
@@ -185,7 +186,7 @@ Administrar un servidor OpenMU suele significar ir y venir entre el panel web or
 Studio necesita **OpenMU compilado con el parche de Studio** (`OpenMU/studio-openmu.patch`) sobre la base de MUnique fijada en [`manifest.json`](manifest.json). OpenMU sin el parche solo ofrece una parte pequeña de lo que Studio usa.
 
 1. Compila y arranca OpenMU con el parche aplicado.
-2. En la carpeta `Studio` ejecuta `powershell -ExecutionPolicy Bypass -File tools/setup-local.ps1`. Pide tu usuario Administrator de OpenMU sin mostrar la contraseña.
+2. En la carpeta `Studio` ejecuta `powershell -ExecutionPolicy Bypass -File tools/setup-local.ps1` en Windows, o `sh tools/setup-local.sh` en Linux. Pide tu usuario Administrator de OpenMU sin mostrar la contraseña.
 3. Ejecuta `bun run console/server.ts` y abre <http://127.0.0.1:8091/studio/>.
 
 Guía completa: [Español](Studio/docs/local-setup.md) · [English](Studio/docs/local-setup.en.md).

@@ -38,6 +38,6 @@ jobs:
           test "$(stat -c %a state/local.json)" = 600
           bun run console/server.ts > studio.log 2>&1 &
           for i in $(seq 1 30); do curl -fsS -o /dev/null http://127.0.0.1:8091/studio/ && break; sleep 1; done
-          curl -fsS http://127.0.0.1:8091/studio/ | grep -qi '<html'
           echo "--- studio.log"; cat studio.log
+          curl -fsS http://127.0.0.1:8091/studio/ | grep -qi '<html'
           ! grep -q 'ci-password-not-real\|ci-key-not-real' studio.log

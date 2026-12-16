@@ -4,7 +4,7 @@ Studio y OpenMU se ejecutan como dos procesos. Studio usa Bun 1.4.2 en esta prue
 
 ## Desde la carpeta de entrega
 
-Abre la raíz del repositorio de entrega, o extrae el ZIP en una carpeta nueva. Encontrarás `Studio/`, `OpenMU/` y `manifest.json`. Necesitas Git, PowerShell (5.1 de Windows o 7) y las dependencias de arriba. [English version](local-setup.en.md). Studio puede iniciar sin los recursos del cliente de juego. Consulta [Recursos del panel](resources.md) para agregarlos desde tu propia instalación.
+Abre la raíz del repositorio de entrega, o extrae el ZIP en una carpeta nueva. Encontrarás `Studio/`, `OpenMU/` y `manifest.json`. En Windows necesitas Git, PowerShell (5.1 de Windows o 7) y las dependencias de arriba. En Linux, consulta [Linux y macOS](#linux-y-macos). [English version](local-setup.en.md). Studio puede iniciar sin los recursos del cliente de juego. Consulta [Recursos del panel](resources.md) para agregarlos desde tu propia instalación.
 
 1. Si usas el ZIP, comprueba su SHA-256 con `Get-FileHash -Algorithm SHA256` y ejecuta `./Studio/tools/package-local.ps1 -Verify -Archive <ruta-del-zip>` desde la carpeta extraída.
 2. Con una copia nueva del repositorio [MUnique/OpenMU](https://github.com/MUnique/OpenMU), reconstruye el árbol de fuentes aplicando el parche. Ejecuta estos comandos desde la raíz de la entrega.
@@ -55,6 +55,52 @@ MUnique, sven-n y los colaboradores de OpenMU mantienen el servidor, el panel or
 Registros del servidor, Plugins y contenido, y Administradores (con API keys) ya están en el menú de Studio. Studio abre la página de OpenMU solo para el doble factor y para las tareas poco frecuentes que se listan en Inicio.
 
 El ensayo de arranque extrajo Studio desde Git y usó una base creada desde cero por el inicializador de OpenMU. Generó datos y accesos de prueba en su propio directorio y usó puertos de loopback separados de la partida. Comprobó el catálogo, la sesión Administrator y Setup. Los clientes del juego y los recursos de distribución tienen su propio paso de instalación y verificación.
+
+## Linux y macOS
+
+Studio funciona igual en Linux. Cada cambio se prueba en Ubuntu y en Windows, y las pruebas automáticas también instalan y arrancan Studio en Linux. En macOS los pasos son los mismos, pero todavía nadie lo ha probado ahí.
+
+1. **Instala las dependencias.** Instala Bun 1.4.2 o posterior desde [bun.sh](https://bun.sh), Git, .NET SDK 10.0.302 y PostgreSQL 17. No necesitas PowerShell.
+2. **Comprueba el ZIP de la versión.** Ejecuta `sha256sum` sobre el ZIP y compáralo con las notas de la versión. Después de descomprimirlo, este comando revisa cada archivo contra `manifest.json`. Ejecútalo desde la carpeta de la versión:
+
+   ```sh
+   bun -e 'const m=await Bun.file("manifest.json").json();let bad=0;for(const f of m.files){const h=new Bun.CryptoHasher("sha256").update(await Bun.file(f.path).arrayBuffer()).digest("hex");if(h!==f.sha256){bad++;console.log("Mismatch:",f.path)}}console.log(bad?"FAILED":"Verified "+m.files.length+" files")'
+   ```
+
+3. **Reconstruye el código de OpenMU con el parche.** Studio necesita los cambios de OpenMU que vienen en `OpenMU/studio-openmu.patch`. Las compilaciones e imágenes Docker de OpenMU sin modificar no los tienen. Ejecuta estos comandos desde la carpeta de la versión:
+
+   ```sh
+   base=$(bun -e 'console.log((await Bun.file("manifest.json").json()).openMuBase)')
+   tree=$(bun -e 'console.log((await Bun.file("manifest.json").json()).openMuTree)')
+   git clone https://github.com/MUnique/OpenMU.git OpenMU-source
+   git -C OpenMU-source switch --detach "$base"
+   git -C OpenMU-source apply --index --whitespace=nowarn "$PWD/OpenMU/studio-openmu.patch"
+   test "$(git -C OpenMU-source write-tree)" = "$tree" && echo 'OpenMU source matches the release.'
+   ```
+
+   Después sigue "Preparar OpenMU". Los comandos `dotnet` son los mismos en Linux. Define las variables de entorno con `export`.
+4. **Prepara Studio.** En la carpeta de Studio ejecuta `sh tools/setup-local.sh`. Acepta las mismas opciones que el script de Windows: `--openmu-port <puerto>`, `--server-name "<nombre>"` y `--admin-user <usuario>`. Pide la contraseña y la clave sin mostrarlas, y nunca sobrescribe un `state/local.json` existente. Crea ese archivo legible solo por tu usuario (permisos 600). Inicia Studio con `bun run console/server.ts`.
+5. **Mantén Studio en marcha.** Usa un servicio systemd para que Studio siga funcionando después de reiniciar el servidor. Este es un ejemplo de `/etc/systemd/system/openmu-studio.service`; cambia el usuario y las rutas por los de tu servidor:
+
+   ```ini
+   [Unit]
+   Description=OpenMU Studio
+   After=network.target
+
+   [Service]
+   User=openmu
+   WorkingDirectory=/opt/mu-studio/Studio
+   ExecStart=/home/openmu/.bun/bin/bun run console/server.ts
+   Restart=on-failure
+
+   [Install]
+   WantedBy=multi-user.target
+   ```
+
+6. **Abre Studio desde tu PC.** Studio y OpenMU escuchan solo en `127.0.0.1`, y es a propósito. En un VPS, abre un túnel SSH con `ssh -L 8091:127.0.0.1:8091 -L 8090:127.0.0.1:8090 tu-usuario@tu-servidor`. Después abre [http://127.0.0.1:8091/studio/](http://127.0.0.1:8091/studio/) en tu PC. No abras el puerto 8091 a internet.
+7. **Encender y apagar OpenMU desde Studio (opcional).** En Linux los scripts son archivos `.sh`, y Studio los ejecuta con `/bin/sh`. Añade `"openMuStart": {"script": "/opt/openmu/start-openmu.sh"}` y, si quieres, `"openMuStop": {"script": "/opt/openmu/stop-openmu.sh"}`. El script de inicio debe negarse a arrancar si OpenMU ya está en marcha, y debe dejar OpenMU funcionando en segundo plano, por ejemplo con `systemctl --user start openmu` o `nohup dotnet MUnique.OpenMU.Startup.dll ... &`.
+
+Todavía no disponible en Linux: el ensayo de recuperación aislado de Operación necesita Windows, así que Studio lo oculta en Linux. Operación muestra cada servicio como iniciado cuando su puerto responde. Todavía no hay guía para Studio y OpenMU en contenedores Docker.
 
 ## Consejos y problemas conocidos en Windows
 
