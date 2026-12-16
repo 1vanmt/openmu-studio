@@ -2,12 +2,14 @@
 
 # OpenMU Studio
 
-**The admin panel your OpenMU server deserves.**
+**The admin panel your [OpenMU](https://github.com/MUnique/OpenMU) server deserves.**
+
+<sub>Built on top of <a href="https://github.com/MUnique/OpenMU">MUnique/OpenMU</a>, the open source MU Online server by sven-n and contributors. Studio is an independent add-on, not part of the official project.</sub>
 
 Edit any character's Equipment, Inventory and Vault, give Items, Zen and WCoin to your players, run Guilds and Castle Siege, tune Rates and Drops, and audit every change, all from one fast panel built for day-to-day game mastering on **OpenMU Season 6 Episode 3**.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-2ea44f)](LICENSE)
-![OpenMU Season 6 Ep 3](https://img.shields.io/badge/OpenMU-Season%206%20Ep%203-8a6d3b)
+[![OpenMU Season 6 Ep 3](https://img.shields.io/badge/OpenMU-Season%206%20Ep%203-8a6d3b)](https://github.com/MUnique/OpenMU)
 ![Runtime: Bun](https://img.shields.io/badge/runtime-Bun-black)
 ![UI: English and Español](https://img.shields.io/badge/UI-English%20%C2%B7%20Espa%C3%B1ol-4a6fa5)
 ![Tests: 600+ passing](https://img.shields.io/badge/tests-600%2B%20passing-2ea44f)
@@ -134,7 +136,7 @@ Studio is meant to run on the same PC as your server and listens only on loopbac
 ## Licenses and credits
 
 - Studio: [MIT](LICENSE).
-- OpenMU, and therefore the server patch, is the work of MUnique, sven-n and contributors, also under MIT: [OpenMU/LICENSE](OpenMU/LICENSE).
+- [OpenMU](https://github.com/MUnique/OpenMU), and therefore the server patch, is the work of MUnique, sven-n and contributors, also under MIT: [OpenMU/LICENSE](OpenMU/LICENSE).
 - Cinzel font: [SIL Open Font License](Studio/licenses/Cinzel-OFL.txt).
 - MU Online is a trademark of Webzen. Game client art is **not** included: without it Studio draws its own icon for each kind of Item, and each installation can add the original ones.
 
@@ -142,7 +144,7 @@ Studio is meant to run on the same PC as your server and listens only on loopbac
 
 ## Versión en español
 
-**El panel de administración que tu servidor OpenMU merece.** Edita personajes, compensa a jugadores, gestiona Guilds y Castle Siege, ajusta Rates y Drops, lee los registros y audita cada cambio desde un solo panel pensado para el día a día de **OpenMU Season 6 Episode 3**. La interfaz está completa en español: cambia de idioma con un clic, arriba a la derecha. Las capturas de arriba muestran cada sección.
+**El panel de administración que tu servidor [OpenMU](https://github.com/MUnique/OpenMU) merece.** Studio es un complemento independiente construido sobre [MUnique/OpenMU](https://github.com/MUnique/OpenMU), el servidor open source de MU Online de sven-n y sus colaboradores. Edita personajes, compensa a jugadores, gestiona Guilds y Castle Siege, ajusta Rates y Drops, lee los registros y audita cada cambio desde un solo panel pensado para el día a día de **OpenMU Season 6 Episode 3**. La interfaz está completa en español: cambia de idioma con un clic, arriba a la derecha. Las capturas de arriba muestran cada sección.
 
 > 🖼️ **Sobre los iconos de Items:** los iconos originales de MU Online son de Webzen, así que no se muestran ni se incluyen aquí. Las capturas usan los iconos propios de Studio. **Si copias los iconos de tu cliente del juego, Studio muestra tus Items reales** (ver [recursos](Studio/docs/resources.md#versión-en-español)).
 
@@ -200,6 +202,6 @@ Studio está pensado para correr en la misma PC que tu servidor y escucha solo e
 ### Licencias y créditos
 
 - Studio: [MIT](LICENSE).
-- OpenMU, y por tanto el parche del servidor, es obra de MUnique, sven-n y sus colaboradores, también bajo MIT: [OpenMU/LICENSE](OpenMU/LICENSE).
+- [OpenMU](https://github.com/MUnique/OpenMU), y por tanto el parche del servidor, es obra de MUnique, sven-n y sus colaboradores, también bajo MIT: [OpenMU/LICENSE](OpenMU/LICENSE).
 - Fuente Cinzel: [SIL Open Font License](Studio/licenses/Cinzel-OFL.txt).
 - MU Online es una marca de Webzen. El arte del cliente del juego **no** se incluye: sin él, Studio dibuja iconos propios por tipo de Item, y cada instalación puede añadir los originales.
