@@ -90,7 +90,9 @@ export async function maintenance(){
  const root=new URL('../',import.meta.url);
  const config=JSON.parse(await readFile(new URL('state/local.json',root),'utf8'));
  const result=await Promise.allSettled([
-  (async()=>{const worker=Bun.spawn([config.PowerShell,'-NoProfile','-File',inspectorScriptPath(root)],{stdout:'pipe',stderr:'pipe',windowsHide:true});const output=await new Response(worker.stdout).text();if(await worker.exited!==0)throw new Error('Estado no disponible');return JSON.parse(output);})(),
+  // The PID inspector is a Windows PowerShell script for the bundled local launcher. Elsewhere (Linux, macOS)
+  // Studio has no PID files to read, so service states come from the loopback port probes below.
+  (async()=>{if(process.platform!=='win32'||typeof config.PowerShell!=='string'||!config.PowerShell)return [];const worker=Bun.spawn([config.PowerShell,'-NoProfile','-File',inspectorScriptPath(root)],{stdout:'pipe',stderr:'pipe',windowsHide:true});const output=await new Response(worker.stdout).text();if(await worker.exited!==0)throw new Error('Estado no disponible');return JSON.parse(output);})(),
   listBackups(new URL('state/backups/',root)),
   readFile(new URL('state/restore-verification.json',root),'utf8').then(JSON.parse),
  ]);
@@ -100,7 +102,8 @@ export async function maintenance(){
  const ports=servicePorts(config);
  const states=await reconcileServiceStates(result[0].status==='fulfilled'?result[0].value:[],ports);
  const result2=normalizeMaintenance(states,backups,report,integrity,ports);
- const drillReady=await stat(new URL('runtime/postgresql/pgsql/bin/',root)).then(info=>info.isDirectory(),()=>false);
+ // The recovery drill restores into a throwaway PostgreSQL with Windows PowerShell; it is not offered elsewhere.
+ const drillReady=process.platform==='win32'&&await stat(new URL('runtime/postgresql/pgsql/bin/',root)).then(info=>info.isDirectory(),()=>false);
  // Backups come from OpenMU's own export (see studio-backup-export.ts); local .dump files are only listed if present.
  return {...result2,services:visibleServices(result2.services,config),recoveryDrill:{available:drillReady}};
 }

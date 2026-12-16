@@ -3,7 +3,7 @@ import {existsSync,mkdtempSync,rmSync,writeFileSync} from 'node:fs';
 import {createServer} from 'node:net';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {createOpenMuLauncher,launcherSettings,onlinePlayers,powerShellPath,readStudioOverview,scriptPathProblem,serverRows,tcpPortInUse,WINDOWS_POWERSHELL} from './openmu-launcher';
+import {createOpenMuLauncher,launcherSettings,scriptExtension,onlinePlayers,powerShellPath,readStudioOverview,scriptPathProblem,serverRows,tcpPortInUse,WINDOWS_POWERSHELL} from './openmu-launcher';
 
 const START='C:\\qa\\start-openmu.ps1',STOP='C:\\qa\\stop-openmu.ps1';
 const ADMIN='OpenMU.AdminPanel.Auth=abc123';
@@ -16,7 +16,7 @@ const rows=(connections:number|null=0)=>serverRows({servers:[{id:0,description:'
 
 function fake({up=false,exitCode=0,exitAfter=0,comesUp=true,config={openMuStart:{script:START},openMuStop:{script:STOP}} as any,connections=0 as number|null,overviewStatus='ok' as 'ok'|'signin'|'error',busyPorts=[] as number[]}={}){
  let clock=0,reachable=up,overviewCalls=0;const spawned:string[][]=[],logs:any[]=[];
- const launcher=createOpenMuLauncher({config,port:8090,now:()=>clock,sleep:async ms=>{await new Promise(resolve=>setTimeout(resolve,0));clock+=ms;},
+ const launcher=createOpenMuLauncher({config,port:8090,platform:'win32',now:()=>clock,sleep:async ms=>{await new Promise(resolve=>setTimeout(resolve,0));clock+=ms;},
   probe:async()=>reachable,portInUse:async port=>busyPorts.includes(port),fileCheck:async path=>path===START||path===STOP,
   overview:async request=>{overviewCalls++;if(!request.headers.get('cookie'))return {status:'signin'};return overviewStatus==='ok'?{status:'ok',rows:rows(connections)}:{status:overviewStatus};},
   log:async entry=>{logs.push(entry);},
@@ -31,16 +31,24 @@ function fake({up=false,exitCode=0,exitAfter=0,comesUp=true,config={openMuStart:
 
 describe('configuration',()=>{
  test('accepts only absolute local .ps1 paths',()=>{
-  expect(scriptPathProblem('C:\\src\\openmu-qa-local\\start-openmu-qa.ps1')).toBeNull();
-  expect(scriptPathProblem('C:/src/start.ps1')).toBeNull();
+  expect(scriptPathProblem('C:\\src\\openmu-qa-local\\start-openmu-qa.ps1','.ps1','win32')).toBeNull();
+  expect(scriptPathProblem('C:/src/start.ps1','.ps1','win32')).toBeNull();
   for(const bad of ['start.ps1','..\\start.ps1','\\\\server\\share\\start.ps1','C:\\a\\..\\start.ps1','C:\\a\\start.bat','C:\\a\\start.ps1 -Foo','C:\\a\\$x.ps1','',null,42])
-   expect(scriptPathProblem(bad)).not.toBeNull();
+   expect(scriptPathProblem(bad,'.ps1','win32')).not.toBeNull();
+ });
+ test('accepts only absolute .sh paths on Linux and macOS',()=>{
+  expect(scriptExtension('linux')).toBe('.sh');expect(scriptExtension('darwin')).toBe('.sh');expect(scriptExtension('win32')).toBe('.ps1');
+  expect(scriptPathProblem('/opt/openmu/start-openmu.sh','.sh','linux')).toBeNull();
+  for(const bad of ['start-openmu.sh','./start.sh','/opt/../start.sh','/opt//start.sh','/opt/start.ps1','C:\\a\\start.sh','/opt/a\\b.sh','/opt/start.sh -x','/opt/$x.sh','/opt/a;b.sh','',null])
+   expect(scriptPathProblem(bad,'.sh','linux')).not.toBeNull();
+  const linux=launcherSettings({openMuStart:{script:'/opt/openmu/start.sh'},openMuStop:{script:'C:\\qa\\stop.ps1'}},'linux');
+  expect(linux.start).toBe('/opt/openmu/start.sh');expect(linux.stop).toBeNull();expect(linux.problems.length).toBe(1);
  });
  test('reads optional fields, ports and reports bad ones',()=>{
-  expect(launcherSettings({})).toEqual({start:null,stop:null,ports:[44405,45901],problems:[]});
-  expect(launcherSettings({openMuStart:{script:START,ports:[44405,45901,45902]}}).ports).toEqual([44405,45901,45902]);
-  expect(launcherSettings({openMuStart:{script:START,ports:[0]}}).problems.length).toBe(1);
-  const bad=launcherSettings({openMuStart:{script:'start.ps1'},openMuStop:{script:STOP,args:'-x'}});
+  expect(launcherSettings({},'win32')).toEqual({start:null,stop:null,ports:[44405,45901],problems:[]});
+  expect(launcherSettings({openMuStart:{script:START,ports:[44405,45901,45902]}},'win32').ports).toEqual([44405,45901,45902]);
+  expect(launcherSettings({openMuStart:{script:START,ports:[0]}},'win32').problems.length).toBe(1);
+  const bad=launcherSettings({openMuStart:{script:'start.ps1'},openMuStop:{script:STOP,args:'-x'}},'win32');
   expect(bad.start).toBeNull();expect(bad.stop).toBeNull();expect(bad.problems.length).toBe(2);
  });
  test('uses config.PowerShell only when it is an absolute powershell.exe or pwsh.exe',()=>{
@@ -169,18 +177,19 @@ describe('stop and restart',()=>{
  });
 });
 
-// Real Windows PowerShell with throwaway scripts; a cold start can be slow, so the limits are generous
+// Real Windows PowerShell (or /bin/sh on Linux and macOS) with throwaway scripts; a cold start can be slow, so the limits are generous
 // and cleanup waits for the child and never fails the test.
 function tempFolder(){return mkdtempSync(join(tmpdir(),'openmu-launcher-'));}
 function cleanup(folder:string){try{rmSync(folder,{recursive:true,force:true,maxRetries:5,retryDelay:200});}catch{}}
 const freePorts=async()=>false;
 
-describe('real PowerShell with a fake script',()=>{
+const windows=process.platform==='win32',ext=windows?'.ps1':'.sh';
+describe('real launcher shell with a fake script',()=>{
  test('starts a temporary script and sees its result',async()=>{
   const folder=tempFolder();
   try{
-   const marker=join(folder,'started.txt'),script=join(folder,'fake-start.ps1');
-   writeFileSync(script,`Set-Content -LiteralPath '${marker}' -Value 'ok'\r\nexit 0\r\n`);
+   const marker=join(folder,'started.txt'),script=join(folder,'fake-start'+ext);
+   writeFileSync(script,windows?`Set-Content -LiteralPath '${marker}' -Value 'ok'\r\nexit 0\r\n`:`echo ok > '${marker}'\nexit 0\n`);
    const launcher=createOpenMuLauncher({config:{openMuStart:{script}},port:1,portInUse:freePorts,probe:async()=>existsSync(marker),timing:{pollMs:200,startTimeoutMs:90_000}});
    expect((await launcher.handle(...post('start',{}),ctx))!.status).toBe(202);
    await launcher.settled();
@@ -190,8 +199,8 @@ describe('real PowerShell with a fake script',()=>{
  test('reports a temporary script that fails without waiting for the timeout',async()=>{
   const folder=tempFolder();
   try{
-   const script=join(folder,'fake-fail.ps1');
-   writeFileSync(script,'exit 3\r\n');
+   const script=join(folder,'fake-fail'+ext);
+   writeFileSync(script,windows?'exit 3\r\n':'exit 3\n');
    const launcher=createOpenMuLauncher({config:{openMuStart:{script}},port:1,portInUse:freePorts,probe:async()=>false,timing:{pollMs:200,startTimeoutMs:90_000}});
    expect((await launcher.handle(...post('start',{}),ctx))!.status).toBe(202);
    await launcher.settled();

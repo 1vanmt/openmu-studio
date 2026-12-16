@@ -20,6 +20,7 @@ const UNLIMITED_CONNECTIONS=2147483647;
 const SUCCESS_NOTE_MS=5*60_000,PROBLEM_NOTE_MS=30*60_000,MESSAGE_MS=60_000;
 const typeLabel={ConnectServer:'Connect Server',GameServer:'Game Server',ChatServer:'Chat Server'};
 export const CONFIG_EXAMPLE='"openMuStart": { "script": "C:\\\\ruta\\\\start-openmu.ps1", "ports": [44405, 45901] },\n"openMuStop": { "script": "C:\\\\ruta\\\\stop-openmu.ps1" }';
+export const CONFIG_EXAMPLE_LINUX='"openMuStart": { "script": "/opt/openmu/start-openmu.sh", "ports": [44405, 45901] },\n"openMuStop": { "script": "/opt/openmu/stop-openmu.sh" }';
 
 /** Strict check of the status shape sent by Studio, so a bad answer never draws a button. */
 export function validLauncherStatus(value){
@@ -58,8 +59,9 @@ export function serverTable(servers,language,serversStatus='ok'){
 
 export function configHelp(language,problems=[]){
  const l=(es,en)=>tr(language,es,en);
- return '<div class="openmu-launcher-help"><p>'+l('Para encender OpenMU desde Studio, añade a <code>state/local.json</code> la ruta absoluta de tu script de inicio (.ps1) y reinicia Studio. <code>openMuStop</code> es opcional y habilita Apagar y Reiniciar. <code>ports</code> lista los puertos del Connect Server y de Server 0 (por defecto 44405 y 45901): si alguno está ocupado, Studio no enciende otro OpenMU. Tu script de inicio también debe negarse a arrancar si OpenMU ya está en marcha.','To start OpenMU from Studio, add the absolute path of your start script (.ps1) to <code>state/local.json</code> and restart Studio. <code>openMuStop</code> is optional and enables Stop and Restart. <code>ports</code> lists the Connect Server and Server 0 ports (44405 and 45901 by default): if one is in use, Studio does not start another OpenMU. Your start script must also refuse to start when OpenMU is already running.')+'</p>'
-  +'<pre class="openmu-launcher-code">'+esc(CONFIG_EXAMPLE)+'</pre>'
+ return '<div class="openmu-launcher-help"><p>'+l('Para encender OpenMU desde Studio, añade a <code>state/local.json</code> la ruta absoluta de tu script de inicio (.ps1 en Windows, .sh en Linux) y reinicia Studio. <code>openMuStop</code> es opcional y habilita Apagar y Reiniciar. <code>ports</code> lista los puertos del Connect Server y de Server 0 (por defecto 44405 y 45901): si alguno está ocupado, Studio no enciende otro OpenMU. Tu script de inicio también debe negarse a arrancar si OpenMU ya está en marcha.','To start OpenMU from Studio, add the absolute path of your start script (.ps1 on Windows, .sh on Linux) to <code>state/local.json</code> and restart Studio. <code>openMuStop</code> is optional and enables Stop and Restart. <code>ports</code> lists the Connect Server and Server 0 ports (44405 and 45901 by default): if one is in use, Studio does not start another OpenMU. Your start script must also refuse to start when OpenMU is already running.')+'</p>'
+  +'<p>Windows</p><pre class="openmu-launcher-code">'+esc(CONFIG_EXAMPLE)+'</pre>'
+  +'<p>Linux</p><pre class="openmu-launcher-code">'+esc(CONFIG_EXAMPLE_LINUX)+'</pre>'
   +(problems.length?'<ul class="openmu-launcher-problems" role="alert">'+problems.map(p=>'<li>'+esc(p)+'</li>').join('')+'</ul>':'')+'</div>';
 }
 

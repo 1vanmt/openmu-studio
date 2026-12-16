@@ -1,5 +1,6 @@
 // Starts (and, when the owner configures it, stops) OpenMU from Studio when OpenMU itself cannot help.
 // The only commands are the scripts named in state/local.json: `openMuStart.script` and the optional
+// (a .ps1 run with PowerShell on Windows, a .sh run with /bin/sh on Linux and macOS)
 // `openMuStop.script`. The browser sends no path or argument; Studio runs one script at a time,
 // hidden, ignores its output (no secrets reach the browser or the logs) and waits with a timeout.
 // Before a start, the admin port and the game ports (Connect Server and Server 0 by default) must be
@@ -9,7 +10,7 @@
 import {createHash,randomBytes} from 'node:crypto';
 import {lstat} from 'node:fs/promises';
 import {connect} from 'node:net';
-import {win32} from 'node:path';
+import {posix,win32} from 'node:path';
 import {adminCookie} from './world-bridge';
 
 export type LauncherAction='start'|'stop'|'restart';
@@ -25,6 +26,7 @@ type LauncherOptions={
  probe?:(port:number)=>Promise<boolean>;
  portInUse?:(port:number)=>Promise<boolean>;
  spawn?:(command:string,args:string[],cwd:string)=>Child;
+ platform?:string;
  fileCheck?:(path:string)=>Promise<boolean>;
  overview?:(request:Request)=>Promise<OverviewRead>;
  log?:(entry:Record<string,unknown>)=>Promise<void>;
@@ -47,11 +49,23 @@ const plain=(value:any)=>value!==null&&typeof value==='object'&&!Array.isArray(v
 const exactKeys=(value:any,keys:string[])=>plain(value)&&Object.keys(value).sort().join('|')===[...keys].sort().join('|');
 const onlyKeys=(value:any,required:string[],optional:string[])=>plain(value)&&required.every(key=>Object.hasOwn(value,key))&&Object.keys(value).every(key=>required.includes(key)||optional.includes(key));
 
-/** Shape-only check of a configured path: an absolute local Windows path with the given extension. */
-export function scriptPathProblem(value:unknown,extension='.ps1'):string|null{
+const isWindows=(platform:string)=>platform==='win32';
+/** The launcher script type: PowerShell on Windows, a POSIX shell script elsewhere. */
+export function scriptExtension(platform:string=process.platform){return isWindows(platform)?'.ps1':'.sh';}
+
+/** Shape-only check of a configured path: an absolute local path with the given extension
+ * (a drive path such as C:\... on Windows, a path from / on Linux and macOS). */
+export function scriptPathProblem(value:unknown,extension=scriptExtension(),platform:string=process.platform):string|null{
  if(typeof value!=='string'||!value.trim())return 'falta la ruta';
  if(value.length>260)return 'la ruta es demasiado larga';
  if(/[\u0000-\u001f"'`$;&|<>*?%]/.test(value))return 'la ruta contiene caracteres no permitidos';
+ if(!isWindows(platform)){
+  if(!value.startsWith('/'))return 'la ruta debe ser absoluta (por ejemplo /opt/openmu/start-openmu.sh)';
+  if(value.includes('\\'))return 'la ruta contiene caracteres no permitidos';
+  if(posix.normalize(value)!==value)return 'la ruta no debe contener . o .. ni separadores repetidos';
+  if(posix.extname(value)!==extension)return extension==='.sh'?'el script debe ser un archivo .sh':'debe ser un archivo '+extension;
+  return null;
+ }
  if(!/^[A-Za-z]:\\/.test(value.replaceAll('/','\\')))return 'la ruta debe ser absoluta en una unidad local (por ejemplo C:\\...)';
  const normal=win32.normalize(value);
  if(normal.toLowerCase()!==value.replaceAll('/','\\').toLowerCase())return 'la ruta no debe contener . o .. ni separadores repetidos';
@@ -62,18 +76,19 @@ export function scriptPathProblem(value:unknown,extension='.ps1'):string|null{
 /** Studio's `PowerShell` setting when it names powershell.exe or pwsh.exe by absolute path; otherwise Windows PowerShell. */
 export function powerShellPath(config:any){
  const value=config?.PowerShell;
- if(scriptPathProblem(value,'.exe')===null&&['powershell.exe','pwsh.exe'].includes(win32.basename(value).toLowerCase()))return win32.normalize(value) as string;
+ if(scriptPathProblem(value,'.exe','win32')===null&&['powershell.exe','pwsh.exe'].includes(win32.basename(value).toLowerCase()))return win32.normalize(value) as string;
  return WINDOWS_POWERSHELL;
 }
 
 /** Reads `openMuStart` and `openMuStop` from Studio's local config without exposing the paths. */
-export function launcherSettings(config:any){
+export function launcherSettings(config:any,platform:string=process.platform){
  const problems:string[]=[];
  const read=(key:string,optional:string[])=>{
   const entry=config?.[key];
   if(entry===undefined||entry===null)return null;
-  if(!onlyKeys(entry,['script'],optional)){problems.push(`${key} debe tener la forma {"script": "C:\\\\ruta\\\\script.ps1"${optional.length?', "ports": [44405, 45901]':''}}`);return null;}
-  const problem=scriptPathProblem(entry.script);
+  const example=isWindows(platform)?'C:\\\\ruta\\\\script.ps1':'/ruta/script.sh';
+  if(!onlyKeys(entry,['script'],optional)){problems.push(`${key} debe tener la forma {"script": "${example}"${optional.length?', "ports": [44405, 45901]':''}}`);return null;}
+  const problem=scriptPathProblem(entry.script,scriptExtension(platform),platform);
   if(problem){problems.push(`${key}.script: ${problem}`);return null;}
   return entry;
  };
@@ -84,7 +99,8 @@ export function launcherSettings(config:any){
   if(Array.isArray(value)&&value.length>=1&&value.length<=8&&value.every((p:any)=>Number.isInteger(p)&&p>0&&p<65536))ports=[...new Set<number>(value)];
   else problems.push('openMuStart.ports debe ser una lista de 1 a 8 puertos (por ejemplo [44405, 45901]).');
  }
- return {start:start?win32.normalize(start.script) as string:null,stop:stop?win32.normalize(stop.script) as string:null,ports,problems};
+ const normal=(path:string)=>isWindows(platform)?win32.normalize(path):path;
+ return {start:start?normal(start.script):null,stop:stop?normal(stop.script):null,ports,problems};
 }
 
 /** Keeps only the fields Studio shows from OpenMU's server overview; Connect Server included. */
@@ -159,8 +175,9 @@ export function createOpenMuLauncher(options:LauncherOptions){
  const spawn=options.spawn??spawnHidden;
  const fileCheck=options.fileCheck??isPlainFile;
  const overview=options.overview??((request:Request)=>readStudioOverview(request,options.port));
+ const platform=options.platform??process.platform;
  const powerShell=powerShellPath(options.config);
- const settings=launcherSettings(options.config);
+ const settings=launcherSettings(options.config,platform);
  const reviews=new Map<string,Review>();
  // One cached overview per OpenMU cookie: reads at most once a minute, after an error once every 5 minutes.
  const overviews=new Map<string,{at:number;value:OverviewRead}>();
@@ -198,7 +215,9 @@ export function createOpenMuLauncher(options:LauncherOptions){
  /** Runs one configured script hidden; its output is never read. */
  async function runScript(script:string){
   if(!(await fileCheck(script)))throw new Error('missing');
-  const child=spawn(powerShell,['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',script],win32.dirname(script));
+  const child=isWindows(platform)
+   ?spawn(powerShell,['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',script],win32.dirname(script))
+   :spawn('/bin/sh',[script],posix.dirname(script));
   childAlive=true;lastChild=child;
   child.exited.finally(()=>{childAlive=false;});
   return child;
@@ -317,7 +336,7 @@ export function createOpenMuLauncher(options:LauncherOptions){
    if(!(await fileCheck(settings.start)))return fail('El script configurado en openMuStart.script no existe o no es un archivo normal.',409);
    if(await probe(options.port))return fail('OpenMU ya responde. Usa Reiniciar si quieres volver a iniciarlo.',409);
    const ports=await busyPorts();
-   if(ports.length)return fail(`Algo ya usa el puerto ${ports.join(', ')}. Puede que OpenMU siga en marcha sin responder: revísalo (Administrador de tareas) antes de encender otro.`,409);
+   if(ports.length)return fail(`Algo ya usa el puerto ${ports.join(', ')}. Puede que OpenMU siga en marcha sin responder: revísalo (Administrador de tareas, o ps en Linux) antes de encender otro.`,409);
    if(busy())return fail('Ya hay un encendido o apagado de OpenMU en curso. Espera a que termine.',409);
    begin('start',ctx.user);
    return json({ok:true,phase},202);
