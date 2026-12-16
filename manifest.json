@@ -1,6 +1,6 @@
 {
     "format":  2,
-    "studioCommit":  "145e684cf44192e539c7ae630bad673302d9af58",
+    "studioCommit":  "4bc6f60ced6a86f537ff27cc7d3bb52aca6b01b5",
     "openMuBase":  "83a0d956f19e1d87a384312e5bf92279c0daada1",
     "openMuCommit":  "07b44b8954692ecc4d8343e5cec00acfff1aaf48",
     "openMuTree":  "09e9b5fbfc6b39108e266dba03a7c3c3930c878f",
@@ -222,8 +222,8 @@
                   },
                   {
                       "path":  "Studio/console/maintenance.ts",
-                      "bytes":  8347,
-                      "sha256":  "e96d9824b523c1cffbab030abf8dd63f156ad89fa33de9cdc812d7ed336a28c9"
+                      "bytes":  8798,
+                      "sha256":  "ad1cf13fbd11050a171c7799de881891f6446bdcc2718d9121cd965de793c3a4"
                   },
                   {
                       "path":  "Studio/console/management-model.test.ts",
@@ -252,13 +252,13 @@
                   },
                   {
                       "path":  "Studio/console/openmu-launcher.test.ts",
-                      "bytes":  14272,
-                      "sha256":  "5e965b52fdd93ff501fff8cbd0c6eb1089af62b528cba77043c09bfe5d140d4d"
+                      "bytes":  15353,
+                      "sha256":  "5c75bfcb7844933fcf2334522a021d28cd0041e0ac850191664ae4e0d94fa401"
                   },
                   {
                       "path":  "Studio/console/openmu-launcher.ts",
-                      "bytes":  21941,
-                      "sha256":  "b9db7590ac8186d350624656e977ddbcde49072f564babdfb365169dd367b37b"
+                      "bytes":  23237,
+                      "sha256":  "69aab84659198155d29a38b82cd7da6bfd730234d07b720bdbd381e8d7b494e6"
                   },
                   {
                       "path":  "Studio/console/openmu-launcher-view.test.ts",
@@ -807,8 +807,8 @@
                   },
                   {
                       "path":  "Studio/console/public/studio/openmu-launcher.js",
-                      "bytes":  19929,
-                      "sha256":  "7894bd7e4b7c1ec8761e43f4acc43fd2dc421fd091c030e1c45687dc2dd86b02"
+                      "bytes":  20260,
+                      "sha256":  "0ab44902802ad5dcbdb95c9cfe932d82b80009bfe602df77648568b170f58aa2"
                   },
                   {
                       "path":  "Studio/console/public/studio/openmu-tasks.js",
@@ -1337,13 +1337,13 @@
                   },
                   {
                       "path":  "Studio/docs/local-setup.en.md",
-                      "bytes":  8038,
-                      "sha256":  "b7d747f303cc7e5da8164fb483464c154473796e43f2d652111c8f3741fdb26a"
+                      "bytes":  11817,
+                      "sha256":  "b0897bb0f2ccf7f27caf198df5fb068a995587f3ca81d355b6900ff73dd7a8e8"
                   },
                   {
                       "path":  "Studio/docs/local-setup.md",
-                      "bytes":  10445,
-                      "sha256":  "97bb40cd3da6bb3fe7e006ef527928df63cf6afefb5724c831d02b2d5d576d72"
+                      "bytes":  14478,
+                      "sha256":  "eff8493909954bbcf8b6348606484d665360526c0303c12b1c112a4db1e1e0eb"
                   },
                   {
                       "path":  "Studio/docs/privacy.md",
@@ -1387,13 +1387,18 @@
                   },
                   {
                       "path":  "Studio/tools/package-local.ps1",
-                      "bytes":  11696,
-                      "sha256":  "516d17aee8246db630e2edc4509259b13c34bc62d9230f202188fa5fd9bc3cba"
+                      "bytes":  11720,
+                      "sha256":  "863a1863244dddbf6288acc75a891c82698a49e50621202be021a2c43e1ae189"
                   },
                   {
                       "path":  "Studio/tools/setup-local.ps1",
                       "bytes":  2070,
                       "sha256":  "dea0ead6d2bf1b67f0954e7ea102df44045ff01f1d4e445d0ce240c3241090a9"
+                  },
+                  {
+                      "path":  "Studio/tools/setup-local.sh",
+                      "bytes":  3130,
+                      "sha256":  "91a96126a1a600648983802940ad4af2d6a194169771c1ab7fba8fcf6be03220"
                   }
               ]
 }
