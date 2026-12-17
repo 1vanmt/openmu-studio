@@ -13,6 +13,7 @@ on:
       - 'manifest.json'
       - '.github/e2e/**'
       - '.github/workflows/e2e-linux.yml'
+      - 'docker/**'
 permissions:
   contents: read
 concurrency:
@@ -100,3 +101,63 @@ jobs:
         run: |
           echo '--- Studio'; cat "$RUNNER_TEMP/studio.log" 2>/dev/null | tail -n 100
           echo '--- OpenMU'; tail -n 150 "$RUNNER_TEMP/openmu.log" 2>/dev/null
+
+  docker:
+    # The same checks with docker/docker-compose.yml: patched OpenMU, PostgreSQL and Studio in containers.
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: '1.4.2'
+      - name: Rebuild the patched OpenMU source next to docker/
+        run: |
+          base=$(bun -e 'console.log((await Bun.file("manifest.json").json()).openMuBase)')
+          tree=$(bun -e 'console.log((await Bun.file("manifest.json").json()).openMuTree)')
+          git clone --quiet https://github.com/MUnique/OpenMU.git OpenMU-source
+          git -C OpenMU-source -c advice.detachedHead=false switch --detach "$base"
+          git -C OpenMU-source apply --index --whitespace=nowarn "$PWD/OpenMU/studio-openmu.patch"
+          test "$(git -C OpenMU-source write-tree)" = "$tree"
+      - name: Write docker/.env for this run
+        working-directory: docker
+        run: |
+          db="db-$(openssl rand -hex 16)"; admin="ci-$(openssl rand -hex 16)"
+          echo "::add-mask::$db"; echo "::add-mask::$admin"
+          printf 'DB_ADMIN_PW=%s\nOPENMU_ADMIN_USER=ciadmin\nOPENMU_ADMIN_PASSWORD=%s\nOPENMU_SOURCE=../OpenMU-source\n' "$db" "$admin" > .env
+          echo "CI_ADMIN_PASSWORD=$admin" >> "$GITHUB_ENV"
+      - name: Build the images
+        working-directory: docker
+        run: docker compose build
+      - name: Set Studio up inside its container
+        working-directory: docker
+        run: printf 'ciadmin\n%s\nplaceholder-replaced-by-e2e\n' "$CI_ADMIN_PASSWORD" | docker compose run --rm -T --no-deps studio sh tools/setup-local.sh --server-name 'CI Docker'
+      - name: Start OpenMU, PostgreSQL and Studio
+        working-directory: docker
+        run: |
+          docker compose up -d
+          for i in $(seq 1 300); do curl -fsS -o /dev/null http://127.0.0.1:8090/login && break; sleep 2; done
+          curl -fsS -o /dev/null http://127.0.0.1:8090/login
+          for i in $(seq 1 60); do curl -fsS -o /dev/null http://127.0.0.1:8091/studio/ && break; sleep 2; done
+          curl -fsS -o /dev/null http://127.0.0.1:8091/studio/
+          docker compose cp ../.github/e2e/studio-e2e.ts studio:/tmp/studio-e2e.ts
+      - name: Create the API key, then read and edit a character through Studio
+        working-directory: docker
+        run: |
+          docker compose exec -T -e E2E_STUDIO_DIR=/app/Studio studio bun /tmp/studio-e2e.ts key
+          docker compose restart studio
+          for i in $(seq 1 60); do curl -fsS -o /dev/null http://127.0.0.1:8091/studio/ && break; sleep 2; done
+          docker compose exec -T -e E2E_STUDIO_DIR=/app/Studio studio bun /tmp/studio-e2e.ts edit
+      - name: Restart the OpenMU container and check the change was saved
+        working-directory: docker
+        run: |
+          docker compose restart openmu
+          sleep 5
+          for i in $(seq 1 120); do curl -fsS -o /dev/null http://127.0.0.1:8090/login && break; sleep 2; done
+          docker compose exec -T -e E2E_STUDIO_DIR=/app/Studio studio bun /tmp/studio-e2e.ts persisted
+      - name: Logs
+        if: always()
+        working-directory: docker
+        run: docker compose logs --no-color --tail 120 openmu studio

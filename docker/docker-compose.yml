@@ -1,0 +1,70 @@
+# OpenMU (with the Studio patch) + PostgreSQL + OpenMU Studio, for a Linux server.
+# Guide: Studio/docs/local-setup.en.md, section "Docker".
+#
+# OpenMU and Studio use the host network: OpenMU accepts Studio's calls only from 127.0.0.1,
+# so both must share one loopback. The admin panel (8090) and Studio (8091) listen on
+# 127.0.0.1 only; the game ports (44405, 45901...) are open as on any OpenMU server.
+# Host networking needs Docker on Linux.
+name: openmu-studio
+
+services:
+  database:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_ADMIN_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_ADMIN_PW:?Set DB_ADMIN_PW in docker/.env}
+      POSTGRES_DB: openmu
+    ports:
+      # OpenMU connects to 127.0.0.1:5432, so nothing else on the host may use that port.
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER}"]
+      interval: 5s
+      retries: 30
+
+  openmu:
+    # Built from the patched OpenMU source (see the guide); stock munique/openmu images lack Studio's endpoints.
+    build:
+      context: ${OPENMU_SOURCE:-../OpenMU-source}/src
+      dockerfile: Startup/Dockerfile
+    image: openmu-studio-patched:local
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      DB_HOST: 127.0.0.1
+      DB_ADMIN_USER: ${DB_ADMIN_USER:-postgres}
+      DB_ADMIN_PW: ${DB_ADMIN_PW}
+      ASPNETCORE_URLS: http://127.0.0.1:8090
+      AdminPanel__Mcp__Enabled: "true"
+      AdminPanel__Mcp__ReadOnly: "false"
+      OPENMU_ADMIN_USER: ${OPENMU_ADMIN_USER:?Set OPENMU_ADMIN_USER in docker/.env}
+      OPENMU_ADMIN_PASSWORD: ${OPENMU_ADMIN_PASSWORD:?Set OPENMU_ADMIN_PASSWORD in docker/.env}
+    # The image already starts with -autostart; this only picks the game servers.
+    command: ["-gameservers:${OPENMU_GAMESERVERS:-0}"]
+    volumes:
+      - adminpanel-keys:/app/data-protection-keys
+    depends_on:
+      database:
+        condition: service_healthy
+
+  studio:
+    build: ../Studio
+    image: openmu-studio:local
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - studio-state:/app/Studio/state
+      - studio-logs:/app/Studio/logs
+      # Optional: your own client art, see Studio/docs/resources.md
+      # - ./studio-runtime:/app/Studio/runtime:ro
+    depends_on:
+      - openmu
+
+volumes:
+  dbdata:
+  adminpanel-keys:
+  studio-state:
+  studio-logs:

@@ -1,0 +1,7 @@
+state/
+logs/
+runtime/
+local-art/
+console/public/maps/
+**/*.test.ts
+**/*.log

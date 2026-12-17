@@ -6,8 +6,10 @@
 import {readFileSync,writeFileSync} from 'node:fs';
 
 const base='http://127.0.0.1:8091';
-const localPath=new URL('../../Studio/state/local.json',import.meta.url);
-const statePath=new URL('../../Studio/state/e2e-expected.json',import.meta.url);
+// E2E_STUDIO_DIR points at the Studio folder when the script runs inside the Studio container.
+const studioDir=process.env.E2E_STUDIO_DIR?new URL('file://'+process.env.E2E_STUDIO_DIR.replace(/\/?$/,'/')):new URL('../../Studio/',import.meta.url);
+const localPath=new URL('state/local.json',studioDir);
+const statePath=new URL('state/e2e-expected.json',studioDir);
 const config=JSON.parse(readFileSync(localPath,'utf8'));
 const TOOL_GROUPS='accounts_search,accounts_get,characters_get,players_list,players_get,players_teleport,players_give_item,players_set_level,characters_update,characters_add_item,config_describe,config_query,config_get,accounts_set_state,castle_siege_get';
 const jar=new Map<string,string>();
