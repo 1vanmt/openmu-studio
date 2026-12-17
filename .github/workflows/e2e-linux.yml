@@ -1,0 +1,102 @@
+name: Studio end-to-end on Linux
+# Builds OpenMU with the Studio patch on Ubuntu, starts it on a throwaway PostgreSQL with the
+# Season 6 test accounts, sets Studio up with tools/setup-local.sh and drives Studio over HTTP:
+# sign in, create the Operator API key, read an account and a character, change the character's
+# Zen through review/apply, restart OpenMU and check that the change was saved.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'Studio/**'
+      - 'OpenMU/**'
+      - 'manifest.json'
+      - '.github/e2e/**'
+      - '.github/workflows/e2e-linux.yml'
+permissions:
+  contents: read
+concurrency:
+  group: e2e-linux
+  cancel-in-progress: true
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          # OpenMU's default ConnectionSettings.xml uses this public password; the database is thrown away.
+          POSTGRES_PASSWORD: admin
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: '1.4.2'
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - name: Rebuild the patched OpenMU source from MUnique/OpenMU
+        run: |
+          base=$(bun -e 'console.log((await Bun.file("manifest.json").json()).openMuBase)')
+          tree=$(bun -e 'console.log((await Bun.file("manifest.json").json()).openMuTree)')
+          git clone --quiet https://github.com/MUnique/OpenMU.git "$RUNNER_TEMP/OpenMU-source"
+          git -C "$RUNNER_TEMP/OpenMU-source" -c advice.detachedHead=false switch --detach "$base"
+          git -C "$RUNNER_TEMP/OpenMU-source" apply --index --whitespace=nowarn "$PWD/OpenMU/studio-openmu.patch"
+          test "$(git -C "$RUNNER_TEMP/OpenMU-source" write-tree)" = "$tree"
+          echo "OpenMU source matches the release tree $tree"
+      - name: Publish OpenMU
+        working-directory: ${{ runner.temp }}/OpenMU-source
+        run: |
+          project=src/Startup/MUnique.OpenMU.Startup.csproj
+          dotnet restore $project /p:ci=true -m:1 /nodeReuse:false
+          dotnet publish $project -c Release --no-restore -o "$RUNNER_TEMP/openmu" /p:ci=true -m:1 /nodeReuse:false /p:UseSharedCompilation=false
+      - name: Prepare credentials for this run
+        run: |
+          password="ci-$(openssl rand -hex 16)"
+          echo "::add-mask::$password"
+          echo "CI_ADMIN_PASSWORD=$password" >> "$GITHUB_ENV"
+      - name: Start OpenMU
+        run: |
+          cat > "$RUNNER_TEMP/start-openmu.sh" <<'EOF'
+          cd "$RUNNER_TEMP/openmu"
+          ASPNETCORE_URLS=http://127.0.0.1:8090 OPENMU_LISTEN_LOOPBACK_ONLY=1 AdminPanel__Mcp__Enabled=true AdminPanel__Mcp__ReadOnly=false \
+          OPENMU_ADMIN_USER=ciadmin OPENMU_ADMIN_PASSWORD="$CI_ADMIN_PASSWORD" \
+            nohup dotnet MUnique.OpenMU.Startup.dll -gameservers:0 -resolveIP:loopback >> "$RUNNER_TEMP/openmu.log" 2>&1 < /dev/null &
+          echo $! > "$RUNNER_TEMP/openmu.pid"
+          for i in $(seq 1 300); do curl -fsS -o /dev/null http://127.0.0.1:8090/login && { echo "OpenMU up after ${i}x2s"; exit 0; }; sleep 2; done
+          echo 'OpenMU did not answer on 8090'; tail -n 80 "$RUNNER_TEMP/openmu.log"; exit 1
+          EOF
+          sh "$RUNNER_TEMP/start-openmu.sh"
+      - name: Set up Studio and create its API key
+        working-directory: Studio
+        run: |
+          printf 'ciadmin\n%s\nplaceholder-replaced-by-e2e\n' "$CI_ADMIN_PASSWORD" | sh tools/setup-local.sh --server-name 'CI'
+          bun run console/server.ts > "$RUNNER_TEMP/studio.log" 2>&1 & echo $! > "$RUNNER_TEMP/studio.pid"
+          for i in $(seq 1 30); do curl -fsS -o /dev/null http://127.0.0.1:8091/studio/ && break; sleep 1; done
+          bun ../.github/e2e/studio-e2e.ts key
+          kill "$(cat "$RUNNER_TEMP/studio.pid")"; sleep 2
+      - name: Read and edit a character through Studio
+        working-directory: Studio
+        run: |
+          bun run console/server.ts >> "$RUNNER_TEMP/studio.log" 2>&1 & echo $! > "$RUNNER_TEMP/studio.pid"
+          for i in $(seq 1 30); do curl -fsS -o /dev/null http://127.0.0.1:8091/studio/ && break; sleep 1; done
+          bun ../.github/e2e/studio-e2e.ts edit
+      - name: Restart OpenMU and check the change was saved
+        working-directory: Studio
+        run: |
+          kill "$(cat "$RUNNER_TEMP/openmu.pid")"
+          for i in $(seq 1 30); do curl -fsS -o /dev/null http://127.0.0.1:8090/login || break; sleep 1; done
+          sleep 3
+          sh "$RUNNER_TEMP/start-openmu.sh"
+          bun ../.github/e2e/studio-e2e.ts persisted
+      - name: Logs
+        if: always()
+        run: |
+          echo '--- Studio'; cat "$RUNNER_TEMP/studio.log" 2>/dev/null | tail -n 100
+          echo '--- OpenMU'; tail -n 150 "$RUNNER_TEMP/openmu.log" 2>/dev/null
